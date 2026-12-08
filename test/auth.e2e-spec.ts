@@ -34,6 +34,7 @@ describe('AuthController (e2e)', () => {
             'notfound@example.com',
             'inactive@example.com',
             'blacklist-test@example.com',
+            'refresh-test@example.com',
           ],
         },
       },
@@ -217,6 +218,88 @@ describe('AuthController (e2e)', () => {
       await prisma.blacklistedToken.deleteMany({
         where: { jti: storedRefreshToken!.jti },
       });
+    });
+  });
+
+  describe('/api/v1/auth/refresh (POST)', () => {
+    it('should rotate refresh token, set new cookies, and detect reuse of revoked token', async () => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+
+      await prisma.user.create({
+        data: {
+          email: 'refresh-test@example.com',
+          name: 'Refresh Test User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+          roles: {
+            connectOrCreate: {
+              where: { name: 'ADMIN' },
+              create: { name: 'ADMIN' },
+            },
+          },
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'refresh-test@example.com',
+          password,
+        })
+        .expect(200);
+
+      const initialRefreshToken = loginResponse.body.data
+        .refreshToken as string;
+
+      const refreshResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(200);
+
+      const newAccessToken = refreshResponse.body.data.accessToken as string;
+      const newRefreshToken = refreshResponse.body.data.refreshToken as string;
+
+      expect(typeof newAccessToken).toBe('string');
+      expect(newRefreshToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(newRefreshToken).not.toBe(initialRefreshToken);
+      expect(refreshResponse.headers['set-cookie']).toBeDefined();
+      expect(refreshResponse.headers['set-cookie'][0]).toMatch(/accessToken=/);
+      expect(refreshResponse.headers['set-cookie'][1]).toMatch(/refreshToken=/);
+
+      // New accessToken preserves ADMIN role claims on protected routes
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${newAccessToken}`)
+        .expect(200);
+
+      const oldStored = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(initialRefreshToken) },
+      });
+      const newStored = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(newRefreshToken) },
+      });
+      expect(oldStored?.isRevoked).toBe(true);
+      expect(newStored?.isRevoked).toBe(false);
+
+      // Reuse detection: replaying the already-rotated token returns 401 and revokes all user tokens
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(401);
+
+      const newStoredAfterReuse = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(newRefreshToken) },
+      });
+      expect(newStoredAfterReuse?.isRevoked).toBe(true);
+    });
+
+    it('should return 401 when refresh token is missing', async () => {
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({})
+        .expect(401);
     });
   });
 });

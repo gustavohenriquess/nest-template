@@ -338,10 +338,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Route passes token to Use Case
-- [ ] Returns new pair of tokens
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test:e2e`
+- [x] Route passes token to Use Case
+- [x] Returns new pair of tokens
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test:e2e`
 
 **Tests**: e2e
 **Gate**: full
