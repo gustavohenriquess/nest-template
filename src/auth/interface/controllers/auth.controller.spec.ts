@@ -34,7 +34,10 @@ describe('AuthController', () => {
       email: 'test@example.com',
       password: 'password123',
     };
-    const expectedResult = { accessToken: 'jwt-token' };
+    const expectedResult = {
+      accessToken: 'jwt-token',
+      refreshToken: 'refresh-token',
+    };
 
     loginUseCase.execute.mockResolvedValue(expectedResult);
 

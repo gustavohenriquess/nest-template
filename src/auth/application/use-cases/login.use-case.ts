@@ -1,49 +1,88 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import * as argon2 from 'argon2';
-import { CacheService } from '@/core/cache/cache.service';
-import { LoginDto } from '../../interface/dto/login.dto';
+import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
+import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
 } from '@/users/domain/user.repository';
+import {
+  REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRepository,
+} from '@/auth/domain/repositories';
+import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface LoginMetadata {
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
 
 @Injectable()
 export class LoginUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
+    @Inject(REFRESH_TOKEN_REPOSITORY)
+    private readonly refreshTokenRepository: RefreshTokenRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-    private readonly cacheService: CacheService,
+    private readonly eventEmitter: EventEmitter2,
+    @InjectPinoLogger(LoginUseCase.name)
+    private readonly logger: PinoLogger,
   ) {}
 
-  async execute(dto: LoginDto): Promise<{ accessToken: string }> {
-    // 1. Encontrar o usuário e suas roles/permissions usando o repositório
+  private emitAuditEvent(
+    status: 'SUCCESS' | 'FAILED',
+    userId: string | null,
+    jti: string | null,
+    metadata?: LoginMetadata,
+  ): void {
+    this.eventEmitter.emit(
+      USER_LOGGED_IN_EVENT,
+      new UserLoggedInEvent({
+        userId,
+        ipAddress: metadata?.ipAddress ?? null,
+        userAgent: metadata?.userAgent ?? null,
+        status,
+        jti,
+      }),
+    );
+  }
+
+  async execute(
+    dto: LoginDto,
+    metadata?: LoginMetadata,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.userRepository.findByEmailWithRolesAndPermissions(
       dto.email,
     );
 
     if (!user) {
-      throw new UnauthorizedError('Incorrect email or password');
+      this.emitAuditEvent('FAILED', null, null, metadata);
+      throw new UnauthorizedError('Incorrect email or password', this.logger);
     }
 
-    // 2. Verificar o hash da senha
     const isPasswordValid = await argon2.verify(user.password!, dto.password);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedError('Incorrect email or password');
+      this.emitAuditEvent('FAILED', user.id, null, metadata);
+      throw new UnauthorizedError('Incorrect email or password', this.logger);
     }
 
-    // 3. Verificar status do usuário
     if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenError('Inactive or pending user');
+      this.emitAuditEvent('FAILED', user.id, null, metadata);
+      throw new ForbiddenError('Inactive or pending user', this.logger);
     }
 
-    // 4. Mapear roles e permissions
     const rolesPath =
       this.configService.get<string>('AUTH_ROLES_CLAIM_PATH') || 'roles';
     const permissionsPath =
@@ -64,19 +103,28 @@ export class LoginUseCase {
       new Set([...rolePermissions, ...directPermissions]),
     );
 
-    // 5. Gerar o Payload
+    const jti = randomUUID();
     const payload = {
       sub: user.id,
       email: user.email,
+      jti,
       [rolesPath]: roleNames,
       [permissionsPath]: allPermissions,
     };
 
     const accessToken = this.jwtService.sign(payload);
+    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
+      generateOpaqueToken();
+    await this.refreshTokenRepository.create(
+      refreshTokenHash,
+      user.id,
+      jti,
+      refreshTokenExpiresAt,
+    );
 
-    // 6. Opcional: Fazer cache do usuário/sessão no Redis (ttl 1 dia)
-    // await this.cacheService.set(`user:${user.id}:session`, payload, 86400);
+    this.emitAuditEvent('SUCCESS', user.id, jti, metadata);
 
-    return { accessToken };
+    return { accessToken, refreshToken };
   }
 }

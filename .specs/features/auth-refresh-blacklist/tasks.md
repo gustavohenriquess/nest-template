@@ -248,12 +248,12 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] JWT TTL is 15m
-- [ ] Adds `jti` (UUID) to JWT Payload
-- [ ] Returns both accessToken and refreshToken
-- [ ] Audit event is emitted
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] JWT TTL is 15m
+- [x] Adds `jti` (UUID) to JWT Payload
+- [x] Returns both accessToken and refreshToken
+- [x] Audit event is emitted
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick
