@@ -382,10 +382,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Exposes authenticated endpoint
-- [ ] Calls LogoutUseCase correctly
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test:e2e`
+- [x] Exposes authenticated endpoint
+- [x] Calls LogoutUseCase correctly
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test:e2e`
 
 **Tests**: e2e
 **Gate**: full

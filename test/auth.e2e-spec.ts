@@ -35,6 +35,7 @@ describe('AuthController (e2e)', () => {
             'inactive@example.com',
             'blacklist-test@example.com',
             'refresh-test@example.com',
+            'logout-test@example.com',
           ],
         },
       },
@@ -300,6 +301,88 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/refresh')
         .send({})
         .expect(401);
+    });
+  });
+
+  describe('/api/v1/auth/logout (POST)', () => {
+    it('should return 401 when unauthenticated', async () => {
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .send({})
+        .expect(401);
+    });
+
+    it('should blacklist JWT, revoke refresh token, clear cookies, and reject subsequent requests', async () => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+
+      await prisma.user.create({
+        data: {
+          email: 'logout-test@example.com',
+          name: 'Logout Test User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+          roles: {
+            connectOrCreate: {
+              where: { name: 'ADMIN' },
+              create: { name: 'ADMIN' },
+            },
+          },
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'logout-test@example.com',
+          password,
+        })
+        .expect(200);
+
+      const accessToken = loginResponse.body.data.accessToken as string;
+      const refreshToken = loginResponse.body.data.refreshToken as string;
+
+      const storedBefore = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(refreshToken) },
+      });
+      expect(storedBefore).not.toBeNull();
+
+      const logoutResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ refreshToken })
+        .expect(204);
+
+      expect(logoutResponse.headers['set-cookie']).toBeDefined();
+      expect(logoutResponse.headers['set-cookie'][0]).toMatch(/accessToken=;/);
+      expect(logoutResponse.headers['set-cookie'][1]).toMatch(/refreshToken=;/);
+
+      const storedAfter = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(refreshToken) },
+      });
+      expect(storedAfter?.isRevoked).toBe(true);
+
+      const blacklisted = await prisma.blacklistedToken.findUnique({
+        where: { jti: storedBefore!.jti },
+      });
+      expect(blacklisted).not.toBeNull();
+
+      // Blacklisted access token is rejected on protected routes
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+
+      // Revoked refresh token is rejected on /auth/refresh
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken })
+        .expect(401);
+
+      await prisma.blacklistedToken.deleteMany({
+        where: { jti: storedBefore!.jti },
+      });
     });
   });
 });

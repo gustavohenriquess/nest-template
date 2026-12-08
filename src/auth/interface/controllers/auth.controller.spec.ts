@@ -5,12 +5,15 @@ import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
+import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { LoginDto } from '@/auth/interface/dto/login.dto';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 describe('AuthController', () => {
   let controller: AuthController;
   let loginUseCase: jest.Mocked<LoginUseCase>;
   let refreshTokenUseCase: jest.Mocked<RefreshTokenUseCase>;
+  let logoutUseCase: jest.Mocked<LogoutUseCase>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -28,12 +31,19 @@ describe('AuthController', () => {
             execute: jest.fn(),
           },
         },
+        {
+          provide: LogoutUseCase,
+          useValue: {
+            execute: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
     controller = module.get<AuthController>(AuthController);
     loginUseCase = module.get(LoginUseCase);
     refreshTokenUseCase = module.get(RefreshTokenUseCase);
+    logoutUseCase = module.get(LogoutUseCase);
   });
 
   it('should be defined', () => {
@@ -204,6 +214,75 @@ describe('AuthController', () => {
         controller.refresh({}, mockRequest, mockResponse),
       ).rejects.toThrow(UnauthorizedException);
       expect(refreshTokenUseCase.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('logout', () => {
+    const userSession: UserSession = {
+      sub: 'user-123',
+      email: 'test@example.com',
+      roles: ['ADMIN'],
+      permissions: [],
+      jti: 'jti-123',
+      exp: 1800000000,
+    };
+
+    it('should call logoutUseCase with jti, exp, body refreshToken and clear auth cookies', async () => {
+      logoutUseCase.execute.mockResolvedValue(undefined);
+      const mockRequest = { cookies: {} } as unknown as Request;
+      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+
+      await controller.logout(
+        userSession,
+        { refreshToken: 'body-refresh' },
+        mockRequest,
+        mockResponse,
+      );
+
+      expect(logoutUseCase.execute).toHaveBeenCalledWith({
+        jti: 'jti-123',
+        exp: 1800000000,
+        refreshToken: 'body-refresh',
+      });
+      expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+        'accessToken',
+        expect.objectContaining({ httpOnly: true, sameSite: 'lax' }),
+      );
+      expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+        'refreshToken',
+        expect.objectContaining({ httpOnly: true, sameSite: 'lax' }),
+      );
+    });
+
+    it('should fall back to refreshToken cookie on logout when body is empty', async () => {
+      logoutUseCase.execute.mockResolvedValue(undefined);
+      const mockRequest = {
+        cookies: { refreshToken: 'cookie-refresh' },
+      } as unknown as Request;
+      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+
+      await controller.logout(userSession, {}, mockRequest, mockResponse);
+
+      expect(logoutUseCase.execute).toHaveBeenCalledWith({
+        jti: 'jti-123',
+        exp: 1800000000,
+        refreshToken: 'cookie-refresh',
+      });
+    });
+
+    it('should still blacklist jti and clear cookies when refreshToken is absent', async () => {
+      logoutUseCase.execute.mockResolvedValue(undefined);
+      const mockRequest = { cookies: {} } as unknown as Request;
+      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+
+      await controller.logout(userSession, {}, mockRequest, mockResponse);
+
+      expect(logoutUseCase.execute).toHaveBeenCalledWith({
+        jti: 'jti-123',
+        exp: 1800000000,
+        refreshToken: undefined,
+      });
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -11,9 +11,12 @@ import {
 import type { Request, Response } from 'express';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
+import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { RefreshTokenDto } from '@/auth/interface/dto/refresh-token.dto';
+import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 @Controller({
   path: 'auth',
@@ -23,7 +26,16 @@ export class AuthController {
   constructor(
     private readonly loginUseCase: LoginUseCase,
     private readonly refreshTokenUseCase: RefreshTokenUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
   ) {}
+
+  private getBaseCookieOptions() {
+    return {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax' as const,
+    };
+  }
 
   private setAuthCookies(
     res: Response,
@@ -34,21 +46,23 @@ export class AuthController {
       refreshTokenExpiresAt: Date;
     },
   ): void {
-    const isProd = process.env.NODE_ENV === 'production';
+    const baseOptions = this.getBaseCookieOptions();
 
     res.cookie('accessToken', tokens.accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      ...baseOptions,
       expires: tokens.accessTokenExpiresAt,
     });
 
     res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      ...baseOptions,
       expires: tokens.refreshTokenExpiresAt,
     });
+  }
+
+  private clearAuthCookies(res: Response): void {
+    const baseOptions = this.getBaseCookieOptions();
+    res.clearCookie('accessToken', baseOptions);
+    res.clearCookie('refreshToken', baseOptions);
   }
 
   @Public()
@@ -97,5 +111,26 @@ export class AuthController {
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
     };
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logout(
+    @CurrentUser() user: UserSession,
+    @Body() dto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const cookieToken = (req.cookies as Record<string, string> | undefined)
+      ?.refreshToken;
+    const refreshToken = dto?.refreshToken ?? cookieToken;
+
+    await this.logoutUseCase.execute({
+      jti: user.jti,
+      exp: user.exp,
+      refreshToken,
+    });
+
+    this.clearAuthCookies(res);
   }
 }

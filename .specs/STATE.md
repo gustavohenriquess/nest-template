@@ -21,10 +21,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 4 / T14 - Create LogoutUseCase (Aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11, T12, Refactor `UserRepository` (`findWithRolesAndPermissions`), T13, T14
-- **In-progress**: Fase 4 (Integration) em andamento. T14 concluída: `LogoutUseCase` adiciona o `jti` do JWT atual na `BlacklistRepository` (usando `exp * 1000` ou fallback `15m`) e revoga o refresh token ativo correspondente na `RefreshTokenRepository` (idempotente se ausente ou já revogado).
-- **Next step**: O usuário deve executar o commit atômico da T14; em seguida, iniciaremos a última tarefa **T15 (`Create Logout Route` — `POST /auth/logout`)**.
+- **Phase / Task**: Phase 4 / T15 - Create Logout Route (Feature completa — aguardando commit)
+- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11, T12, Refactor `UserRepository` (`findWithRolesAndPermissions`), T13, T14, T15
+- **In-progress**: Todas as tarefas (T1–T15) da feature `auth-refresh-blacklist` concluídas! T15 expôs `POST /api/v1/auth/logout` autenticado (`204 No Content`), revogando o JWT na Blacklist, revogando o Refresh Token e limpando ambos os cookies HTTP-Only, validado com 6/6 suítes E2E (29/29 testes) e 86/86 suítes unitárias (432/432 testes).
+- **Next step**: O usuário deve executar o commit atômico da T15 para finalizar a feature `auth-refresh-blacklist`.
 - **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/application/use-cases/logout.use-case.ts`, `src/auth/application/use-cases/logout.use-case.spec.ts`, `src/auth/auth.module.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t14.md`.
+- **Uncommitted files**: `src/auth/interface/controllers/auth.controller.ts`, `src/auth/interface/controllers/auth.controller.spec.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t15.md`.
 - **Branch**: `feat/ai`
