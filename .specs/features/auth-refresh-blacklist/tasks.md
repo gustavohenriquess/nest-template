@@ -360,10 +360,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Adds `jti` to Blacklist
-- [ ] Deletes/revokes active refresh token
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] Adds `jti` to Blacklist
+- [x] Deletes/revokes active refresh token
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick
