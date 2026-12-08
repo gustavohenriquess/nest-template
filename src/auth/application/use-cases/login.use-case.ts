@@ -19,6 +19,7 @@ import {
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
+const ACCESS_TOKEN_TTL_FALLBACK_MS = 15 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface LoginMetadata {
@@ -61,7 +62,12 @@ export class LoginUseCase {
   async execute(
     dto: LoginDto,
     metadata?: LoginMetadata,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    accessTokenExpiresAt: Date;
+    refreshTokenExpiresAt: Date;
+  }> {
     const user = await this.userRepository.findByEmailWithRolesAndPermissions(
       dto.email,
     );
@@ -113,6 +119,13 @@ export class LoginUseCase {
     };
 
     const accessToken = this.jwtService.sign(payload);
+    const decoded = this.jwtService.decode<{ exp?: number } | null>(
+      accessToken,
+    );
+    const accessTokenExpiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + ACCESS_TOKEN_TTL_FALLBACK_MS);
+
     const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
     const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
       generateOpaqueToken();
@@ -125,6 +138,11 @@ export class LoginUseCase {
 
     this.emitAuditEvent('SUCCESS', user.id, jti, metadata);
 
-    return { accessToken, refreshToken };
+    return {
+      accessToken,
+      refreshToken,
+      accessTokenExpiresAt,
+      refreshTokenExpiresAt,
+    };
   }
 }

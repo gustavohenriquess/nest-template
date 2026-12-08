@@ -56,6 +56,7 @@ describe('LoginUseCase', () => {
           provide: JwtService,
           useValue: {
             sign: jest.fn(),
+            decode: jest.fn(),
           },
         },
         {
@@ -134,7 +135,9 @@ describe('LoginUseCase', () => {
       userRepository.findByEmailWithRolesAndPermissions as jest.Mock
     ).mockResolvedValue(mockUser);
     (argon2.verify as jest.Mock).mockResolvedValue(true);
+    const expectedExp = Math.floor(Date.now() / 1000) + 900;
     jwtService.sign.mockReturnValue('mocked-jwt-token');
+    jwtService.decode.mockReturnValue({ exp: expectedExp });
     refreshTokenRepository.create.mockResolvedValue(undefined);
 
     const before = Date.now();
@@ -143,6 +146,13 @@ describe('LoginUseCase', () => {
 
     expect(result.accessToken).toBe('mocked-jwt-token');
     expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.accessTokenExpiresAt).toEqual(new Date(expectedExp * 1000));
+    expect(result.refreshTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 7 * 24 * 60 * 60 * 1000,
+    );
+    expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      after + 7 * 24 * 60 * 60 * 1000,
+    );
     expect(
       userRepository.findByEmailWithRolesAndPermissions,
     ).toHaveBeenCalledWith(loginDto.email);
@@ -283,14 +293,23 @@ describe('LoginUseCase', () => {
     ).mockResolvedValue(userWithoutRolesAndPermissions);
     (argon2.verify as jest.Mock).mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-2');
+    jwtService.decode.mockReturnValue(null);
     refreshTokenRepository.create.mockResolvedValue(undefined);
 
     configService.get.mockReturnValue(null);
 
+    const before = Date.now();
     const result = await useCase.execute(loginDto);
+    const after = Date.now();
 
     expect(result.accessToken).toBe('mocked-jwt-token-2');
     expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.accessTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
+    expect(result.accessTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      after + 15 * 60 * 1000,
+    );
     expect(jwtService.sign).toHaveBeenCalledWith(
       expect.objectContaining({
         sub: 'user-id-2',
