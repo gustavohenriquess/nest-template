@@ -8,6 +8,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { PermissionsGuard } from './guards/permissions.guard';
 import { PolicyGuard } from './guards/policy.guard';
+import { ApiKeyGuard } from './guards/api-key.guard';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { PolicyGuard } from './guards/policy.guard';
     RolesGuard,
     PermissionsGuard,
     PolicyGuard,
+    ApiKeyGuard,
     // By providing guards globally here, all routes are protected by default
     {
       provide: APP_GUARD,
@@ -41,6 +43,7 @@ import { PolicyGuard } from './guards/policy.guard';
     RolesGuard,
     PermissionsGuard,
     PolicyGuard,
+    ApiKeyGuard,
   ],
 })
 export class AuthModule {}

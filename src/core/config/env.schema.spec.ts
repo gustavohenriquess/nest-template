@@ -19,6 +19,21 @@ describe('envSchema', () => {
     });
   });
 
+  it('should validate CLEANUP_API_KEY when provided and reject too-short keys', () => {
+    const validWithKey = validate({
+      ...validConfig,
+      CLEANUP_API_KEY: 'super-secret-cleanup-key',
+    });
+    expect(validWithKey.CLEANUP_API_KEY).toBe('super-secret-cleanup-key');
+
+    expect(() =>
+      validate({
+        ...validConfig,
+        CLEANUP_API_KEY: 'short-key',
+      }),
+    ).toThrow('Invalid environment variables');
+  });
+
   it('should use default values', () => {
     const configWithoutPort = { ...validConfig } as Record<string, unknown>;
     delete configWithoutPort.PORT;

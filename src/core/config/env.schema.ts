@@ -12,6 +12,7 @@ export const envSchema = z.object({
     .min(10, 'JWT secret must be at least 10 characters long'),
   AUTH_ROLES_CLAIM_PATH: z.string().default('roles'),
   AUTH_PERMISSIONS_CLAIM_PATH: z.string().default('permissions'),
+  CLEANUP_API_KEY: z.string().min(16).optional(),
 
   // OTEL & Monitoring (Throttler)
   THROTTLE_TTL: z.coerce.number().default(60000), // ms
