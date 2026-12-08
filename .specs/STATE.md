@@ -21,10 +21,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 3 / Pré-T7 - Segregação ISP (`CleanableRepository`) concluída (Aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`)
-- **In-progress**: Fase 3 (Application) em andamento. Contratos de limpeza segregados conforme AD-002.
-- **Next step**: O usuário deve executar o commit atômico do refactor ISP e instalar `@nestjs/schedule` (`npm install @nestjs/schedule`); em seguida, iniciaremos a T7 (`AuthCleanupService`).
-- **Blockers**: Aguardando *Atomic Commit* do refactor ISP e instalação de `@nestjs/schedule` pelo usuário.
-- **Uncommitted files**: `src/auth/domain/repositories/*`, `src/auth/infrastructure/persistence/postgres/postgres-blacklist.repository.*`, `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.ts`, `.specs/features/auth-refresh-blacklist/design.md`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/changes/2026-12-08-segregate-cleanable-repository-isp.md`.
+- **Phase / Task**: Phase 3 / T7 - Create AuthCleanupService (Aguardando commit — Fase 3 concluída)
+- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7
+- **In-progress**: Fase 3 (Application) 100% concluída.
+- **Next step**: O usuário deve executar os commits atômicos da T7; em seguida, iniciaremos a Fase 4 (Integration) com a T8 (`AuthCleanupController` — `POST /auth/cleanup`, requer `Gate: full` com testes E2E e migration do Prisma se ainda não gerada).
+- **Blockers**: Aguardando *Atomic Commits* pelo usuário.
+- **Uncommitted files**: `package.json`, `package-lock.json`, `test/jest-e2e.json`, `src/app.module.ts`, `src/auth/application/services/auth-cleanup.service.*`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t7.md`.
 - **Branch**: `feat/ai`

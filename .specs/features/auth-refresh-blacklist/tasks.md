@@ -204,10 +204,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] `@Cron` decorator configured
-- [ ] Injects `@Optional()` `CLEANABLE_TOKEN_REPOSITORIES` (`CleanableRepository[]`) and runs `cleanupExpired` on all registered cleanable repositories
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] `@Cron` decorator configured
+- [x] Injects `@Optional()` `CLEANABLE_TOKEN_REPOSITORIES` (`CleanableRepository[]`) and runs `cleanupExpired` on all registered cleanable repositories
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick
