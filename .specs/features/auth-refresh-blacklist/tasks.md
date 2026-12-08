@@ -272,10 +272,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Extracts IP Address and User-Agent from Request
-- [ ] Endpoint returns both tokens
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test:e2e`
+- [x] Extracts IP Address and User-Agent from Request
+- [x] Endpoint returns both tokens
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test:e2e`
 
 **Tests**: e2e
 **Gate**: full

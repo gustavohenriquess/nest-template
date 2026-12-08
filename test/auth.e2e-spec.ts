@@ -2,6 +2,7 @@
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import * as argon2 from 'argon2';
 import { INestApplication } from '@nestjs/common';
 
@@ -20,6 +21,9 @@ describe('AuthController (e2e)', () => {
   });
 
   beforeEach(async () => {
+    await prisma.loginAudit.deleteMany({
+      where: { userAgent: 'AuthE2EAgent/1.0' },
+    });
     // Clean up users before each test
     await prisma.user.deleteMany({
       where: {
@@ -36,12 +40,12 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('/api/v1/auth/login (POST)', () => {
-    it('should return 200 and access token for valid credentials', async () => {
+    it('should return 200, both tokens, cookies, and persist refresh token & login audit', async () => {
       const password = 'StrongPassword123!';
       const hashedPassword = await argon2.hash(password);
 
       // Create an active user
-      await prisma.user.create({
+      const createdUser = await prisma.user.create({
         data: {
           email: 'active@example.com',
           name: 'Active User',
@@ -52,6 +56,7 @@ describe('AuthController (e2e)', () => {
 
       const response = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
         .send({
           email: 'active@example.com',
           password: password,
@@ -60,9 +65,33 @@ describe('AuthController (e2e)', () => {
 
       expect(response.body.data).toHaveProperty('accessToken');
       expect(typeof response.body.data.accessToken).toBe('string');
+      expect(response.body.data).toHaveProperty('refreshToken');
+      expect(response.body.data.refreshToken).toMatch(/^[a-f0-9]{64}$/);
 
       expect(response.headers['set-cookie']).toBeDefined();
       expect(response.headers['set-cookie'][0]).toMatch(/accessToken=/);
+      expect(response.headers['set-cookie'][1]).toMatch(/refreshToken=/);
+
+      const storedRefreshToken = await prisma.refreshToken.findUnique({
+        where: {
+          token: hashOpaqueToken(response.body.data.refreshToken as string),
+        },
+      });
+      expect(storedRefreshToken).not.toBeNull();
+      expect(storedRefreshToken?.userId).toBe(createdUser.id);
+      expect(storedRefreshToken?.isRevoked).toBe(false);
+
+      // Wait briefly for async @OnEvent listener to persist audit row
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const auditRecord = await prisma.loginAudit.findFirst({
+        where: {
+          userId: createdUser.id,
+          userAgent: 'AuthE2EAgent/1.0',
+          status: 'SUCCESS',
+        },
+      });
+      expect(auditRecord).not.toBeNull();
+      expect(auditRecord?.jti).toBe(storedRefreshToken?.jti);
     });
 
     it('should return 401 for invalid password', async () => {

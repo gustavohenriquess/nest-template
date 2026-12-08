@@ -4,11 +4,12 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
-import { LoginUseCase } from '../../application/use-cases/login.use-case';
-import { LoginDto } from '../dto/login.dto';
+import type { Request, Response } from 'express';
+import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
+import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { Public } from '@/core/auth/decorators/public.decorator';
 
 @Controller({
@@ -23,17 +24,34 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.loginUseCase.execute(dto);
+    const rawUserAgent = req.headers['user-agent'];
+    const result = await this.loginUseCase.execute(dto, {
+      ipAddress: req.ip ?? null,
+      userAgent: typeof rawUserAgent === 'string' ? rawUserAgent : null,
+    });
+
+    const isProd = process.env.NODE_ENV === 'production';
 
     res.cookie('accessToken', result.accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isProd,
       sameSite: 'lax',
-      maxAge: 86400000, // 1 day in milliseconds
+      expires: result.accessTokenExpiresAt,
     });
 
-    return result;
+    res.cookie('refreshToken', result.refreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'lax',
+      expires: result.refreshTokenExpiresAt,
+    });
+
+    return {
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    };
   }
 }

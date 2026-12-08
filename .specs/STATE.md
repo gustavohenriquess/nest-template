@@ -21,10 +21,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 4 / T9 - Update LoginUseCase (Aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9
-- **In-progress**: Fase 4 (Integration) em andamento. T9 concluída com TTL de 15m, `jti` UUIDv4, geração de `refreshToken`, emissão de `UserLoggedInEvent` (`SUCCESS` e `FAILED`) e wiring no `AuthFeatureModule`.
-- **Next step**: O usuário deve executar o commit atômico da T9; em seguida, iniciaremos a T10 (`Update AuthController (Login)` — extrair IP/User-Agent, atualizar cookie `maxAge` para 15m e validar no E2E).
+- **Phase / Task**: Phase 4 / T10 - Update AuthController (Login) (Aguardando commit)
+- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10
+- **In-progress**: Fase 4 (Integration) em andamento. T10 concluída com extração de IP/User-Agent, cookies `accessToken` (`15m`) e `refreshToken` (`7d`), e validação E2E completa (tokens + persistência de `RefreshToken` e `LoginAudit`).
+- **Next step**: O usuário deve executar o commit atômico da T10; em seguida, iniciaremos a T11 (`Update JwtStrategy for Blacklist` — propagar `jti` e `exp` no `UserSession` e bloquear tokens revogados com 401).
 - **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/application/use-cases/login.use-case.ts`, `src/auth/application/use-cases/login.use-case.spec.ts`, `src/auth/auth.module.ts`, `src/auth/interface/controllers/auth.controller.spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t9.md`.
+- **Uncommitted files**: `src/auth/interface/controllers/auth.controller.ts`, `src/auth/interface/controllers/auth.controller.spec.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t10.md`.
 - **Branch**: `feat/ai`
