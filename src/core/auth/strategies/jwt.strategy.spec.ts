@@ -2,12 +2,25 @@ import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtStrategy } from './jwt.strategy';
-import { RequestContext } from '../../infrastructure/context/request-context';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
+import {
+  BLACKLIST_REPOSITORY,
+  type BlacklistRepository,
+} from '@/auth/domain/repositories';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
+  let isRevokedMock: jest.Mock<Promise<boolean>, [string]>;
 
   beforeEach(async () => {
+    isRevokedMock = jest
+      .fn<Promise<boolean>, [string]>()
+      .mockResolvedValue(false);
+    const blacklistRepository: jest.Mocked<BlacklistRepository> = {
+      isRevoked: isRevokedMock,
+      revoke: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
@@ -22,6 +35,10 @@ describe('JwtStrategy', () => {
             }),
           },
         },
+        {
+          provide: BLACKLIST_REPOSITORY,
+          useValue: blacklistRepository,
+        },
       ],
     }).compile();
 
@@ -33,29 +50,49 @@ describe('JwtStrategy', () => {
   });
 
   describe('validate', () => {
-    it('should throw UnauthorizedException if sub is missing', () => {
+    it('should throw UnauthorizedException if sub is missing', async () => {
       const payload = { email: 'test@test.com' };
-      expect(() => {
-        strategy.validate(payload);
-      }).toThrow(UnauthorizedException);
+      await expect(strategy.validate(payload)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
 
-    it('should return UserSession and populate RequestContext if payload is valid', () => {
+    it('should throw UnauthorizedException if token jti is revoked', async () => {
+      isRevokedMock.mockResolvedValue(true);
+      const payload = {
+        sub: '123',
+        email: 'test@test.com',
+        jti: 'revoked-jti',
+        exp: 1700000000,
+      };
+
+      await expect(strategy.validate(payload)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(isRevokedMock).toHaveBeenCalledWith('revoked-jti');
+    });
+
+    it('should return UserSession with jti and exp and populate RequestContext if payload is valid', async () => {
       const payload = {
         sub: '123',
         email: 'test@test.com',
         roles: ['ADMIN'],
         permissions: ['read'],
+        jti: 'valid-jti',
+        exp: 1700000000,
       };
 
-      RequestContext.run({}, () => {
-        const result = strategy.validate(payload);
+      await RequestContext.run({}, async () => {
+        const result = await strategy.validate(payload);
 
+        expect(isRevokedMock).toHaveBeenCalledWith('valid-jti');
         expect(result).toEqual({
           sub: '123',
           email: 'test@test.com',
           roles: ['ADMIN'],
           permissions: ['read'],
+          jti: 'valid-jti',
+          exp: 1700000000,
         });
 
         // Verificamos se o RequestContext foi alimentado
@@ -63,12 +100,15 @@ describe('JwtStrategy', () => {
       });
     });
 
-    it('should return empty arrays if roles and permissions are missing', () => {
+    it('should return empty arrays and undefined jti/exp when claims are missing', async () => {
       const payload = { sub: '123', email: 'test@test.com' };
-      RequestContext.run({}, () => {
-        const result = strategy.validate(payload);
+      await RequestContext.run({}, async () => {
+        const result = await strategy.validate(payload);
+        expect(isRevokedMock).not.toHaveBeenCalled();
         expect(result.roles).toEqual([]);
         expect(result.permissions).toEqual([]);
+        expect(result.jti).toBeUndefined();
+        expect(result.exp).toBeUndefined();
       });
     });
   });

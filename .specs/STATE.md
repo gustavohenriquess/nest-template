@@ -21,10 +21,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 4 / T10 - Update AuthController (Login) (Aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10
-- **In-progress**: Fase 4 (Integration) em andamento. T10 concluída com extração de IP/User-Agent, cookies `accessToken` (`15m`) e `refreshToken` (`7d`), e validação E2E completa (tokens + persistência de `RefreshToken` e `LoginAudit`).
-- **Next step**: O usuário deve executar o commit atômico da T10; em seguida, iniciaremos a T11 (`Update JwtStrategy for Blacklist` — propagar `jti` e `exp` no `UserSession` e bloquear tokens revogados com 401).
+- **Phase / Task**: Phase 4 / T11 - Update JwtStrategy for Blacklist (Aguardando commit)
+- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11
+- **In-progress**: Fase 4 (Integration) em andamento. T11 concluída: `JwtStrategy.validate` verifica `BlacklistRepository.isRevoked(payload.jti)`, lança `UnauthorizedException` quando revogado e propaga `jti` e `exp` em `UserSession`, com provider `BLACKLIST_REPOSITORY` registrado/exportado em `AuthModule` (`src/core/auth/auth.module.ts`) sem dependência circular.
+- **Next step**: O usuário deve executar o commit atômico da T11; em seguida, iniciaremos a T12 (`Create RefreshTokenUseCase` — rotação de refresh token com detecção de reuso e revogação em família).
 - **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/interface/controllers/auth.controller.ts`, `src/auth/interface/controllers/auth.controller.spec.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t10.md`.
+- **Uncommitted files**: `src/core/auth/interfaces/user-session.interface.ts`, `src/core/auth/interfaces/user-session.interface.spec.ts`, `src/core/auth/strategies/jwt.strategy.ts`, `src/core/auth/strategies/jwt.strategy.spec.ts`, `src/core/auth/auth.module.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t11.md`.
 - **Branch**: `feat/ai`

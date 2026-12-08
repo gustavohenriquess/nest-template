@@ -3,4 +3,6 @@ export class UserSession {
   email!: string;
   roles!: string[];
   permissions!: string[];
+  jti?: string;
+  exp?: number;
 }

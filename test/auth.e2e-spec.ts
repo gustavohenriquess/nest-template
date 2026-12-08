@@ -33,6 +33,7 @@ describe('AuthController (e2e)', () => {
             'wrongpass@example.com',
             'notfound@example.com',
             'inactive@example.com',
+            'blacklist-test@example.com',
           ],
         },
       },
@@ -156,6 +157,66 @@ describe('AuthController (e2e)', () => {
           password: 'SomePassword123!',
         })
         .expect(400);
+    });
+  });
+
+  describe('JWT Blacklist enforcement on protected routes', () => {
+    it('should allow access before revocation and return 401 once the JWT jti is blacklisted', async () => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+
+      await prisma.user.create({
+        data: {
+          email: 'blacklist-test@example.com',
+          name: 'Blacklist Test User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+          roles: {
+            connectOrCreate: {
+              where: { name: 'ADMIN' },
+              create: { name: 'ADMIN' },
+            },
+          },
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'blacklist-test@example.com',
+          password,
+        })
+        .expect(200);
+
+      const accessToken = loginResponse.body.data.accessToken as string;
+      const refreshToken = loginResponse.body.data.refreshToken as string;
+
+      const storedRefreshToken = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(refreshToken) },
+      });
+      expect(storedRefreshToken).not.toBeNull();
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+
+      await prisma.blacklistedToken.create({
+        data: {
+          jti: storedRefreshToken!.jti,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        },
+      });
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+
+      await prisma.blacklistedToken.deleteMany({
+        where: { jti: storedRefreshToken!.jti },
+      });
     });
   });
 });
