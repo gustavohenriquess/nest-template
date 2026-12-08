@@ -160,10 +160,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Implements `ILoginAuditRepository`
-- [ ] `logAttempt` method implemented
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] Implements `ILoginAuditRepository`
+- [x] `logAttempt` method implemented
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick

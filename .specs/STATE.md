@@ -13,10 +13,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 2 / T4 - Implement PostgresRefreshTokenRepository (Aguardando commit)
-- **Completed**: T1, T2, T3, T4
-- **In-progress**: Fase 2 (Repositórios) em andamento. T4 concluída com sucesso.
-- **Next step**: O usuário deve executar o commit atômico da T4; em seguida, iniciaremos a T5 (`PostgresLoginAuditRepository`) aplicando o mesmo ciclo TDD.
-- **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.ts`, `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t4.md`.
+- **Phase / Task**: Phase 2 / T5 - Implement PostgresLoginAuditRepository (Aguardando commit — Fase 2 concluída)
+- **Completed**: T1, T2, T3, T4, T5
+- **In-progress**: Fase 2 (Repositórios) 100% concluída.
+- **Next step**: O usuário deve executar o commit atômico da T5; em seguida, iniciaremos a Fase 3 (Application) com a T6 (`LoginAuditListener`) — atenção: requer instalação de `@nestjs/event-emitter` no `package.json`.
+- **Blockers**: Aguardando *Atomic Commit* pelo usuário (e instalação de `@nestjs/event-emitter` para T6).
+- **Uncommitted files**: `src/auth/infrastructure/persistence/postgres/postgres-login-audit.repository.ts`, `src/auth/infrastructure/persistence/postgres/postgres-login-audit.repository.spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t5.md`.
 - **Branch**: `feat/ai`

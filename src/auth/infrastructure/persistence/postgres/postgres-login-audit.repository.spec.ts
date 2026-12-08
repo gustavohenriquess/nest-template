@@ -1,0 +1,103 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import { LoginAuditData } from '@/auth/domain/repositories';
+import { PostgresLoginAuditRepository } from './postgres-login-audit.repository';
+
+describe('PostgresLoginAuditRepository', () => {
+  let repository: PostgresLoginAuditRepository;
+  let prismaService: any;
+
+  beforeEach(() => {
+    prismaService = {
+      loginAudit: {
+        create: jest.fn(),
+      },
+    };
+    repository = new PostgresLoginAuditRepository(prismaService);
+  });
+
+  describe('logAttempt', () => {
+    it('should persist a successful login attempt with full payload', async () => {
+      prismaService.loginAudit.create.mockResolvedValue({ id: 'audit-1' });
+      const data: LoginAuditData = {
+        userId: 'user-123',
+        ipAddress: '192.168.0.1',
+        userAgent: 'Mozilla/5.0',
+        status: 'SUCCESS',
+        jti: 'jti-123',
+      };
+
+      await repository.logAttempt(data);
+
+      expect(prismaService.loginAudit.create).toHaveBeenCalledTimes(1);
+      expect(prismaService.loginAudit.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-123',
+          ipAddress: '192.168.0.1',
+          userAgent: 'Mozilla/5.0',
+          status: 'SUCCESS',
+          jti: 'jti-123',
+        },
+      });
+    });
+
+    it('should normalize omitted optional fields to null for a failed login attempt', async () => {
+      prismaService.loginAudit.create.mockResolvedValue({ id: 'audit-2' });
+      const data: LoginAuditData = {
+        status: 'FAILED',
+      };
+
+      await repository.logAttempt(data);
+
+      expect(prismaService.loginAudit.create).toHaveBeenCalledTimes(1);
+      expect(prismaService.loginAudit.create).toHaveBeenCalledWith({
+        data: {
+          userId: null,
+          ipAddress: null,
+          userAgent: null,
+          status: 'FAILED',
+          jti: null,
+        },
+      });
+    });
+
+    it('should include explicit createdAt timestamp when provided', async () => {
+      prismaService.loginAudit.create.mockResolvedValue({ id: 'audit-3' });
+      const createdAt = new Date('2026-12-08T10:00:00.000Z');
+      const data: LoginAuditData = {
+        userId: 'user-123',
+        ipAddress: '10.0.0.1',
+        userAgent: 'curl/8.0',
+        status: 'FAILED',
+        jti: null,
+        createdAt,
+      };
+
+      await repository.logAttempt(data);
+
+      expect(prismaService.loginAudit.create).toHaveBeenCalledTimes(1);
+      expect(prismaService.loginAudit.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'user-123',
+          ipAddress: '10.0.0.1',
+          userAgent: 'curl/8.0',
+          status: 'FAILED',
+          jti: null,
+          createdAt,
+        },
+      });
+    });
+
+    it('should propagate database errors so the async listener can handle isolation', async () => {
+      prismaService.loginAudit.create.mockRejectedValue(
+        new Error('Database unavailable'),
+      );
+
+      await expect(
+        repository.logAttempt({
+          status: 'SUCCESS',
+          userId: 'user-123',
+        }),
+      ).rejects.toThrow('Database unavailable');
+    });
+  });
+});
