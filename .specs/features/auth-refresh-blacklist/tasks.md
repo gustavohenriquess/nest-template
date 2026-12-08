@@ -138,10 +138,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Implements `IRefreshTokenRepository`
-- [ ] All methods implemented
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] Implements `IRefreshTokenRepository`
+- [x] All methods implemented
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick

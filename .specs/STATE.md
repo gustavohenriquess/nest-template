@@ -13,10 +13,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 2 / T3 - Implement PostgresBlacklistRepository (Aguardando commit)
-- **Completed**: T1, T2, T3
-- **In-progress**: Fase 2 (Repositórios) iniciada. T3 concluída com sucesso.
-- **Next step**: O usuário deve executar os comandos do commit atômico referente à T3; logo após, iniciaremos a T4 aplicando o mesmo ciclo TDD para o RefreshTokenRepository.
+- **Phase / Task**: Phase 2 / T4 - Implement PostgresRefreshTokenRepository (Aguardando commit)
+- **Completed**: T1, T2, T3, T4
+- **In-progress**: Fase 2 (Repositórios) em andamento. T4 concluída com sucesso.
+- **Next step**: O usuário deve executar o commit atômico da T4; em seguida, iniciaremos a T5 (`PostgresLoginAuditRepository`) aplicando o mesmo ciclo TDD.
 - **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/infrastructure/persistence/postgres/postgres-blacklist.*`, `ai/harness/tasks/2026-08-12-execution-t3.md`, `tasks.md`.
-- **Branch**: (mantida a atual)
+- **Uncommitted files**: `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.ts`, `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t4.md`.
+- **Branch**: `feat/ai`
