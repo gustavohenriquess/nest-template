@@ -100,9 +100,9 @@ graph TD
 - **Location**: `src/auth/application/use-cases/logout.use-case.ts`
 - **Dependencies**: `IBlacklistRepository`, `IRefreshTokenRepository`
 
-### AuthCleanupController (Presentation)
+### AuthCleanupController (Interface)
 - **Purpose**: Exposição do endpoint HTTP `/auth/cleanup` para *Triggers* externos de infra.
-- **Location**: `src/auth/presentation/auth-cleanup.controller.ts`
+- **Location**: `src/auth/interface/controllers/auth-cleanup.controller.ts`
 - **Dependencies**: `AuthCleanupService`
 
 ---

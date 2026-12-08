@@ -73,10 +73,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Models created matching design.md
-- [ ] Prisma format runs cleanly
-- [ ] Prisma client generates without errors
-- [ ] Gate check passes: `build`
+- [x] Models created matching design.md
+- [x] Prisma format runs cleanly
+- [x] Prisma client generates without errors
+- [x] Gate check passes: `build`
 
 **Tests**: none
 **Gate**: build
@@ -95,12 +95,12 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Interfaces match design.md
-- [ ] Exported properly via barrel files if any
-- [ ] Gate check passes: `build`
+- [x] Interfaces match design.md
+- [x] Exported properly via barrel files if any
+- [x] Gate check passes: `build`
 
-**Tests**: none
-**Gate**: build
+**Tests**: unit
+**Gate**: quick
 
 ---
 
@@ -116,10 +116,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Implements `IBlacklistRepository`
-- [ ] Methods `isRevoked`, `revoke`, and `cleanupExpired` implemented
-- [ ] Test count: Tests pass (no silent deletions)
-- [ ] Gate check passes: `npm run test`
+- [x] Implements `IBlacklistRepository`
+- [x] Methods `isRevoked`, `revoke`, and `cleanupExpired` implemented
+- [x] Test count: Tests pass (no silent deletions)
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick
@@ -216,7 +216,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 ### T8: Create AuthCleanupController
 **What**: Expose HTTP endpoint `POST /auth/cleanup`.
-**Where**: `src/auth/presentation/auth-cleanup.controller.ts`
+**Where**: `src/auth/interface/controllers/auth-cleanup.controller.ts`
 **Depends on**: T7
 **Reuses**: `AuthCleanupService`
 **Requirement**: AUTH-SEC-03
@@ -262,7 +262,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 ### T10: Update AuthController (Login)
 **What**: Update Login Endpoint to reflect the new UseCase signature and pass client metadata.
-**Where**: `src/auth/presentation/auth.controller.ts`
+**Where**: `src/auth/interface/controllers/auth.controller.ts`
 **Depends on**: T9
 **Reuses**: `LoginUseCase`
 **Requirement**: AUTH-SEC-01, AUTH-SEC-02
@@ -328,7 +328,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 ### T13: Create Refresh Token Route
 **What**: Create Controller endpoint for `POST /auth/refresh`.
-**Where**: `src/auth/presentation/auth.controller.ts`
+**Where**: `src/auth/interface/controllers/auth.controller.ts`
 **Depends on**: T12
 **Reuses**: `RefreshTokenUseCase`
 **Requirement**: AUTH-SEC-01
@@ -372,7 +372,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 ### T15: Create Logout Route
 **What**: Create Controller endpoint for `POST /auth/logout`.
-**Where**: `src/auth/presentation/auth.controller.ts`
+**Where**: `src/auth/interface/controllers/auth.controller.ts`
 **Depends on**: T14
 **Reuses**: `LogoutUseCase`
 **Requirement**: AUTH-SEC-01
