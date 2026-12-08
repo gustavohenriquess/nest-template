@@ -14,6 +14,7 @@ import { AuthModule } from '@/core/auth/auth.module';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { LoginAuditListener } from '@/auth/application/listeners/login-audit.listener';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
+import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
 import { AuthController } from '@/auth/interface/controllers/auth.controller';
 import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup.controller';
 
@@ -33,6 +34,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
   controllers: [AuthController, AuthCleanupController],
   providers: [
     LoginUseCase,
+    RefreshTokenUseCase,
     LoginAuditListener,
     PostgresBlacklistRepository,
     PostgresRefreshTokenRepository,

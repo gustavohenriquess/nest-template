@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
+import { type RefreshTokenRepository } from '@/auth/domain/repositories';
+import { User } from '@/users/domain/user.entity';
+
+const ACCESS_TOKEN_TTL_FALLBACK_MS = 15 * 60 * 1000;
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface IssuedAuthTokens {
+  jti: string;
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: Date;
+  refreshTokenExpiresAt: Date;
+}
+
+/**
+ * Generates a new JWT access token (with jti and role/permission claims)
+ * and a persisted opaque refresh token pair for the authenticated user.
+ */
+export async function issueAuthTokens(params: {
+  user: User;
+  jwtService: JwtService;
+  configService: ConfigService;
+  refreshTokenRepository: RefreshTokenRepository;
+}): Promise<IssuedAuthTokens> {
+  const { user, jwtService, configService, refreshTokenRepository } = params;
+
+  const rolesPath =
+    configService.get<string>('AUTH_ROLES_CLAIM_PATH') || 'roles';
+  const permissionsPath =
+    configService.get<string>('AUTH_PERMISSIONS_CLAIM_PATH') || 'permissions';
+
+  const roleNames = user.roles ? user.roles.map((r) => r.name) : [];
+  const rolePermissions = user.roles
+    ? user.roles.flatMap((r) => r.permissions?.map((p) => p.name) || [])
+    : [];
+  const directPermissions = user.permissions
+    ? user.permissions.map((p) => p.name)
+    : [];
+
+  const allPermissions = Array.from(
+    new Set([...rolePermissions, ...directPermissions]),
+  );
+
+  const jti = randomUUID();
+  const payload = {
+    sub: user.id,
+    email: user.email,
+    jti,
+    [rolesPath]: roleNames,
+    [permissionsPath]: allPermissions,
+  };
+
+  const accessToken = jwtService.sign(payload);
+  const decoded = jwtService.decode<{ exp?: number } | null>(accessToken);
+  const accessTokenExpiresAt = decoded?.exp
+    ? new Date(decoded.exp * 1000)
+    : new Date(Date.now() + ACCESS_TOKEN_TTL_FALLBACK_MS);
+
+  const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+  const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
+    generateOpaqueToken();
+
+  await refreshTokenRepository.create(
+    refreshTokenHash,
+    user.id,
+    jti,
+    refreshTokenExpiresAt,
+  );
+
+  return {
+    jti,
+    accessToken,
+    refreshToken,
+    accessTokenExpiresAt,
+    refreshTokenExpiresAt,
+  };
+}

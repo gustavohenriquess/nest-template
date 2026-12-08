@@ -21,10 +21,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 4 / T11 - Update JwtStrategy for Blacklist (Aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11
-- **In-progress**: Fase 4 (Integration) em andamento. T11 concluída: `JwtStrategy.validate` verifica `BlacklistRepository.isRevoked(payload.jti)`, lança `UnauthorizedException` quando revogado e propaga `jti` e `exp` em `UserSession`, com provider `BLACKLIST_REPOSITORY` registrado/exportado em `AuthModule` (`src/core/auth/auth.module.ts`) sem dependência circular.
-- **Next step**: O usuário deve executar o commit atômico da T11; em seguida, iniciaremos a T12 (`Create RefreshTokenUseCase` — rotação de refresh token com detecção de reuso e revogação em família).
+- **Phase / Task**: Phase 4 / T12 - Create RefreshTokenUseCase (Aguardando commit)
+- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11, T12
+- **In-progress**: Fase 4 (Integration) em andamento. T12 concluída: `RefreshTokenUseCase` valida hash, existência, revogação com detecção de reuso (`revokeAllForUser` + log de segurança), expiração, existência/status do usuário (`findWithRolesAndPermissions({ id })`), rotaciona o refresh token e emite novo par via `issueAuthTokens` helper compartilhado com `LoginUseCase`.
+- **Next step**: O usuário deve executar o commit atômico da T12; em seguida, iniciaremos a T13 (`Create Refresh Token Route` — `POST /auth/refresh`).
 - **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/core/auth/interfaces/user-session.interface.ts`, `src/core/auth/interfaces/user-session.interface.spec.ts`, `src/core/auth/strategies/jwt.strategy.ts`, `src/core/auth/strategies/jwt.strategy.spec.ts`, `src/core/auth/auth.module.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t11.md`.
+- **Uncommitted files**: `src/users/domain/user.repository.ts`, `src/users/infrastructure/persistence/prisma/prisma-user.repository.ts`, `src/users/infrastructure/persistence/prisma/prisma-user.repository.spec.ts`, `src/users/application/use-cases/create-user.use-case.ts`, `src/users/application/use-cases/create-user.use-case.spec.ts`, `src/users/application/use-cases/update-user.use-case.ts`, `src/users/application/use-cases/update-user.use-case.spec.ts`, `src/auth/application/helpers/issue-auth-tokens.helper.ts`, `src/auth/application/use-cases/login.use-case.ts`, `src/auth/application/use-cases/login.use-case.spec.ts`, `src/auth/application/use-cases/refresh-token.use-case.ts`, `src/auth/application/use-cases/refresh-token.use-case.spec.ts`, `src/auth/auth.module.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t12.md`.
 - **Branch**: `feat/ai`

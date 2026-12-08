@@ -316,10 +316,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Validates token expiry and existence
-- [ ] Rotates tokens and issues new ones
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] Validates token expiry and existence
+- [x] Rotates tokens and issues new ones
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick
