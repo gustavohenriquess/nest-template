@@ -12,7 +12,7 @@ describe('CreateUserUseCase', () => {
 
   beforeEach(() => {
     userRepository = {
-      findByEmailWithRolesAndPermissions: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
       create: jest.fn(),
     };
     logger = {
@@ -26,7 +26,7 @@ describe('CreateUserUseCase', () => {
   });
 
   it('should throw ConflictError if email is already in use', async () => {
-    userRepository.findByEmailWithRolesAndPermissions.mockResolvedValue({
+    userRepository.findWithRolesAndPermissions.mockResolvedValue({
       id: '1',
     });
 
@@ -40,7 +40,7 @@ describe('CreateUserUseCase', () => {
   });
 
   it('should successfully create a user', async () => {
-    userRepository.findByEmailWithRolesAndPermissions.mockResolvedValue(null);
+    userRepository.findWithRolesAndPermissions.mockResolvedValue(null);
     userRepository.create.mockResolvedValue({
       id: '1',
       name: 'Test',

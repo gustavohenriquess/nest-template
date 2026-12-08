@@ -44,11 +44,11 @@ export class PrismaUserRepository implements UserRepository {
     return user ? this.mapToDomain(user) : null;
   }
 
-  async findByEmailWithRolesAndPermissions(
-    email: string,
+  async findWithRolesAndPermissions(
+    where: { id: string } | { email: string },
   ): Promise<User | null> {
     const prismaUser = await this.prisma.user.findFirst({
-      where: { email, deletedAt: null },
+      where: { ...where, deletedAt: null },
       include: {
         roles: {
           include: {

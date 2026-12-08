@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import * as argon2 from 'argon2';
-import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
+import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { UserStatus } from '@/users/domain/user.entity';
 import {
@@ -18,9 +17,6 @@ import {
 } from '@/auth/domain/repositories';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
-
-const ACCESS_TOKEN_TTL_FALLBACK_MS = 15 * 60 * 1000;
-const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface LoginMetadata {
   ipAddress?: string | null;
@@ -68,9 +64,9 @@ export class LoginUseCase {
     accessTokenExpiresAt: Date;
     refreshTokenExpiresAt: Date;
   }> {
-    const user = await this.userRepository.findByEmailWithRolesAndPermissions(
-      dto.email,
-    );
+    const user = await this.userRepository.findWithRolesAndPermissions({
+      email: dto.email,
+    });
 
     if (!user) {
       this.emitAuditEvent('FAILED', null, null, metadata);
@@ -89,52 +85,18 @@ export class LoginUseCase {
       throw new ForbiddenError('Inactive or pending user', this.logger);
     }
 
-    const rolesPath =
-      this.configService.get<string>('AUTH_ROLES_CLAIM_PATH') || 'roles';
-    const permissionsPath =
-      this.configService.get<string>('AUTH_PERMISSIONS_CLAIM_PATH') ||
-      'permissions';
-
-    const roleNames = user.roles ? user.roles.map((r) => r.name) : [];
-
-    const rolePermissions = user.roles
-      ? user.roles.flatMap((r) => r.permissions?.map((p) => p.name) || [])
-      : [];
-
-    const directPermissions = user.permissions
-      ? user.permissions.map((p) => p.name)
-      : [];
-
-    const allPermissions = Array.from(
-      new Set([...rolePermissions, ...directPermissions]),
-    );
-
-    const jti = randomUUID();
-    const payload = {
-      sub: user.id,
-      email: user.email,
+    const {
       jti,
-      [rolesPath]: roleNames,
-      [permissionsPath]: allPermissions,
-    };
-
-    const accessToken = this.jwtService.sign(payload);
-    const decoded = this.jwtService.decode<{ exp?: number } | null>(
       accessToken,
-    );
-    const accessTokenExpiresAt = decoded?.exp
-      ? new Date(decoded.exp * 1000)
-      : new Date(Date.now() + ACCESS_TOKEN_TTL_FALLBACK_MS);
-
-    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
-      generateOpaqueToken();
-    await this.refreshTokenRepository.create(
-      refreshTokenHash,
-      user.id,
-      jti,
+      refreshToken,
+      accessTokenExpiresAt,
       refreshTokenExpiresAt,
-    );
+    } = await issueAuthTokens({
+      user,
+      jwtService: this.jwtService,
+      configService: this.configService,
+      refreshTokenRepository: this.refreshTokenRepository,
+    });
 
     this.emitAuditEvent('SUCCESS', user.id, jti, metadata);
 

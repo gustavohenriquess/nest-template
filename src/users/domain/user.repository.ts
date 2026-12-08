@@ -9,7 +9,9 @@ export interface UserRepository {
     limit: number,
   ): Promise<{ users: User[]; total: number }>;
   findById(id: string): Promise<User | null>;
-  findByEmailWithRolesAndPermissions(email: string): Promise<User | null>;
+  findWithRolesAndPermissions(
+    where: { id: string } | { email: string },
+  ): Promise<User | null>;
   update(id: string, user: Partial<User>): Promise<User>;
   delete(id: string): Promise<void>;
 }

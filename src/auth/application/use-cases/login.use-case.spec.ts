@@ -40,7 +40,7 @@ describe('LoginUseCase', () => {
         {
           provide: USER_REPOSITORY,
           useValue: {
-            findByEmailWithRolesAndPermissions: jest.fn(),
+            findWithRolesAndPermissions: jest.fn(),
           },
         },
         {
@@ -131,9 +131,9 @@ describe('LoginUseCase', () => {
   });
 
   it('should login, add jti to JWT, create refresh token, emit SUCCESS event, and return both tokens', async () => {
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(mockUser);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      mockUser,
+    );
     (argon2.verify as jest.Mock).mockResolvedValue(true);
     const expectedExp = Math.floor(Date.now() / 1000) + 900;
     jwtService.sign.mockReturnValue('mocked-jwt-token');
@@ -153,9 +153,9 @@ describe('LoginUseCase', () => {
     expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
       after + 7 * 24 * 60 * 60 * 1000,
     );
-    expect(
-      userRepository.findByEmailWithRolesAndPermissions,
-    ).toHaveBeenCalledWith(loginDto.email);
+    expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
+      email: loginDto.email,
+    });
     expect(argon2.verify).toHaveBeenCalledWith(
       'hashed-password',
       'password123',
@@ -210,9 +210,9 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if user is not found', async () => {
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(null);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      null,
+    );
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
@@ -233,9 +233,9 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if password is incorrect', async () => {
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(mockUser);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      mockUser,
+    );
     (argon2.verify as jest.Mock).mockResolvedValue(false);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -257,9 +257,9 @@ describe('LoginUseCase', () => {
 
   it('should emit FAILED event and throw ForbiddenError if user status is not ACTIVE', async () => {
     const inactiveUser = { ...mockUser, status: UserStatus.INACTIVE };
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(inactiveUser);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      inactiveUser,
+    );
     (argon2.verify as jest.Mock).mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -288,9 +288,9 @@ describe('LoginUseCase', () => {
       status: UserStatus.ACTIVE,
     };
 
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(userWithoutRolesAndPermissions);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      userWithoutRolesAndPermissions,
+    );
     (argon2.verify as jest.Mock).mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-2');
     jwtService.decode.mockReturnValue(null);
@@ -339,9 +339,9 @@ describe('LoginUseCase', () => {
       roles: [{ id: 'role-1', name: 'USER' }],
     };
 
-    (
-      userRepository.findByEmailWithRolesAndPermissions as jest.Mock
-    ).mockResolvedValue(userWithRolesWithoutPermissions);
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      userWithRolesWithoutPermissions,
+    );
     (argon2.verify as jest.Mock).mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-3');
     refreshTokenRepository.create.mockResolvedValue(undefined);

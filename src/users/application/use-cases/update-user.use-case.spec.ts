@@ -13,7 +13,7 @@ describe('UpdateUserUseCase', () => {
   beforeEach(() => {
     userRepository = {
       findById: jest.fn(),
-      findByEmailWithRolesAndPermissions: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
       update: jest.fn(),
     };
     logger = {
@@ -35,7 +35,7 @@ describe('UpdateUserUseCase', () => {
       id: '1',
       email: 'old@test.com',
     });
-    userRepository.findByEmailWithRolesAndPermissions.mockResolvedValue({
+    userRepository.findWithRolesAndPermissions.mockResolvedValue({
       id: '2',
     });
 
@@ -82,9 +82,7 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { name: 'New' });
 
-    expect(
-      userRepository.findByEmailWithRolesAndPermissions,
-    ).not.toHaveBeenCalled();
+    expect(userRepository.findWithRolesAndPermissions).not.toHaveBeenCalled();
   });
 
   it('should not check email if email is the same as existing', async () => {
@@ -94,22 +92,20 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { email: 'old@test.com' });
 
-    expect(
-      userRepository.findByEmailWithRolesAndPermissions,
-    ).not.toHaveBeenCalled();
+    expect(userRepository.findWithRolesAndPermissions).not.toHaveBeenCalled();
   });
 
   it('should update email if new email is not in use', async () => {
     const user = { id: '1', email: 'old@test.com', name: 'Old' };
     userRepository.findById.mockResolvedValue(user);
-    userRepository.findByEmailWithRolesAndPermissions.mockResolvedValue(null);
+    userRepository.findWithRolesAndPermissions.mockResolvedValue(null);
     userRepository.update.mockResolvedValue({ ...user, email: 'new@test.com' });
 
     const result = await useCase.execute('1', { email: 'new@test.com' });
 
     expect(result.email).toBe('new@test.com');
-    expect(
-      userRepository.findByEmailWithRolesAndPermissions,
-    ).toHaveBeenCalledWith('new@test.com');
+    expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
+      email: 'new@test.com',
+    });
   });
 });

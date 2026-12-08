@@ -49,8 +49,9 @@ describe('PrismaUserRepository', () => {
 
   it('should find by email with roles and permissions', async () => {
     prismaService.user.findFirst.mockResolvedValue(mockPrismaUser);
-    const user =
-      await repository.findByEmailWithRolesAndPermissions('test@test.com');
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'test@test.com',
+    });
     expect(user?.email).toBe('test@test.com');
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -68,16 +69,33 @@ describe('PrismaUserRepository', () => {
       ...mockPrismaUser,
       roles: undefined,
     });
-    const user =
-      await repository.findByEmailWithRolesAndPermissions('test@test.com');
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'test@test.com',
+    });
     expect(user?.roles).toBeUndefined();
   });
 
   it('should return null if find by email is not found', async () => {
     prismaService.user.findFirst.mockResolvedValue(null);
-    const user =
-      await repository.findByEmailWithRolesAndPermissions('notfound@test.com');
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'notfound@test.com',
+    });
     expect(user).toBeNull();
+  });
+
+  it('should find by id with roles and permissions', async () => {
+    prismaService.user.findFirst.mockResolvedValue(mockPrismaUser);
+    const user = await repository.findWithRolesAndPermissions({ id: '1' });
+    expect(user?.id).toBe('1');
+    expect(prismaService.user.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: '1', deletedAt: null },
+        include: {
+          permissions: true,
+          roles: { include: { permissions: true } },
+        },
+      }),
+    );
   });
 
   it('should create user', async () => {
