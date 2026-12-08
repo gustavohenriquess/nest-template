@@ -49,33 +49,38 @@ graph TD
 
 ### IBlacklistRepository (Interface)
 - **Purpose**: Contrato para checar e adicionar tokens revogados (JTI).
-- **Location**: `src/auth/domain/repositories/blacklist-repository.interface.ts`
+- **Location**: `src/auth/domain/repositories/blacklist.repository.ts`
 - **Interfaces**:
   - `isRevoked(jti: string): Promise<boolean>`
   - `revoke(jti: string, expiresAt: Date): Promise<void>`
+
+### CleanableRepository (Interface - ISP)
+- **Purpose**: Contrato segregado para repositórios cujo storage não possui TTL nativo (ex.: Postgres) e exigem rotina periódica de limpeza de expirados. Repositórios com TTL nativo (ex.: Redis) não precisam implementá-la.
+- **Location**: `src/auth/domain/repositories/cleanable.repository.ts`
+- **Injection Token**: `CLEANABLE_TOKEN_REPOSITORIES` (multi-provider `CleanableRepository[]`)
+- **Interfaces**:
   - `cleanupExpired(): Promise<number>`
 
 ### PostgresBlacklistRepository (Infrastructure)
 - **Purpose**: Implementação do repositório da Blacklist usando Prisma.
 - **Location**: `src/auth/infrastructure/persistence/postgres/postgres-blacklist.repository.ts`
 - **Dependencies**: `PrismaService`
-- **Reuses**: Implements `IBlacklistRepository`
+- **Reuses**: Implements `BlacklistRepository`, `CleanableRepository`
 
 ### IRefreshTokenRepository (Interface)
 - **Purpose**: Contrato para gerenciar os Refresh Tokens.
-- **Location**: `src/auth/domain/repositories/refresh-token-repository.interface.ts`
+- **Location**: `src/auth/domain/repositories/refresh-token.repository.ts`
 - **Interfaces**:
-  - `create(userId: string, jti: string, expiresAt: Date): Promise<string>` - Retorna o hash gerado.
+  - `create(userId: string, jti: string, expiresAt: Date): Promise<string>` - Retorna o token opaco gerado (hash SHA-256 salvo no banco).
   - `findByToken(token: string): Promise<RefreshToken | null>`
   - `revoke(tokenId: string): Promise<void>`
   - `revokeAllForUser(userId: string): Promise<void>`
-  - `cleanupExpired(): Promise<number>`
 
 ### PostgresRefreshTokenRepository (Infrastructure)
 - **Purpose**: Implementação do Refresh Token usando Prisma.
 - **Location**: `src/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository.ts`
 - **Dependencies**: `PrismaService`
-- **Reuses**: Implements `IRefreshTokenRepository`
+- **Reuses**: Implements `RefreshTokenRepository`, `CleanableRepository`
 
 ### ILoginAuditRepository (Interface)
 - **Purpose**: Contrato isolado para salvar os rastros da auditoria.
@@ -89,11 +94,11 @@ graph TD
 - **Dependencies**: `PrismaService`
 
 ### AuthCleanupService (Application)
-- **Purpose**: Classe core que detém o `@Cron()` e a lógica principal de chamar o cleanup nos repos.
+- **Purpose**: Classe core que detém o `@Cron()` e a lógica principal de chamar o cleanup nos repositórios registráveis que precisam de limpeza manual.
 - **Location**: `src/auth/application/services/auth-cleanup.service.ts`
 - **Interfaces**:
-  - `runCleanup(): Promise<void>`
-- **Dependencies**: `IBlacklistRepository`, `IRefreshTokenRepository`
+  - `runCleanup(): Promise<number>`
+- **Dependencies**: `@Optional() @Inject(CLEANABLE_TOKEN_REPOSITORIES) cleanableRepositories: CleanableRepository[] = []`
 
 ### LogoutUseCase (Application)
 - **Purpose**: Orquestra o logout adicionando o JTI na Blacklist e revogando o Refresh Token.

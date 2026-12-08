@@ -4,10 +4,15 @@ import type { RefreshToken as PrismaRefreshToken } from '@prisma/client';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { RefreshToken } from '@/auth/domain/entities';
-import { RefreshTokenRepository } from '@/auth/domain/repositories';
+import {
+  CleanableRepository,
+  RefreshTokenRepository,
+} from '@/auth/domain/repositories';
 
 @Injectable()
-export class PostgresRefreshTokenRepository implements RefreshTokenRepository {
+export class PostgresRefreshTokenRepository
+  implements RefreshTokenRepository, CleanableRepository
+{
   constructor(private readonly prisma: PrismaService) {}
 
   private hashToken(token: string): string {

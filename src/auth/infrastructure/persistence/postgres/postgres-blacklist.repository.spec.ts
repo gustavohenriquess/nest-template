@@ -2,6 +2,7 @@
 import { PostgresBlacklistRepository } from './postgres-blacklist.repository';
 import {
   BLACKLIST_REPOSITORY,
+  CLEANABLE_TOKEN_REPOSITORIES,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
 } from '@/auth/domain/repositories';
@@ -23,6 +24,7 @@ describe('PostgresBlacklistRepository', () => {
 
   it('should define domain repository injection symbols', () => {
     expect(typeof BLACKLIST_REPOSITORY).toBe('symbol');
+    expect(typeof CLEANABLE_TOKEN_REPOSITORIES).toBe('symbol');
     expect(typeof REFRESH_TOKEN_REPOSITORY).toBe('symbol');
     expect(typeof LOGIN_AUDIT_REPOSITORY).toBe('symbol');
   });

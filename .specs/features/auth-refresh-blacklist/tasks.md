@@ -205,7 +205,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 **Done when**:
 - [ ] `@Cron` decorator configured
-- [ ] Calls `cleanupExpired` on both repos
+- [ ] Injects `@Optional()` `CLEANABLE_TOKEN_REPOSITORIES` (`CleanableRepository[]`) and runs `cleanupExpired` on all registered cleanable repositories
 - [ ] Test count: Tests pass
 - [ ] Gate check passes: `npm run test`
 

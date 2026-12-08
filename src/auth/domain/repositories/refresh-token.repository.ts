@@ -7,5 +7,4 @@ export interface RefreshTokenRepository {
   findByToken(token: string): Promise<RefreshToken | null>;
   revoke(tokenId: string): Promise<void>;
   revokeAllForUser(userId: string): Promise<void>;
-  cleanupExpired(): Promise<number>;
 }
