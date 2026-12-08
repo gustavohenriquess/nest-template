@@ -182,10 +182,10 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 - Skill: NONE
 
 **Done when**:
-- [ ] Listener created and handles event asynchronously
-- [ ] Uses ILoginAuditRepository
-- [ ] Test count: Tests pass
-- [ ] Gate check passes: `npm run test`
+- [x] Listener created and handles event asynchronously
+- [x] Uses ILoginAuditRepository
+- [x] Test count: Tests pass
+- [x] Gate check passes: `npm run test`
 
 **Tests**: unit
 **Gate**: quick

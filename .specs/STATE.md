@@ -13,10 +13,10 @@
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 2 / T5 - Implement PostgresLoginAuditRepository (Aguardando commit — Fase 2 concluída)
-- **Completed**: T1, T2, T3, T4, T5
-- **In-progress**: Fase 2 (Repositórios) 100% concluída.
-- **Next step**: O usuário deve executar o commit atômico da T5; em seguida, iniciaremos a Fase 3 (Application) com a T6 (`LoginAuditListener`) — atenção: requer instalação de `@nestjs/event-emitter` no `package.json`.
-- **Blockers**: Aguardando *Atomic Commit* pelo usuário (e instalação de `@nestjs/event-emitter` para T6).
-- **Uncommitted files**: `src/auth/infrastructure/persistence/postgres/postgres-login-audit.repository.ts`, `src/auth/infrastructure/persistence/postgres/postgres-login-audit.repository.spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t5.md`.
+- **Phase / Task**: Phase 3 / T6 - Create Login Audit Event Listener (Aguardando commit)
+- **Completed**: T1, T2, T3, T4, T5, T6
+- **In-progress**: Fase 3 (Application) em andamento. T6 concluída com sucesso.
+- **Next step**: O usuário deve executar os commits atômicos da T6; em seguida, iniciaremos a T7 (`AuthCleanupService`) — atenção: requer instalação de `@nestjs/schedule` no `package.json` e decisão sobre aplicação de ISP para `cleanupExpired` antes da T7.
+- **Blockers**: Aguardando *Atomic Commits* pelo usuário (e instalação de `@nestjs/schedule` para T7).
+- **Uncommitted files**: `package.json`, `package-lock.json`, `test/jest-e2e.json`, `src/auth/domain/events/*`, `src/auth/application/listeners/login-audit.listener.*`, `src/app.module.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t6.md`.
 - **Branch**: `feat/ai`
