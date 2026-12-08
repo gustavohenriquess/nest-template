@@ -13,3 +13,6 @@ process.env.DATABASE_URL_SECONDARY =
 
 process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
   process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318';
+
+process.env.CLEANUP_API_KEY =
+  process.env.CLEANUP_API_KEY || 'test-cleanup-api-key-123456';

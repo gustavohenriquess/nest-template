@@ -1,12 +1,19 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { AuthController } from './interface/controllers/auth.controller';
-import { LoginUseCase } from './application/use-cases/login.use-case';
 import { UsersModule } from '@/users/users.module';
+import { CLEANABLE_TOKEN_REPOSITORIES } from '@/auth/domain/repositories';
+import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/postgres/postgres-blacklist.repository';
+import { PostgresRefreshTokenRepository } from '@/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository';
+import { AuthModule } from '@/core/auth/auth.module';
+import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
+import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
+import { AuthController } from '@/auth/interface/controllers/auth.controller';
+import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup.controller';
 
 @Module({
   imports: [
+    AuthModule,
     UsersModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -17,7 +24,20 @@ import { UsersModule } from '@/users/users.module';
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController],
-  providers: [LoginUseCase],
+  controllers: [AuthController, AuthCleanupController],
+  providers: [
+    LoginUseCase,
+    PostgresBlacklistRepository,
+    PostgresRefreshTokenRepository,
+    {
+      provide: CLEANABLE_TOKEN_REPOSITORIES,
+      useFactory: (
+        blacklistRepository: PostgresBlacklistRepository,
+        refreshTokenRepository: PostgresRefreshTokenRepository,
+      ) => [blacklistRepository, refreshTokenRepository],
+      inject: [PostgresBlacklistRepository, PostgresRefreshTokenRepository],
+    },
+    AuthCleanupService,
+  ],
 })
 export class AuthFeatureModule {}
