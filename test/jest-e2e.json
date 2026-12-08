@@ -23,7 +23,7 @@
     ]
   },
   "transformIgnorePatterns": [
-    "/node_modules/(?!@nestjs/event-emitter/)"
+    "/node_modules/(?!@nestjs/(event-emitter|schedule)/)"
   ],
   "moduleNameMapper": {
     "^@/(.*)$": "<rootDir>/../src/$1"
