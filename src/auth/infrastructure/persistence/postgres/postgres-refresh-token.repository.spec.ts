@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
-import { createHash } from 'node:crypto';
 import { RefreshToken } from '@/auth/domain/entities';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { PostgresRefreshTokenRepository } from './postgres-refresh-token.repository';
@@ -7,9 +6,6 @@ import { PostgresRefreshTokenRepository } from './postgres-refresh-token.reposit
 describe('PostgresRefreshTokenRepository', () => {
   let repository: PostgresRefreshTokenRepository;
   let prismaService: any;
-
-  const sha256 = (value: string): string =>
-    createHash('sha256').update(value).digest('hex');
 
   beforeEach(() => {
     prismaService = {
@@ -25,57 +21,37 @@ describe('PostgresRefreshTokenRepository', () => {
   });
 
   describe('create', () => {
-    it('should generate a 64-char hex raw token, persist its SHA-256 hash, and return rawToken', async () => {
+    it('should persist the provided tokenHash, userId, jti, and expiresAt', async () => {
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-1' });
 
-      const rawToken = await repository.create(
+      await repository.create(
+        'hashed-token-value',
         'user-123',
         'jti-123',
         expiresAt,
       );
 
-      expect(rawToken).toMatch(/^[a-f0-9]{64}$/);
-      const expectedHash = sha256(rawToken);
-      expect(rawToken).not.toBe(expectedHash);
+      expect(prismaService.refreshToken.create).toHaveBeenCalledTimes(1);
       expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
         data: {
-          token: expectedHash,
+          token: 'hashed-token-value',
           userId: 'user-123',
           jti: 'jti-123',
           expiresAt,
         },
       });
     });
-
-    it('should return distinct raw tokens on consecutive calls', async () => {
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-1' });
-
-      const firstToken = await repository.create(
-        'user-123',
-        'jti-1',
-        expiresAt,
-      );
-      const secondToken = await repository.create(
-        'user-123',
-        'jti-2',
-        expiresAt,
-      );
-
-      expect(firstToken).not.toBe(secondToken);
-    });
   });
 
   describe('findByToken', () => {
-    it('should query by SHA-256 hash and return an active RefreshToken domain entity', async () => {
-      const rawToken = 'a'.repeat(64);
-      const hashedToken = sha256(rawToken);
+    it('should query by tokenHash and return an active RefreshToken domain entity', async () => {
+      const tokenHash = 'hashed-token-active';
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const createdAt = new Date('2026-12-01T10:00:00.000Z');
       const record = {
         id: 'token-uuid-1',
-        token: hashedToken,
+        token: tokenHash,
         userId: 'user-123',
         jti: 'jti-123',
         isRevoked: false,
@@ -84,10 +60,10 @@ describe('PostgresRefreshTokenRepository', () => {
       };
       prismaService.refreshToken.findUnique.mockResolvedValue(record);
 
-      const result = await repository.findByToken(rawToken);
+      const result = await repository.findByToken(tokenHash);
 
       expect(prismaService.refreshToken.findUnique).toHaveBeenCalledWith({
-        where: { token: hashedToken },
+        where: { token: tokenHash },
       });
       expect(result).toBeInstanceOf(RefreshToken);
       expect(result?.id).toBeInstanceOf(UniqueEntityId);
@@ -102,13 +78,12 @@ describe('PostgresRefreshTokenRepository', () => {
     });
 
     it('should return revoked RefreshToken with isValid false to support reuse detection', async () => {
-      const rawToken = 'b'.repeat(64);
-      const hashedToken = sha256(rawToken);
+      const tokenHash = 'hashed-token-revoked';
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const createdAt = new Date('2026-12-01T10:00:00.000Z');
       const record = {
         id: 'token-uuid-2',
-        token: hashedToken,
+        token: tokenHash,
         userId: 'user-123',
         jti: 'jti-456',
         isRevoked: true,
@@ -117,7 +92,7 @@ describe('PostgresRefreshTokenRepository', () => {
       };
       prismaService.refreshToken.findUnique.mockResolvedValue(record);
 
-      const result = await repository.findByToken(rawToken);
+      const result = await repository.findByToken(tokenHash);
 
       expect(result).toBeInstanceOf(RefreshToken);
       expect(result?.isRevoked).toBe(true);
@@ -125,14 +100,13 @@ describe('PostgresRefreshTokenRepository', () => {
     });
 
     it('should return null when token is not found', async () => {
-      const rawToken = 'c'.repeat(64);
-      const hashedToken = sha256(rawToken);
+      const tokenHash = 'hashed-token-missing';
       prismaService.refreshToken.findUnique.mockResolvedValue(null);
 
-      const result = await repository.findByToken(rawToken);
+      const result = await repository.findByToken(tokenHash);
 
       expect(prismaService.refreshToken.findUnique).toHaveBeenCalledWith({
-        where: { token: hashedToken },
+        where: { token: tokenHash },
       });
       expect(result).toBeNull();
     });

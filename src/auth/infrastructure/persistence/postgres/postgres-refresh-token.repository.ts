@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { RefreshToken as PrismaRefreshToken } from '@prisma/client';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -15,10 +14,6 @@ export class PostgresRefreshTokenRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
-  private hashToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
-  }
-
   private mapToDomain(record: PrismaRefreshToken): RefreshToken {
     return RefreshToken.create(
       {
@@ -33,26 +28,25 @@ export class PostgresRefreshTokenRepository
     );
   }
 
-  async create(userId: string, jti: string, expiresAt: Date): Promise<string> {
-    const rawToken = randomBytes(32).toString('hex');
-    const hashedToken = this.hashToken(rawToken);
-
+  async create(
+    tokenHash: string,
+    userId: string,
+    jti: string,
+    expiresAt: Date,
+  ): Promise<void> {
     await this.prisma.refreshToken.create({
       data: {
-        token: hashedToken,
+        token: tokenHash,
         userId,
         jti,
         expiresAt,
       },
     });
-
-    return rawToken;
   }
 
-  async findByToken(token: string): Promise<RefreshToken | null> {
-    const hashedToken = this.hashToken(token);
+  async findByToken(tokenHash: string): Promise<RefreshToken | null> {
     const record = await this.prisma.refreshToken.findUnique({
-      where: { token: hashedToken },
+      where: { token: tokenHash },
     });
 
     return record ? this.mapToDomain(record) : null;

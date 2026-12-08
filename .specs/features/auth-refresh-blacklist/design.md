@@ -68,11 +68,11 @@ graph TD
 - **Reuses**: Implements `BlacklistRepository`, `CleanableRepository`
 
 ### IRefreshTokenRepository (Interface)
-- **Purpose**: Contrato para gerenciar os Refresh Tokens.
+- **Purpose**: Contrato para gerenciar os Refresh Tokens (camada passiva de persistência).
 - **Location**: `src/auth/domain/repositories/refresh-token.repository.ts`
 - **Interfaces**:
-  - `create(userId: string, jti: string, expiresAt: Date): Promise<string>` - Retorna o token opaco gerado (hash SHA-256 salvo no banco).
-  - `findByToken(token: string): Promise<RefreshToken | null>`
+  - `create(tokenHash: string, userId: string, jti: string, expiresAt: Date): Promise<void>` - Persiste o hash SHA-256 gerado por `generateOpaqueToken()`.
+  - `findByToken(tokenHash: string): Promise<RefreshToken | null>`
   - `revoke(tokenId: string): Promise<void>`
   - `revokeAllForUser(userId: string): Promise<void>`
 
