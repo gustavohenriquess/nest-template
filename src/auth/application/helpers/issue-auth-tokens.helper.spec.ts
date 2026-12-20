@@ -1,0 +1,158 @@
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { type RefreshTokenRepository } from '@/auth/domain/repositories';
+import { User, UserStatus } from '@/users/domain/user.entity';
+import { issueAuthTokens } from './issue-auth-tokens.helper';
+
+describe('issueAuthTokens', () => {
+  const buildUser = () =>
+    new User({
+      id: 'user-1',
+      email: 'alice@example.com',
+      name: 'Alice',
+      status: UserStatus.ACTIVE,
+      roles: [
+        {
+          id: 'role-1',
+          name: 'ADMIN',
+          permissions: [{ id: 'perm-1', name: 'users:read' }],
+        },
+      ],
+      permissions: [
+        { id: 'perm-1', name: 'users:read' },
+        { id: 'perm-2', name: 'users:write' },
+      ],
+    });
+
+  const createMocks = (config: Record<string, string | undefined> = {}) => {
+    const signMock = jest
+      .fn<string, [Record<string, unknown>]>()
+      .mockReturnValue('signed-jwt');
+    const decodeMock = jest.fn().mockReturnValue({ exp: 2_000_000_000 });
+    const jwtService = {
+      sign: signMock,
+      decode: decodeMock,
+    } as unknown as JwtService;
+
+    const configService = {
+      get: jest.fn((key: string) => config[key]),
+    } as unknown as ConfigService;
+
+    const createMock = jest.fn().mockResolvedValue(undefined);
+    const refreshTokenRepository = {
+      create: createMock,
+    } as unknown as RefreshTokenRepository;
+
+    return {
+      jwtService,
+      configService,
+      refreshTokenRepository,
+      signMock,
+      decodeMock,
+      createMock,
+    };
+  };
+
+  it('sets flat roles and permissions claims by default', async () => {
+    const {
+      jwtService,
+      configService,
+      refreshTokenRepository,
+      signMock,
+      createMock,
+    } = createMocks();
+
+    const result = await issueAuthTokens({
+      user: buildUser(),
+      jwtService,
+      configService,
+      refreshTokenRepository,
+    });
+
+    expect(signMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sub: 'user-1',
+        email: 'alice@example.com',
+        roles: ['ADMIN'],
+        permissions: ['users:read', 'users:write'],
+      }),
+    );
+    expect(result.accessToken).toBe('signed-jwt');
+    expect(result.accessTokenExpiresAt).toEqual(new Date(2_000_000_000 * 1000));
+    expect(createMock).toHaveBeenCalledWith(
+      expect.any(String),
+      'user-1',
+      result.jti,
+      result.refreshTokenExpiresAt,
+    );
+  });
+
+  it('sets nested claim paths without overwriting sibling keys', async () => {
+    const { jwtService, configService, refreshTokenRepository, signMock } =
+      createMocks({
+        AUTH_ROLES_CLAIM_PATH: 'auth.realm_access.roles',
+        AUTH_PERMISSIONS_CLAIM_PATH: 'auth.permissions',
+      });
+
+    await issueAuthTokens({
+      user: buildUser(),
+      jwtService,
+      configService,
+      refreshTokenRepository,
+    });
+
+    expect(signMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sub: 'user-1',
+        auth: {
+          realm_access: { roles: ['ADMIN'] },
+          permissions: ['users:read', 'users:write'],
+        },
+      }),
+    );
+  });
+
+  it('ignores unsafe prototype pollution claim paths', async () => {
+    const { jwtService, configService, refreshTokenRepository, signMock } =
+      createMocks({
+        AUTH_ROLES_CLAIM_PATH: '__proto__.polluted',
+        AUTH_PERMISSIONS_CLAIM_PATH: 'constructor.prototype.perms',
+      });
+
+    await issueAuthTokens({
+      user: buildUser(),
+      jwtService,
+      configService,
+      refreshTokenRepository,
+    });
+
+    const signedPayload = signMock.mock.calls[0][0];
+    expect(Object.prototype).not.toHaveProperty('polluted');
+    expect(Object.prototype).not.toHaveProperty('perms');
+    expect(signedPayload).not.toHaveProperty('constructor.prototype.perms');
+  });
+
+  it('falls back to default access token TTL when exp is missing', async () => {
+    const { jwtService, configService, refreshTokenRepository, decodeMock } =
+      createMocks();
+    decodeMock.mockReturnValue(null);
+
+    const before = Date.now();
+    const result = await issueAuthTokens({
+      user: new User({ id: 'user-2', email: 'bob@example.com' }),
+      jwtService,
+      configService,
+      refreshTokenRepository,
+    });
+    const after = Date.now();
+
+    const expectedMin = before + 15 * 60 * 1000;
+    const expectedMax = after + 15 * 60 * 1000;
+    expect(result.accessTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      expectedMin,
+    );
+    expect(result.accessTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      expectedMax,
+    );
+  });
+});
