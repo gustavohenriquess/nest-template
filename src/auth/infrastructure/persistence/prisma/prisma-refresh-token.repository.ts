@@ -9,7 +9,7 @@ import {
 } from '@/auth/domain/repositories';
 
 @Injectable()
-export class PostgresRefreshTokenRepository
+export class PrismaRefreshTokenRepository
   implements RefreshTokenRepository, CleanableRepository
 {
   constructor(private readonly prisma: PrismaService) {}

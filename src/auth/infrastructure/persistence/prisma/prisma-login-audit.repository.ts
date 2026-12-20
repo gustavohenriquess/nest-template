@@ -6,7 +6,7 @@ import {
 } from '@/auth/domain/repositories';
 
 @Injectable()
-export class PostgresLoginAuditRepository implements LoginAuditRepository {
+export class PrismaLoginAuditRepository implements LoginAuditRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async logAttempt(data: LoginAuditData): Promise<void> {

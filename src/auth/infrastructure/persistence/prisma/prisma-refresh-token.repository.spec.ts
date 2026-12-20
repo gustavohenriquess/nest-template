@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import { RefreshToken } from '@/auth/domain/entities';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
-import { PostgresRefreshTokenRepository } from './postgres-refresh-token.repository';
+import { PrismaRefreshTokenRepository } from './prisma-refresh-token.repository';
 
-describe('PostgresRefreshTokenRepository', () => {
-  let repository: PostgresRefreshTokenRepository;
+describe('PrismaRefreshTokenRepository', () => {
+  let repository: PrismaRefreshTokenRepository;
   let prismaService: any;
 
   beforeEach(() => {
@@ -17,7 +17,7 @@ describe('PostgresRefreshTokenRepository', () => {
         deleteMany: jest.fn(),
       },
     };
-    repository = new PostgresRefreshTokenRepository(prismaService);
+    repository = new PrismaRefreshTokenRepository(prismaService);
   });
 
   describe('create', () => {

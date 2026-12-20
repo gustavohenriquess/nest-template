@@ -9,8 +9,6 @@ import { RolesGuard } from './guards/roles.guard';
 import { PermissionsGuard } from './guards/permissions.guard';
 import { PolicyGuard } from './guards/policy.guard';
 import { ApiKeyGuard } from './guards/api-key.guard';
-import { BLACKLIST_REPOSITORY } from '@/auth/domain/repositories';
-import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/postgres/postgres-blacklist.repository';
 
 @Module({
   imports: [
@@ -19,6 +17,7 @@ import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/p
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: '15m' },
       }),
       inject: [ConfigService],
     }),
@@ -29,10 +28,6 @@ import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/p
     PermissionsGuard,
     PolicyGuard,
     ApiKeyGuard,
-    {
-      provide: BLACKLIST_REPOSITORY,
-      useClass: PostgresBlacklistRepository,
-    },
     // By providing guards globally here, all routes are protected by default
     {
       provide: APP_GUARD,
@@ -50,7 +45,6 @@ import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/p
     PermissionsGuard,
     PolicyGuard,
     ApiKeyGuard,
-    BLACKLIST_REPOSITORY,
   ],
 })
 export class AuthModule {}

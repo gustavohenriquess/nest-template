@@ -18,6 +18,22 @@
 - **Date**: 2026-12-08
 - **Status**: active
 
+### AD-003
+- **Decision**: Padronizar os repositórios Prisma do módulo `auth` em `src/auth/infrastructure/persistence/prisma/prisma-*.repository.ts` (`PrismaBlacklistRepository`, `PrismaRefreshTokenRepository`, `PrismaLoginAuditRepository`), seguindo `.agents/rules/folder-structure.md`.
+- **Reason**: Alinhar nomenclatura e estrutura de pastas com os demais módulos (`users`, `roles`, `permissions`), já que a implementação utiliza `PrismaService`.
+- **Trade-off**: Requer atualização das referências de importação e dos nomes das classes em `AuthFeatureModule` e testes unitários.
+- **Scope**: `src/auth/infrastructure/persistence/prisma/`, `src/auth/auth.module.ts`
+- **Date**: 2026-12-20
+- **Status**: active
+
+### AD-004
+- **Decision**: Mover a porta `BlacklistRepository` (interface e token `BLACKLIST_REPOSITORY`) para `src/core/auth/interfaces/blacklist.repository.ts`, eliminar o `JwtModule.registerAsync` duplicado em `AuthFeatureModule` (movendo `signOptions: { expiresIn: '15m' }` para `AuthModule` em `core/auth`) e tornar `AuthFeatureModule` `@Global()` exportando `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (reutilizando a mesma instância registrada em `CLEANABLE_TOKEN_REPOSITORIES`).
+- **Reason**: Remover a dependência invertida de `core/auth` para `auth/infrastructure/`, evitar configuração duplicada de JWT e garantir instância única de `PrismaBlacklistRepository`.
+- **Trade-off**: `AuthFeatureModule` passa a ser `@Global()` apenas para expor o token `BLACKLIST_REPOSITORY` consumido opcionalmente pela `JwtStrategy`.
+- **Scope**: `src/core/auth/`, `src/auth/auth.module.ts`, `src/auth/domain/repositories/`
+- **Date**: 2026-12-20
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-refresh-blacklist/`
