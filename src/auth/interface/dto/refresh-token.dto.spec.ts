@@ -11,6 +11,11 @@ describe('RefreshTokenDto', () => {
     expect(parsed).toEqual({});
   });
 
+  it('should default undefined body to an empty object for cookie-only requests', () => {
+    const parsed = RefreshTokenSchema.parse(undefined);
+    expect(parsed).toEqual({});
+  });
+
   it('should reject an empty string refreshToken', () => {
     expect(() => RefreshTokenSchema.parse({ refreshToken: '' })).toThrow();
   });
