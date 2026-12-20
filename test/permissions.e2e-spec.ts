@@ -10,11 +10,13 @@ describe('PermissionsController (e2e)', () => {
   let app: INestApplication;
   let prismaService: PrismaService;
   let adminToken: string;
+  let basicToken: string;
 
   beforeAll(async () => {
     app = await helper.bootstrap();
     prismaService = app.get<PrismaService>(PrismaService);
 
+    await prismaService.role.deleteMany();
     await prismaService.permission.deleteMany();
     await prismaService.user.deleteMany();
 
@@ -27,17 +29,45 @@ describe('PermissionsController (e2e)', () => {
         name: 'Admin User',
         password: hashedPassword,
         status: 'ACTIVE',
+        roles: {
+          connectOrCreate: {
+            where: { name: 'ADMIN' },
+            create: { name: 'ADMIN' },
+          },
+        },
       },
     });
 
-    const loginRes = await request(app.getHttpServer() as never)
+    await prismaService.user.create({
+      data: {
+        email: 'basic_perm@example.com',
+        name: 'Basic User',
+        password: hashedPassword,
+        status: 'ACTIVE',
+        roles: {
+          connectOrCreate: {
+            where: { name: 'BASIC' },
+            create: { name: 'BASIC' },
+          },
+        },
+      },
+    });
+
+    const adminLoginRes = await request(app.getHttpServer() as never)
       .post('/api/v1/auth/login')
       .send({ email: 'admin_perm@example.com', password });
 
-    adminToken = loginRes.body.data.accessToken;
+    adminToken = adminLoginRes.body.data.accessToken;
+
+    const basicLoginRes = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email: 'basic_perm@example.com', password });
+
+    basicToken = basicLoginRes.body.data.accessToken;
   });
 
   afterAll(async () => {
+    await prismaService.role.deleteMany();
     await prismaService.permission.deleteMany();
     await prismaService.user.deleteMany();
     await helper.teardown();
@@ -109,5 +139,38 @@ describe('PermissionsController (e2e)', () => {
       where: { id: permission.id },
     });
     expect(deleted).toBeNull();
+  });
+
+  it('should return 403 for BASIC user on permissions endpoints', async () => {
+    const permission = await prismaService.permission.create({
+      data: { name: 'forbidden:perm' },
+    });
+
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/permissions')
+      .set('Authorization', `Bearer ${basicToken}`)
+      .send({ name: 'unauthorized:perm' })
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/permissions?page=1&limit=10')
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .get(`/api/v1/permissions/${permission.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .patch(`/api/v1/permissions/${permission.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .send({ description: 'Should fail' })
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/permissions/${permission.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
   });
 });

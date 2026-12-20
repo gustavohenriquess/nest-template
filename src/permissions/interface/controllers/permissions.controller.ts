@@ -10,6 +10,7 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
+import { Roles } from '@/core/auth/decorators/roles.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
@@ -20,6 +21,7 @@ import { GetPermissionUseCase } from '../../application/use-cases/get-permission
 import { UpdatePermissionUseCase } from '../../application/use-cases/update-permission.use-case';
 import { DeletePermissionUseCase } from '../../application/use-cases/delete-permission.use-case';
 
+@Roles('ADMIN')
 @Controller({
   path: 'permissions',
   version: '1',
