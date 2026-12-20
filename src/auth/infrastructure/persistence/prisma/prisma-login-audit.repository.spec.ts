@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { LoginAuditData } from '@/auth/domain/repositories';
-import { PostgresLoginAuditRepository } from './postgres-login-audit.repository';
+import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
 
-describe('PostgresLoginAuditRepository', () => {
-  let repository: PostgresLoginAuditRepository;
+describe('PrismaLoginAuditRepository', () => {
+  let repository: PrismaLoginAuditRepository;
   let prismaService: any;
 
   beforeEach(() => {
@@ -12,7 +12,7 @@ describe('PostgresLoginAuditRepository', () => {
         create: jest.fn(),
       },
     };
-    repository = new PostgresLoginAuditRepository(prismaService);
+    repository = new PrismaLoginAuditRepository(prismaService);
   });
 
   describe('logAttempt', () => {

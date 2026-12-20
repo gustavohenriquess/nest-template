@@ -1,12 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import {
-  BlacklistRepository,
-  CleanableRepository,
-} from '@/auth/domain/repositories';
+import { BlacklistRepository } from '@/core/auth/interfaces/blacklist.repository';
+import { CleanableRepository } from '@/auth/domain/repositories';
 
 @Injectable()
-export class PostgresBlacklistRepository
+export class PrismaBlacklistRepository
   implements BlacklistRepository, CleanableRepository
 {
   constructor(private readonly prisma: PrismaService) {}

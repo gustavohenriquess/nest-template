@@ -1,14 +1,14 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
-import { PostgresBlacklistRepository } from './postgres-blacklist.repository';
+import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
+import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
 import {
-  BLACKLIST_REPOSITORY,
   CLEANABLE_TOKEN_REPOSITORIES,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
 } from '@/auth/domain/repositories';
 
-describe('PostgresBlacklistRepository', () => {
-  let repository: PostgresBlacklistRepository;
+describe('PrismaBlacklistRepository', () => {
+  let repository: PrismaBlacklistRepository;
   let prismaService: any;
 
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe('PostgresBlacklistRepository', () => {
         deleteMany: jest.fn(),
       },
     };
-    repository = new PostgresBlacklistRepository(prismaService);
+    repository = new PrismaBlacklistRepository(prismaService);
   });
 
   it('should define domain repository injection symbols', () => {

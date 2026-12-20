@@ -1,15 +1,14 @@
-import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Global, Module } from '@nestjs/common';
 import { UsersModule } from '@/users/users.module';
+import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
 import {
   CLEANABLE_TOKEN_REPOSITORIES,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
 } from '@/auth/domain/repositories';
-import { PostgresBlacklistRepository } from '@/auth/infrastructure/persistence/postgres/postgres-blacklist.repository';
-import { PostgresRefreshTokenRepository } from '@/auth/infrastructure/persistence/postgres/postgres-refresh-token.repository';
-import { PostgresLoginAuditRepository } from '@/auth/infrastructure/persistence/postgres/postgres-login-audit.repository';
+import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
+import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
+import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { AuthModule } from '@/core/auth/auth.module';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { LoginAuditListener } from '@/auth/application/listeners/login-audit.listener';
@@ -19,44 +18,39 @@ import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { AuthController } from '@/auth/interface/controllers/auth.controller';
 import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup.controller';
 
+@Global()
 @Module({
-  imports: [
-    AuthModule,
-    UsersModule,
-    JwtModule.registerAsync({
-      imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.getOrThrow<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '15m' },
-      }),
-      inject: [ConfigService],
-    }),
-  ],
+  imports: [AuthModule, UsersModule],
   controllers: [AuthController, AuthCleanupController],
   providers: [
     LoginUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
     LoginAuditListener,
-    PostgresBlacklistRepository,
-    PostgresRefreshTokenRepository,
+    PrismaBlacklistRepository,
+    {
+      provide: BLACKLIST_REPOSITORY,
+      useExisting: PrismaBlacklistRepository,
+    },
+    PrismaRefreshTokenRepository,
     {
       provide: REFRESH_TOKEN_REPOSITORY,
-      useExisting: PostgresRefreshTokenRepository,
+      useExisting: PrismaRefreshTokenRepository,
     },
     {
       provide: LOGIN_AUDIT_REPOSITORY,
-      useClass: PostgresLoginAuditRepository,
+      useClass: PrismaLoginAuditRepository,
     },
     {
       provide: CLEANABLE_TOKEN_REPOSITORIES,
       useFactory: (
-        blacklistRepository: PostgresBlacklistRepository,
-        refreshTokenRepository: PostgresRefreshTokenRepository,
+        blacklistRepository: PrismaBlacklistRepository,
+        refreshTokenRepository: PrismaRefreshTokenRepository,
       ) => [blacklistRepository, refreshTokenRepository],
-      inject: [PostgresBlacklistRepository, PostgresRefreshTokenRepository],
+      inject: [PrismaBlacklistRepository, PrismaRefreshTokenRepository],
     },
     AuthCleanupService,
   ],
+  exports: [BLACKLIST_REPOSITORY],
 })
 export class AuthFeatureModule {}
