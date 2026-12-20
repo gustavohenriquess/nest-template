@@ -59,6 +59,18 @@ export class AuthController {
     });
   }
 
+  private resolveRefreshToken(
+    dto: RefreshTokenDto | undefined,
+    req: Request,
+  ): string | undefined {
+    const cookieToken = (req.cookies as Record<string, unknown> | undefined)
+      ?.refreshToken;
+    const rawToken =
+      dto?.refreshToken ??
+      (typeof cookieToken === 'string' ? cookieToken : undefined);
+    return rawToken && rawToken.length > 0 ? rawToken : undefined;
+  }
+
   private clearAuthCookies(res: Response): void {
     const baseOptions = this.getBaseCookieOptions();
     res.clearCookie('accessToken', baseOptions);
@@ -95,9 +107,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const cookieToken = (req.cookies as Record<string, string> | undefined)
-      ?.refreshToken;
-    const refreshToken = dto?.refreshToken ?? cookieToken;
+    const refreshToken = this.resolveRefreshToken(dto, req);
 
     if (!refreshToken) {
       throw new UnauthorizedException('Refresh token is required');
@@ -121,9 +131,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    const cookieToken = (req.cookies as Record<string, string> | undefined)
-      ?.refreshToken;
-    const refreshToken = dto?.refreshToken ?? cookieToken;
+    const refreshToken = this.resolveRefreshToken(dto, req);
 
     await this.logoutUseCase.execute({
       jti: user.jti,

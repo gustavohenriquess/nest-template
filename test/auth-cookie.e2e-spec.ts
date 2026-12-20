@@ -1,0 +1,120 @@
+import { INestApplication, VersioningType } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
+import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
+import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
+import { AuthController } from '@/auth/interface/controllers/auth.controller';
+import { ZodValidationPipe } from '@/core/pipes/zod-validation.pipe';
+
+describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
+  let app: INestApplication;
+  const refreshTokenExecute = jest.fn();
+  const logoutExecute = jest.fn();
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
+        { provide: LoginUseCase, useValue: { execute: jest.fn() } },
+        {
+          provide: RefreshTokenUseCase,
+          useValue: { execute: refreshTokenExecute },
+        },
+        { provide: LogoutUseCase, useValue: { execute: logoutExecute } },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+    app.use((req: { user?: unknown }, _res: unknown, next: () => void) => {
+      req.user = {
+        sub: 'user-1',
+        email: 'alice@example.com',
+        roles: ['USER'],
+        permissions: [],
+        jti: 'jti-1',
+        exp: 2_000_000_000,
+      };
+      next();
+    });
+    app.use(cookieParser());
+    await app.init();
+  });
+
+  beforeEach(() => {
+    refreshTokenExecute.mockReset();
+    logoutExecute.mockReset();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('POST /v1/auth/refresh accepts HttpOnly cookie with empty body', async () => {
+    const accessTokenExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const refreshTokenExpiresAt = new Date(
+      Date.now() + 7 * 24 * 60 * 60 * 1000,
+    );
+    refreshTokenExecute.mockResolvedValue({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+      accessTokenExpiresAt,
+      refreshTokenExpiresAt,
+    });
+
+    const response = await request(
+      app.getHttpServer() as Parameters<typeof request>[0],
+    )
+      .post('/v1/auth/refresh')
+      .set('Cookie', ['refreshToken=cookie-refresh-token'])
+      .expect(200);
+
+    expect(refreshTokenExecute).toHaveBeenCalledWith('cookie-refresh-token');
+    expect(response.body).toEqual({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+    });
+    const setCookies = response.headers['set-cookie'] as unknown as string[];
+    expect(setCookies.some((c) => c.startsWith('accessToken=new-access'))).toBe(
+      true,
+    );
+    expect(
+      setCookies.some(
+        (c) =>
+          c.startsWith('refreshToken=new-refresh') && c.includes('HttpOnly'),
+      ),
+    ).toBe(true);
+  });
+
+  it('POST /v1/auth/refresh returns 401 when body and cookie are missing', async () => {
+    await request(app.getHttpServer() as Parameters<typeof request>[0])
+      .post('/v1/auth/refresh')
+      .expect(401);
+
+    expect(refreshTokenExecute).not.toHaveBeenCalled();
+  });
+
+  it('POST /v1/auth/logout accepts HttpOnly cookie with empty body and clears cookies', async () => {
+    logoutExecute.mockResolvedValue(undefined);
+
+    const response = await request(
+      app.getHttpServer() as Parameters<typeof request>[0],
+    )
+      .post('/v1/auth/logout')
+      .set('Cookie', ['refreshToken=cookie-refresh-token'])
+      .expect(204);
+
+    expect(logoutExecute).toHaveBeenCalledWith({
+      jti: 'jti-1',
+      exp: 2_000_000_000,
+      refreshToken: 'cookie-refresh-token',
+    });
+    const setCookies = response.headers['set-cookie'] as unknown as string[];
+    expect(setCookies.some((c) => c.startsWith('accessToken=;'))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith('refreshToken=;'))).toBe(true);
+  });
+});

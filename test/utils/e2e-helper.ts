@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, VersioningType } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
+import cookieParser from 'cookie-parser';
 import { MemoryHealthIndicator } from '@nestjs/terminus';
 import { AppModule } from '@/app.module';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
@@ -55,6 +56,8 @@ export class E2EHelper {
       type: VersioningType.URI,
       defaultVersion: '1',
     });
+
+    this.app.use(cookieParser());
 
     await this.app.init();
     return this.app;
