@@ -16,6 +16,31 @@ export interface IssuedAuthTokens {
   refreshTokenExpiresAt: Date;
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function setByPath(
+  target: Record<string, unknown>,
+  path: string,
+  value: unknown,
+): void {
+  const segments = path.split('.').filter(Boolean);
+  if (segments.length === 0 || segments.some((key) => UNSAFE_KEYS.has(key))) {
+    return;
+  }
+
+  let current = target;
+  for (let index = 0; index < segments.length - 1; index++) {
+    const key = segments[index];
+    const next = current[key];
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) {
+      current[key] = {};
+    }
+    current = current[key] as Record<string, unknown>;
+  }
+
+  current[segments[segments.length - 1]] = value;
+}
+
 /**
  * Generates a new JWT access token (with jti and role/permission claims)
  * and a persisted opaque refresh token pair for the authenticated user.
@@ -46,13 +71,13 @@ export async function issueAuthTokens(params: {
   );
 
   const jti = randomUUID();
-  const payload = {
+  const payload: Record<string, unknown> = {
     sub: user.id,
     email: user.email,
     jti,
-    [rolesPath]: roleNames,
-    [permissionsPath]: allPermissions,
   };
+  setByPath(payload, rolesPath, roleNames);
+  setByPath(payload, permissionsPath, allPermissions);
 
   const accessToken = jwtService.sign(payload);
   const decoded = jwtService.decode<{ exp?: number } | null>(accessToken);
