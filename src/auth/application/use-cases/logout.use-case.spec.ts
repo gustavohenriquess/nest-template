@@ -35,6 +35,7 @@ describe('LogoutUseCase', () => {
     const refreshTokenRepository: RefreshTokenRepository = {
       create: jest.fn(),
       findByToken: findByTokenMock,
+      rotate: jest.fn(),
       revoke: refreshRevokeMock,
       revokeAllForUser: jest.fn(),
     };

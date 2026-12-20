@@ -74,8 +74,6 @@ export class RefreshTokenUseCase {
       throw new ForbiddenError('Inactive or pending user', this.logger);
     }
 
-    await this.refreshTokenRepository.revoke(storedToken.id.toString());
-
     const {
       accessToken,
       refreshToken,
@@ -86,6 +84,26 @@ export class RefreshTokenUseCase {
       jwtService: this.jwtService,
       configService: this.configService,
       refreshTokenRepository: this.refreshTokenRepository,
+      persistToken: async (newToken) => {
+        const rotated = await this.refreshTokenRepository.rotate(
+          storedToken.id.toString(),
+          newToken,
+        );
+        if (!rotated) {
+          this.logger.warn(
+            {
+              userId: storedToken.userId,
+              tokenId: storedToken.id.toString(),
+              jti: storedToken.jti,
+            },
+            'Concurrent refresh token rotation rejected',
+          );
+          throw new UnauthorizedError(
+            'Refresh token has been revoked',
+            this.logger,
+          );
+        }
+      },
     });
 
     return {

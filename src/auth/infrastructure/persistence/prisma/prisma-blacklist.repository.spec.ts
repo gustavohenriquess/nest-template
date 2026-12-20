@@ -14,8 +14,8 @@ describe('PrismaBlacklistRepository', () => {
   beforeEach(() => {
     prismaService = {
       blacklistedToken: {
-        findFirst: jest.fn(),
-        create: jest.fn(),
+        findUnique: jest.fn(),
+        upsert: jest.fn(),
         deleteMany: jest.fn(),
       },
     };
@@ -31,31 +31,33 @@ describe('PrismaBlacklistRepository', () => {
 
   describe('isRevoked', () => {
     it('should return true if token is found', async () => {
-      prismaService.blacklistedToken.findFirst.mockResolvedValue({ id: '1' });
+      prismaService.blacklistedToken.findUnique.mockResolvedValue({ id: '1' });
       const result = await repository.isRevoked('jti-123');
       expect(result).toBe(true);
-      expect(prismaService.blacklistedToken.findFirst).toHaveBeenCalledWith({
+      expect(prismaService.blacklistedToken.findUnique).toHaveBeenCalledWith({
         where: { jti: 'jti-123' },
       });
     });
 
     it('should return false if token is not found', async () => {
-      prismaService.blacklistedToken.findFirst.mockResolvedValue(null);
+      prismaService.blacklistedToken.findUnique.mockResolvedValue(null);
       const result = await repository.isRevoked('jti-123');
       expect(result).toBe(false);
-      expect(prismaService.blacklistedToken.findFirst).toHaveBeenCalledWith({
+      expect(prismaService.blacklistedToken.findUnique).toHaveBeenCalledWith({
         where: { jti: 'jti-123' },
       });
     });
   });
 
   describe('revoke', () => {
-    it('should create a blacklisted token entry', async () => {
-      prismaService.blacklistedToken.create.mockResolvedValue({ id: '1' });
+    it('should idempotently upsert a blacklisted token entry', async () => {
+      prismaService.blacklistedToken.upsert.mockResolvedValue({ id: '1' });
       const expiresAt = new Date();
       await repository.revoke('jti-123', expiresAt);
-      expect(prismaService.blacklistedToken.create).toHaveBeenCalledWith({
-        data: { jti: 'jti-123', expiresAt },
+      expect(prismaService.blacklistedToken.upsert).toHaveBeenCalledWith({
+        where: { jti: 'jti-123' },
+        create: { jti: 'jti-123', expiresAt },
+        update: { expiresAt },
       });
     });
   });

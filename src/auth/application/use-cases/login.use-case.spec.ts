@@ -48,6 +48,7 @@ describe('LoginUseCase', () => {
           useValue: {
             create: jest.fn(),
             findByToken: jest.fn(),
+            rotate: jest.fn(),
             revoke: jest.fn(),
             revokeAllForUser: jest.fn(),
           },
