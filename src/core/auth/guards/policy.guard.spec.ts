@@ -106,5 +106,16 @@ describe('PolicyGuard', () => {
       const context = mockRequest({ roles: ['USER'], permissions: ['other'] });
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
     });
+
+    it('should throw ForbiddenException if required permissions is empty array and user lacks required role', () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+        if (key === ROLES_KEY) return ['ADMIN'];
+        if (key === PERMISSIONS_KEY) return [];
+        return null;
+      });
+
+      const context = mockRequest({ roles: ['USER'], permissions: [] });
+      expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+    });
   });
 });
