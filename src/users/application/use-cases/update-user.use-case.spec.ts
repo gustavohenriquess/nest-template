@@ -73,6 +73,29 @@ describe('UpdateUserUseCase', () => {
     await useCase.execute('1', { password: 'newpassword' });
 
     expect(argon2.hash).toHaveBeenCalledWith('newpassword');
+    expect(logger.info).toHaveBeenCalledWith(
+      { userId: '1', updatedFields: ['password'] },
+      'Updating user with ID: 1',
+    );
+  });
+
+  it('should allow clearing avatarUrl with null', async () => {
+    const user = {
+      id: '1',
+      email: 'old@test.com',
+      password: 'old',
+      name: 'Old',
+      avatarUrl: 'https://example.com/avatar.png',
+    };
+    userRepository.findById.mockResolvedValue(user);
+    userRepository.update.mockResolvedValue({ ...user, avatarUrl: null });
+
+    await useCase.execute('1', { avatarUrl: null });
+
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ avatarUrl: null }),
+    );
   });
 
   it('should not check email if not provided', async () => {

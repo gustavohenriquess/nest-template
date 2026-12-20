@@ -59,9 +59,12 @@ export class PolicyGuard implements CanActivate {
     if (hasRequiredRole) return true;
 
     // 2. Check Permissions (AND check for the permissions array)
-    const hasAllPermissions = requiredPermissions?.every((permission) =>
-      user.permissions?.includes(permission),
-    );
+    const hasAllPermissions =
+      requiredPermissions &&
+      requiredPermissions.length > 0 &&
+      requiredPermissions.every((permission) =>
+        user.permissions?.includes(permission),
+      );
     if (hasAllPermissions) return true;
 
     // If neither check passed

@@ -19,7 +19,10 @@ export class UpdateUserUseCase {
   ) {}
 
   async execute(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
-    this.logger.info({ dto }, `Updating user with ID: ${id}`);
+    this.logger.info(
+      { userId: id, updatedFields: Object.keys(dto) },
+      `Updating user with ID: ${id}`,
+    );
 
     const user = await this.userRepository.findById(id);
     if (!user) {
@@ -45,7 +48,7 @@ export class UpdateUserUseCase {
       name: dto.name ?? user.name,
       email: dto.email ?? user.email,
       password: hashedPassword,
-      avatarUrl: dto.avatarUrl ?? user.avatarUrl,
+      avatarUrl: dto.avatarUrl !== undefined ? dto.avatarUrl : user.avatarUrl,
       status: (dto.status as UserStatus) ?? user.status,
     });
 
