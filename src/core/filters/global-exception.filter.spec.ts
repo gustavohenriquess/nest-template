@@ -181,7 +181,7 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
-  it('should handle generic Error and return 500', () => {
+  it('should handle generic Error and return generic 500 without leaking message', () => {
     const error = new Error('Unexpected problem');
     filter.catch(error, mockArgumentsHost);
 
@@ -192,7 +192,7 @@ describe('GlobalExceptionFilter', () => {
       expect.objectContaining({
         error: expect.objectContaining({
           code: ErrorCode.INTERNAL_ERROR,
-          message: 'Unexpected problem',
+          message: 'An unexpected error occurred',
         }) as unknown,
       }) as unknown,
     );

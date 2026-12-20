@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import * as zod from 'zod';
 import { ZOD_SCHEMA_KEY } from '../decorators/zod.decorator';
+import { ErrorCode } from '../errors/error-codes';
 
 @Injectable()
 export class ZodValidationPipe implements PipeTransform {
@@ -31,8 +32,9 @@ export class ZodValidationPipe implements PipeTransform {
     } catch (error) {
       if (error instanceof zod.ZodError) {
         throw new BadRequestException({
+          error: ErrorCode.VALIDATION_ERROR,
           message: 'Validation failed',
-          errors: error.flatten().fieldErrors,
+          details: zod.flattenError(error).fieldErrors,
         });
       }
       throw new BadRequestException('Validation failed');
