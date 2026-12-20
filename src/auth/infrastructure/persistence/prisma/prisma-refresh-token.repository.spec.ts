@@ -9,6 +9,9 @@ describe('PrismaRefreshTokenRepository', () => {
 
   beforeEach(() => {
     prismaService = {
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn(prismaService),
+      ),
       refreshToken: {
         create: jest.fn(),
         findUnique: jest.fn(),
@@ -109,6 +112,51 @@ describe('PrismaRefreshTokenRepository', () => {
         where: { token: tokenHash },
       });
       expect(result).toBeNull();
+    });
+  });
+
+  describe('rotate', () => {
+    it('should revoke the active old token and create the new token in a single transaction', async () => {
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+      prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-new' });
+
+      const rotated = await repository.rotate('old-token-id', {
+        tokenHash: 'new-hash',
+        userId: 'user-123',
+        jti: 'new-jti',
+        expiresAt,
+      });
+
+      expect(rotated).toBe(true);
+      expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'old-token-id', isRevoked: false },
+        data: { isRevoked: true },
+      });
+      expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: {
+          token: 'new-hash',
+          userId: 'user-123',
+          jti: 'new-jti',
+          expiresAt,
+        },
+      });
+    });
+
+    it('should return false and skip creating a new token when old token was already revoked', async () => {
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+
+      const rotated = await repository.rotate('old-token-id', {
+        tokenHash: 'new-hash',
+        userId: 'user-123',
+        jti: 'new-jti',
+        expiresAt,
+      });
+
+      expect(rotated).toBe(false);
+      expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
     });
   });
 

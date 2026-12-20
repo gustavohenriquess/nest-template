@@ -5,6 +5,7 @@ import { getLoggerToken } from 'nestjs-pino';
 import { RefreshTokenUseCase } from './refresh-token.use-case';
 import {
   REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRotationInput,
   type RefreshTokenRepository,
 } from '@/auth/domain/repositories';
 import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
@@ -21,6 +22,10 @@ describe('RefreshTokenUseCase', () => {
   let useCase: RefreshTokenUseCase;
   let createTokenMock: jest.Mock<Promise<void>, [string, string, string, Date]>;
   let findByTokenMock: jest.Mock<Promise<RefreshToken | null>, [string]>;
+  let rotateMock: jest.Mock<
+    Promise<boolean>,
+    [string, RefreshTokenRotationInput]
+  >;
   let revokeMock: jest.Mock<Promise<void>, [string]>;
   let revokeAllForUserMock: jest.Mock<Promise<void>, [string]>;
   let findWithRolesAndPermissionsMock: jest.Mock<
@@ -62,6 +67,9 @@ describe('RefreshTokenUseCase', () => {
       .fn<Promise<void>, [string, string, string, Date]>()
       .mockResolvedValue(undefined);
     findByTokenMock = jest.fn<Promise<RefreshToken | null>, [string]>();
+    rotateMock = jest
+      .fn<Promise<boolean>, [string, RefreshTokenRotationInput]>()
+      .mockResolvedValue(true);
     revokeMock = jest
       .fn<Promise<void>, [string]>()
       .mockResolvedValue(undefined);
@@ -82,6 +90,7 @@ describe('RefreshTokenUseCase', () => {
     const refreshTokenRepository: RefreshTokenRepository = {
       create: createTokenMock,
       findByToken: findByTokenMock,
+      rotate: rotateMock,
       revoke: revokeMock,
       revokeAllForUser: revokeAllForUserMock,
     };
@@ -142,13 +151,14 @@ describe('RefreshTokenUseCase', () => {
     expect(findByTokenMock).toHaveBeenCalledWith(
       hashOpaqueToken('raw-refresh-token'),
     );
-    expect(revokeMock).toHaveBeenCalledWith('token-1');
-    expect(createTokenMock).toHaveBeenCalledWith(
-      expect.stringMatching(/^[a-f0-9]{64}$/),
-      'user-123',
-      expect.any(String),
-      expect.any(Date),
-    );
+    expect(rotateMock).toHaveBeenCalledWith('token-1', {
+      tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/) as string,
+      userId: 'user-123',
+      jti: expect.any(String) as string,
+      expiresAt: expect.any(Date) as Date,
+    });
+    expect(revokeMock).not.toHaveBeenCalled();
+    expect(createTokenMock).not.toHaveBeenCalled();
     expect(signMock).toHaveBeenCalledWith({
       sub: 'user-123',
       email: 'user@example.com',
@@ -230,6 +240,25 @@ describe('RefreshTokenUseCase', () => {
     );
     expect(revokeMock).not.toHaveBeenCalled();
     expect(createTokenMock).not.toHaveBeenCalled();
+  });
+
+  it('should throw UnauthorizedError when concurrent rotation loses the race', async () => {
+    findByTokenMock.mockResolvedValue(validStoredToken);
+    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    rotateMock.mockResolvedValue(false);
+
+    await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      {
+        userId: 'user-123',
+        tokenId: 'token-1',
+        jti: 'old-jti',
+      },
+      'Concurrent refresh token rotation rejected',
+    );
+    expect(revokeAllForUserMock).not.toHaveBeenCalled();
   });
 
   it('should throw ForbiddenError when associated user is inactive', async () => {

@@ -35,7 +35,9 @@ describe('AuthController (e2e)', () => {
             'inactive@example.com',
             'blacklist-test@example.com',
             'refresh-test@example.com',
+            'refresh-concurrent@example.com',
             'logout-test@example.com',
+            'logout-concurrent@example.com',
           ],
         },
       },
@@ -296,6 +298,49 @@ describe('AuthController (e2e)', () => {
       expect(newStoredAfterReuse?.isRevoked).toBe(true);
     });
 
+    it('should allow only one success (200) and one 401 for concurrent refreshes with the same token', async () => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+
+      const user = await prisma.user.create({
+        data: {
+          email: 'refresh-concurrent@example.com',
+          name: 'Concurrent Refresh User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'refresh-concurrent@example.com',
+          password,
+        })
+        .expect(200);
+
+      const initialRefreshToken = loginResponse.body.data
+        .refreshToken as string;
+
+      const [first, second] = await Promise.all([
+        request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: initialRefreshToken }),
+        request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: initialRefreshToken }),
+      ]);
+
+      const statuses = [first.status, second.status].sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 401]);
+
+      const activeTokens = await prisma.refreshToken.findMany({
+        where: { userId: user.id, isRevoked: false },
+      });
+      expect(activeTokens).toHaveLength(1);
+    });
+
     it('should return 401 when refresh token is missing', async () => {
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
@@ -379,6 +424,61 @@ describe('AuthController (e2e)', () => {
         .post('/api/v1/auth/refresh')
         .send({ refreshToken })
         .expect(401);
+
+      await prisma.blacklistedToken.deleteMany({
+        where: { jti: storedBefore!.jti },
+      });
+    });
+
+    it('should handle concurrent logouts with the same token idempotently without 500', async () => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+
+      await prisma.user.create({
+        data: {
+          email: 'logout-concurrent@example.com',
+          name: 'Concurrent Logout User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'logout-concurrent@example.com',
+          password,
+        })
+        .expect(200);
+
+      const accessToken = loginResponse.body.data.accessToken as string;
+      const refreshToken = loginResponse.body.data.refreshToken as string;
+
+      const storedBefore = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(refreshToken) },
+      });
+      expect(storedBefore).not.toBeNull();
+
+      const [first, second] = await Promise.all([
+        request(app.getHttpServer() as never)
+          .post('/api/v1/auth/logout')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send({ refreshToken }),
+        request(app.getHttpServer() as never)
+          .post('/api/v1/auth/logout')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .send({ refreshToken }),
+      ]);
+
+      expect(first.status).not.toBe(500);
+      expect(second.status).not.toBe(500);
+      expect([first.status, second.status]).toContain(204);
+
+      const blacklistedCount = await prisma.blacklistedToken.count({
+        where: { jti: storedBefore!.jti },
+      });
+      expect(blacklistedCount).toBe(1);
 
       await prisma.blacklistedToken.deleteMany({
         where: { jti: storedBefore!.jti },

@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
-import { type RefreshTokenRepository } from '@/auth/domain/repositories';
+import {
+  type RefreshTokenRepository,
+  type RefreshTokenRotationInput,
+} from '@/auth/domain/repositories';
 import { User } from '@/users/domain/user.entity';
 
 const ACCESS_TOKEN_TTL_FALLBACK_MS = 15 * 60 * 1000;
@@ -25,8 +28,15 @@ export async function issueAuthTokens(params: {
   jwtService: JwtService;
   configService: ConfigService;
   refreshTokenRepository: RefreshTokenRepository;
+  persistToken?: (newToken: RefreshTokenRotationInput) => Promise<void>;
 }): Promise<IssuedAuthTokens> {
-  const { user, jwtService, configService, refreshTokenRepository } = params;
+  const {
+    user,
+    jwtService,
+    configService,
+    refreshTokenRepository,
+    persistToken,
+  } = params;
 
   const rolesPath =
     configService.get<string>('AUTH_ROLES_CLAIM_PATH') || 'roles';
@@ -64,12 +74,21 @@ export async function issueAuthTokens(params: {
   const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
     generateOpaqueToken();
 
-  await refreshTokenRepository.create(
-    refreshTokenHash,
-    user.id,
-    jti,
-    refreshTokenExpiresAt,
-  );
+  if (persistToken) {
+    await persistToken({
+      tokenHash: refreshTokenHash,
+      userId: user.id,
+      jti,
+      expiresAt: refreshTokenExpiresAt,
+    });
+  } else {
+    await refreshTokenRepository.create(
+      refreshTokenHash,
+      user.id,
+      jti,
+      refreshTokenExpiresAt,
+    );
+  }
 
   return {
     jti,

@@ -5,6 +5,7 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { RefreshToken } from '@/auth/domain/entities';
 import {
   CleanableRepository,
+  type RefreshTokenRotationInput,
   RefreshTokenRepository,
 } from '@/auth/domain/repositories';
 
@@ -50,6 +51,33 @@ export class PrismaRefreshTokenRepository
     });
 
     return record ? this.mapToDomain(record) : null;
+  }
+
+  async rotate(
+    oldTokenId: string,
+    newToken: RefreshTokenRotationInput,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: oldTokenId, isRevoked: false },
+        data: { isRevoked: true },
+      });
+
+      if (revoked.count !== 1) {
+        return false;
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          token: newToken.tokenHash,
+          userId: newToken.userId,
+          jti: newToken.jti,
+          expiresAt: newToken.expiresAt,
+        },
+      });
+
+      return true;
+    });
   }
 
   async revoke(tokenId: string): Promise<void> {

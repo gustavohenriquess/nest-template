@@ -10,15 +10,17 @@ export class PrismaBlacklistRepository
   constructor(private readonly prisma: PrismaService) {}
 
   async isRevoked(jti: string): Promise<boolean> {
-    const token = await this.prisma.blacklistedToken.findFirst({
+    const token = await this.prisma.blacklistedToken.findUnique({
       where: { jti },
     });
     return !!token;
   }
 
   async revoke(jti: string, expiresAt: Date): Promise<void> {
-    await this.prisma.blacklistedToken.create({
-      data: { jti, expiresAt },
+    await this.prisma.blacklistedToken.upsert({
+      where: { jti },
+      create: { jti, expiresAt },
+      update: { expiresAt },
     });
   }
 
