@@ -35,6 +35,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code: string = ErrorCode.INTERNAL_ERROR;
     let message = 'An unexpected error occurred';
+    let logMessage = message;
     let details: unknown = null;
 
     if (exception instanceof HttpException) {
@@ -48,28 +49,31 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           (responseObj.message as string) ||
           'HTTP_EXCEPTION';
         message = (responseObj.message as string) || exception.message;
+        logMessage = message;
         details = responseObj.details || null;
       } else {
         message = res;
+        logMessage = message;
         code = exception.name.replace('Exception', '').toUpperCase();
       }
     } else if (exception instanceof DomainError) {
       status = this.mapDomainErrorToStatus(exception);
       code = exception.code;
       message = exception.message;
+      logMessage = message;
     } else if (exception instanceof Error) {
-      message = exception.message;
+      logMessage = exception.message;
     }
 
     // Log error for internal tracking (exclude common user errors from levels like 'error' if desired)
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${request.method} ${request.url} ${status} - ${message}`,
+        `${request.method} ${request.url} ${status} - ${logMessage}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {
       this.logger.warn(
-        `${request.method} ${request.url} ${status} - ${message}`,
+        `${request.method} ${request.url} ${status} - ${logMessage}`,
       );
     }
 

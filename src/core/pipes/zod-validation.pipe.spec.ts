@@ -3,6 +3,7 @@ import * as zod from 'zod';
 import { BadRequestException, ArgumentMetadata } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { UseZodSchema } from '../decorators/zod.decorator';
+import { ErrorCode } from '../errors/error-codes';
 
 describe('ZodValidationPipe', () => {
   let pipe: ZodValidationPipe;
@@ -78,11 +79,13 @@ describe('ZodValidationPipe', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(BadRequestException);
       const response = (error as BadRequestException).getResponse() as {
+        error: string;
         message: string;
-        errors: Record<string, string[]>;
+        details: Record<string, string[]>;
       };
+      expect(response.error).toBe(ErrorCode.VALIDATION_ERROR);
       expect(response.message).toBe('Validation failed');
-      expect(response.errors).toBeDefined();
+      expect(response.details).toBeDefined();
     }
   });
 
