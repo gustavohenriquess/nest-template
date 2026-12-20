@@ -10,6 +10,7 @@ import {
   DefaultValuePipe,
   ParseIntPipe,
 } from '@nestjs/common';
+import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { CreateRoleDto, UpdateRoleDto } from '../dto/role.dto';
 import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
 import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
@@ -17,6 +18,7 @@ import { GetRoleUseCase } from '../../application/use-cases/get-role.use-case';
 import { UpdateRoleUseCase } from '../../application/use-cases/update-role.use-case';
 import { DeleteRoleUseCase } from '../../application/use-cases/delete-role.use-case';
 
+@Roles('ADMIN')
 @Controller({
   path: 'roles',
   version: '1',

@@ -16,7 +16,6 @@ import { HealthIntegrationsService } from '../../application/services/health-int
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
-import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 
 /* istanbul ignore next */
 @ApiTags('Health')
@@ -84,12 +83,5 @@ export class HealthController {
   @ResponseMeta({ module: 'health', severity: 'high' })
   async handleIntegrations() {
     return this.health.check(this.integrations.getIndicators());
-  }
-
-  @Public()
-  @Get('cleancache')
-  @InvalidateCache()
-  handleCache() {
-    return { ok: true };
   }
 }

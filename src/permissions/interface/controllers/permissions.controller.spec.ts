@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import { PermissionsController } from './permissions.controller';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -38,6 +39,14 @@ describe('PermissionsController', () => {
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('should require ADMIN role at controller level', () => {
+    const roles = Reflect.getMetadata(
+      ROLES_KEY,
+      PermissionsController,
+    ) as string[];
+    expect(roles).toEqual(['ADMIN']);
   });
 
   it('should create a permission', async () => {

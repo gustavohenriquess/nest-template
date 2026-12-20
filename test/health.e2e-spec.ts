@@ -95,4 +95,10 @@ describe('HealthController (e2e)', () => {
         }
       });
   });
+
+  it('/api/v1/health/cleancache (GET) should return 404', () => {
+    return request(helper.getApp().getHttpServer() as never)
+      .get('/api/v1/health/cleancache')
+      .expect(404);
+  });
 });

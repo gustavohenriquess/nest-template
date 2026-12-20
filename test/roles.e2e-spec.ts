@@ -10,6 +10,7 @@ describe('RolesController (e2e)', () => {
   let app: INestApplication;
   let prismaService: PrismaService;
   let adminToken: string;
+  let basicToken: string;
   let testPermissionId: string;
 
   beforeAll(async () => {
@@ -29,6 +30,27 @@ describe('RolesController (e2e)', () => {
         name: 'Admin User',
         password: hashedPassword,
         status: 'ACTIVE',
+        roles: {
+          connectOrCreate: {
+            where: { name: 'ADMIN' },
+            create: { name: 'ADMIN' },
+          },
+        },
+      },
+    });
+
+    await prismaService.user.create({
+      data: {
+        email: 'basic_role@example.com',
+        name: 'Basic User',
+        password: hashedPassword,
+        status: 'ACTIVE',
+        roles: {
+          connectOrCreate: {
+            where: { name: 'BASIC' },
+            create: { name: 'BASIC' },
+          },
+        },
       },
     });
 
@@ -37,11 +59,17 @@ describe('RolesController (e2e)', () => {
     });
     testPermissionId = perm.id;
 
-    const loginRes = await request(app.getHttpServer() as never)
+    const adminLoginRes = await request(app.getHttpServer() as never)
       .post('/api/v1/auth/login')
       .send({ email: 'admin_role@example.com', password });
 
-    adminToken = loginRes.body.data.accessToken;
+    adminToken = adminLoginRes.body.data.accessToken;
+
+    const basicLoginRes = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email: 'basic_role@example.com', password });
+
+    basicToken = basicLoginRes.body.data.accessToken;
   });
 
   afterAll(async () => {
@@ -119,5 +147,38 @@ describe('RolesController (e2e)', () => {
       where: { id: role.id },
     });
     expect(deleted).toBeNull();
+  });
+
+  it('should return 403 for BASIC user on roles endpoints', async () => {
+    const role = await prismaService.role.create({
+      data: { name: 'FORBIDDEN_ROLE' },
+    });
+
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/roles')
+      .set('Authorization', `Bearer ${basicToken}`)
+      .send({ name: 'UNAUTHORIZED_ROLE' })
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/roles?page=1&limit=10')
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .get(`/api/v1/roles/${role.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .patch(`/api/v1/roles/${role.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .send({ description: 'Should fail' })
+      .expect(403);
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/roles/${role.id}`)
+      .set('Authorization', `Bearer ${basicToken}`)
+      .expect(403);
   });
 });
