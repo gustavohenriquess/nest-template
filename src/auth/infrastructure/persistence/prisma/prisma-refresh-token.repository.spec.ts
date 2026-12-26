@@ -33,6 +33,7 @@ describe('PrismaRefreshTokenRepository', () => {
         'user-123',
         'jti-123',
         expiresAt,
+        'session-1',
       );
 
       expect(prismaService.refreshToken.create).toHaveBeenCalledTimes(1);
@@ -40,7 +41,25 @@ describe('PrismaRefreshTokenRepository', () => {
         data: {
           token: 'hashed-token-value',
           userId: 'user-123',
+          sessionId: 'session-1',
           jti: 'jti-123',
+          expiresAt,
+        },
+      });
+    });
+
+    it('should default sessionId to null when omitted', async () => {
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-2' });
+
+      await repository.create('hashed-token-2', 'user-123', 'jti-2', expiresAt);
+
+      expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: {
+          token: 'hashed-token-2',
+          userId: 'user-123',
+          sessionId: null,
+          jti: 'jti-2',
           expiresAt,
         },
       });
@@ -56,6 +75,7 @@ describe('PrismaRefreshTokenRepository', () => {
         id: 'token-uuid-1',
         token: tokenHash,
         userId: 'user-123',
+        sessionId: 'session-1',
         jti: 'jti-123',
         isRevoked: false,
         expiresAt,
@@ -73,6 +93,7 @@ describe('PrismaRefreshTokenRepository', () => {
       expect(result?.id.toValue()).toBe(record.id);
       expect(result?.token).toBe(record.token);
       expect(result?.userId).toBe(record.userId);
+      expect(result?.sessionId).toBe('session-1');
       expect(result?.jti).toBe(record.jti);
       expect(result?.isRevoked).toBe(false);
       expect(result?.expiresAt).toBe(record.expiresAt);
@@ -124,6 +145,7 @@ describe('PrismaRefreshTokenRepository', () => {
       const rotated = await repository.rotate('old-token-id', {
         tokenHash: 'new-hash',
         userId: 'user-123',
+        sessionId: 'session-1',
         jti: 'new-jti',
         expiresAt,
       });
@@ -138,6 +160,7 @@ describe('PrismaRefreshTokenRepository', () => {
         data: {
           token: 'new-hash',
           userId: 'user-123',
+          sessionId: 'session-1',
           jti: 'new-jti',
           expiresAt,
         },
@@ -175,6 +198,47 @@ describe('PrismaRefreshTokenRepository', () => {
     });
   });
 
+  describe('revokeByJti', () => {
+    it('should revoke active tokens matching the given jti', async () => {
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+      await repository.revokeByJti('jti-123');
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { jti: 'jti-123', isRevoked: false },
+        data: { isRevoked: true },
+      });
+    });
+  });
+
+  describe('revokeBySessionId', () => {
+    it('should revoke active tokens matching the given sessionId', async () => {
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+      await repository.revokeBySessionId('session-1');
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { sessionId: 'session-1', isRevoked: false },
+        data: { isRevoked: true },
+      });
+    });
+  });
+
+  describe('revokeBySessionIds', () => {
+    it('should return early when sessionIds array is empty', async () => {
+      await repository.revokeBySessionIds([]);
+      expect(prismaService.refreshToken.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should revoke active tokens for all provided sessionIds', async () => {
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 3 });
+      await repository.revokeBySessionIds(['session-1', 'session-2']);
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: {
+          sessionId: { in: ['session-1', 'session-2'] },
+          isRevoked: false,
+        },
+        data: { isRevoked: true },
+      });
+    });
+  });
+
   describe('revokeAllForUser', () => {
     it('should revoke all active tokens for the given user', async () => {
       prismaService.refreshToken.updateMany.mockResolvedValue({ count: 3 });
@@ -183,6 +247,21 @@ describe('PrismaRefreshTokenRepository', () => {
 
       expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
         where: { userId: 'user-123', isRevoked: false },
+        data: { isRevoked: true },
+      });
+    });
+
+    it('should exclude exceptSessionId when provided', async () => {
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+
+      await repository.revokeAllForUser('user-123', 'session-keep');
+
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'user-123',
+          isRevoked: false,
+          sessionId: { not: 'session-keep' },
+        },
         data: { isRevoked: true },
       });
     });

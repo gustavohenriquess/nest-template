@@ -20,6 +20,7 @@ export class PrismaRefreshTokenRepository
       {
         token: record.token,
         userId: record.userId,
+        sessionId: record.sessionId,
         jti: record.jti,
         isRevoked: record.isRevoked,
         expiresAt: record.expiresAt,
@@ -34,11 +35,13 @@ export class PrismaRefreshTokenRepository
     userId: string,
     jti: string,
     expiresAt: Date,
+    sessionId?: string | null,
   ): Promise<void> {
     await this.prisma.refreshToken.create({
       data: {
         token: tokenHash,
         userId,
+        sessionId: sessionId ?? null,
         jti,
         expiresAt,
       },
@@ -71,6 +74,7 @@ export class PrismaRefreshTokenRepository
         data: {
           token: newToken.tokenHash,
           userId: newToken.userId,
+          sessionId: newToken.sessionId ?? null,
           jti: newToken.jti,
           expiresAt: newToken.expiresAt,
         },
@@ -87,9 +91,41 @@ export class PrismaRefreshTokenRepository
     });
   }
 
-  async revokeAllForUser(userId: string): Promise<void> {
+  async revokeByJti(jti: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({
-      where: { userId, isRevoked: false },
+      where: { jti, isRevoked: false },
+      data: { isRevoked: true },
+    });
+  }
+
+  async revokeBySessionId(sessionId: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: { sessionId, isRevoked: false },
+      data: { isRevoked: true },
+    });
+  }
+
+  async revokeBySessionIds(sessionIds: string[]): Promise<void> {
+    if (sessionIds.length === 0) {
+      return;
+    }
+
+    await this.prisma.refreshToken.updateMany({
+      where: { sessionId: { in: sessionIds }, isRevoked: false },
+      data: { isRevoked: true },
+    });
+  }
+
+  async revokeAllForUser(
+    userId: string,
+    exceptSessionId?: string,
+  ): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: {
+        userId,
+        isRevoked: false,
+        ...(exceptSessionId ? { sessionId: { not: exceptSessionId } } : {}),
+      },
       data: { isRevoked: true },
     });
   }
