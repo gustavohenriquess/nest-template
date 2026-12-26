@@ -41,6 +41,36 @@ describe('envSchema', () => {
     const result = validate(configWithoutPort);
     expect(result.PORT).toBe(3000);
     expect(result.OTEL_SERVICE_NAME).toBe('nest-template');
+    expect(result.AUTH_MAX_ACTIVE_SESSIONS).toBe(5);
+  });
+
+  it('should validate AUTH_MAX_ACTIVE_SESSIONS coercion and reject invalid bounds', () => {
+    const result = validate({
+      ...validConfig,
+      AUTH_MAX_ACTIVE_SESSIONS: '3',
+    });
+    expect(result.AUTH_MAX_ACTIVE_SESSIONS).toBe(3);
+
+    expect(() =>
+      validate({
+        ...validConfig,
+        AUTH_MAX_ACTIVE_SESSIONS: '0',
+      }),
+    ).toThrow('Invalid environment variables');
+
+    expect(() =>
+      validate({
+        ...validConfig,
+        AUTH_MAX_ACTIVE_SESSIONS: '-1',
+      }),
+    ).toThrow('Invalid environment variables');
+
+    expect(() =>
+      validate({
+        ...validConfig,
+        AUTH_MAX_ACTIVE_SESSIONS: '1.5',
+      }),
+    ).toThrow('Invalid environment variables');
   });
 
   it('should throw error on missing required fields', () => {
