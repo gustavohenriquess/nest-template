@@ -4,6 +4,7 @@ import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import * as argon2 from 'argon2';
+import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
 
 describe('AuthController (e2e)', () => {
@@ -38,6 +39,10 @@ describe('AuthController (e2e)', () => {
             'refresh-concurrent@example.com',
             'logout-test@example.com',
             'logout-concurrent@example.com',
+            'multidevice@example.com',
+            'multidevice-other@example.com',
+            'lru-limit@example.com',
+            'logout-all@example.com',
           ],
         },
       },
@@ -483,6 +488,266 @@ describe('AuthController (e2e)', () => {
       await prisma.blacklistedToken.deleteMany({
         where: { jti: storedBefore!.jti },
       });
+    });
+  });
+
+  describe('Multi-device sessions & management (E2E)', () => {
+    const createActiveAdmin = async (email: string) => {
+      const password = 'StrongPassword123!';
+      const hashedPassword = await argon2.hash(password);
+      const user = await prisma.user.create({
+        data: {
+          email,
+          name: 'Multi Device User',
+          password: hashedPassword,
+          status: 'ACTIVE',
+          roles: {
+            connectOrCreate: {
+              where: { name: 'ADMIN' },
+              create: { name: 'ADMIN' },
+            },
+          },
+        },
+      });
+      return { user, password };
+    };
+
+    it('should list active sessions, support logout without refreshToken or accessToken, and isolate devices', async () => {
+      const { password } = await createActiveAdmin('multidevice@example.com');
+
+      const devA = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'multidevice@example.com',
+          password,
+          deviceName: 'Device A',
+        })
+        .expect(200);
+
+      const devB = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .set('x-device-name', 'Device B')
+        .send({ email: 'multidevice@example.com', password })
+        .expect(200);
+
+      const listRes = await request(app.getHttpServer() as never)
+        .get('/api/v1/auth/sessions')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(200);
+
+      const sessions = listRes.body.data as Array<{
+        id: string;
+        deviceName: string | null;
+        isCurrent: boolean;
+      }>;
+      expect(sessions).toHaveLength(2);
+      expect(sessions.find((s) => s.deviceName === 'Device A')?.isCurrent).toBe(
+        true,
+      );
+      expect(sessions.find((s) => s.deviceName === 'Device B')?.isCurrent).toBe(
+        false,
+      );
+
+      // Logout Device A using only Bearer JWT (no refreshToken)
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .send({})
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(401);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: devA.body.data.refreshToken as string })
+        .expect(401);
+
+      // Device B remains active
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
+        .expect(200);
+
+      // Logout Device B using only refreshToken (no accessToken)
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken: devB.body.data.refreshToken as string })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
+        .expect(401);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: devB.body.data.refreshToken as string })
+        .expect(401);
+    });
+
+    it('should remotely revoke a specific session and reject cross-user or missing session with 404', async () => {
+      const { password } = await createActiveAdmin('multidevice@example.com');
+      const other = await createActiveAdmin('multidevice-other@example.com');
+
+      const devA = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: 'multidevice@example.com', password, deviceName: 'A' })
+        .expect(200);
+      const devB = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: 'multidevice@example.com', password, deviceName: 'B' })
+        .expect(200);
+      const otherDev = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'multidevice-other@example.com',
+          password: other.password,
+          deviceName: 'Other',
+        })
+        .expect(200);
+
+      const sessionsRes = await request(app.getHttpServer() as never)
+        .get('/api/v1/auth/sessions')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(200);
+      const sessionB = (
+        sessionsRes.body.data as Array<{ id: string; deviceName: string }>
+      ).find((s) => s.deviceName === 'B')!;
+
+      const otherSessionsRes = await request(app.getHttpServer() as never)
+        .get('/api/v1/auth/sessions')
+        .set(
+          'Authorization',
+          `Bearer ${otherDev.body.data.accessToken as string}`,
+        )
+        .expect(200);
+      const otherSessionId = (
+        otherSessionsRes.body.data as Array<{ id: string }>
+      )[0].id;
+
+      // Cross-user and missing return 404
+      await request(app.getHttpServer() as never)
+        .delete(`/api/v1/auth/sessions/${otherSessionId}`)
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(404);
+      await request(app.getHttpServer() as never)
+        .delete('/api/v1/auth/sessions/non-existent-session-id')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(404);
+
+      // Owner revokes Device B
+      await request(app.getHttpServer() as never)
+        .delete(`/api/v1/auth/sessions/${sessionB.id}`)
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
+        .expect(401);
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(200);
+    });
+
+    it('should evict the oldest active session when AUTH_MAX_ACTIVE_SESSIONS is exceeded', async () => {
+      const { password } = await createActiveAdmin('lru-limit@example.com');
+      const configService = app.get(ConfigService);
+      const originalGet = configService.get.bind(configService);
+      const spy = jest
+        .spyOn(configService, 'get')
+        .mockImplementation((key: string) => {
+          if (key === 'AUTH_MAX_ACTIVE_SESSIONS') return 2;
+          return originalGet(key);
+        });
+
+      try {
+        const d1 = await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/login')
+          .send({ email: 'lru-limit@example.com', password, deviceName: 'D1' })
+          .expect(200);
+        const d2 = await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/login')
+          .send({ email: 'lru-limit@example.com', password, deviceName: 'D2' })
+          .expect(200);
+        const d3 = await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/login')
+          .send({ email: 'lru-limit@example.com', password, deviceName: 'D3' })
+          .expect(200);
+
+        const sessionsRes = await request(app.getHttpServer() as never)
+          .get('/api/v1/auth/sessions')
+          .set('Authorization', `Bearer ${d3.body.data.accessToken as string}`)
+          .expect(200);
+        const names = (
+          sessionsRes.body.data as Array<{ deviceName: string }>
+        ).map((s) => s.deviceName);
+        expect(names).toHaveLength(2);
+        expect(names).toContain('D2');
+        expect(names).toContain('D3');
+
+        await request(app.getHttpServer() as never)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
+          .expect(401);
+        await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: d1.body.data.refreshToken as string })
+          .expect(401);
+        await request(app.getHttpServer() as never)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${d2.body.data.accessToken as string}`)
+          .expect(200);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('should support logout-all with exceptCurrent true and false', async () => {
+      const { password } = await createActiveAdmin('logout-all@example.com');
+
+      const d1 = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: 'logout-all@example.com', password, deviceName: 'D1' })
+        .expect(200);
+      const d2 = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: 'logout-all@example.com', password, deviceName: 'D2' })
+        .expect(200);
+
+      // exceptCurrent: true keeps D1 active and revokes D2
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
+        .send({ exceptCurrent: true })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${d2.body.data.accessToken as string}`)
+        .expect(401);
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
+        .expect(200);
+
+      // exceptCurrent: false revokes D1 as well
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
+        .send({ exceptCurrent: false })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
+        .expect(401);
     });
   });
 });
