@@ -69,6 +69,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ? permissions
         : [permissions].filter(Boolean),
       jti: typeof payload.jti === 'string' ? payload.jti : undefined,
+      sid: typeof payload.sid === 'string' ? payload.sid : undefined,
       exp: typeof payload.exp === 'number' ? payload.exp : undefined,
     };
 

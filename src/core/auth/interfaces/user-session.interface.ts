@@ -4,5 +4,6 @@ export class UserSession {
   roles!: string[];
   permissions!: string[];
   jti?: string;
+  sid?: string;
   exp?: number;
 }
