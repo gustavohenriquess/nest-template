@@ -50,6 +50,8 @@ function setByPath(
  */
 export async function issueAuthTokens(params: {
   user: User;
+  sessionId: string;
+  jti?: string;
   jwtService: JwtService;
   configService: ConfigService;
   refreshTokenRepository: RefreshTokenRepository;
@@ -57,6 +59,8 @@ export async function issueAuthTokens(params: {
 }): Promise<IssuedAuthTokens> {
   const {
     user,
+    sessionId,
+    jti: providedJti,
     jwtService,
     configService,
     refreshTokenRepository,
@@ -80,11 +84,12 @@ export async function issueAuthTokens(params: {
     new Set([...rolePermissions, ...directPermissions]),
   );
 
-  const jti = randomUUID();
+  const jti = providedJti ?? randomUUID();
   const payload: Record<string, unknown> = {
     sub: user.id,
     email: user.email,
     jti,
+    sid: sessionId,
   };
   setByPath(payload, rolesPath, roleNames);
   setByPath(payload, permissionsPath, allPermissions);
@@ -103,6 +108,7 @@ export async function issueAuthTokens(params: {
     await persistToken({
       tokenHash: refreshTokenHash,
       userId: user.id,
+      sessionId,
       jti,
       expiresAt: refreshTokenExpiresAt,
     });
@@ -112,6 +118,7 @@ export async function issueAuthTokens(params: {
       user.id,
       jti,
       refreshTokenExpiresAt,
+      sessionId,
     );
   }
 

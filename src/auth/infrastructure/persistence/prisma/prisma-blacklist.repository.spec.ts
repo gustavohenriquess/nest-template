@@ -16,6 +16,7 @@ describe('PrismaBlacklistRepository', () => {
       blacklistedToken: {
         findUnique: jest.fn(),
         upsert: jest.fn(),
+        createMany: jest.fn(),
         deleteMany: jest.fn(),
       },
     };
@@ -58,6 +59,29 @@ describe('PrismaBlacklistRepository', () => {
         where: { jti: 'jti-123' },
         create: { jti: 'jti-123', expiresAt },
         update: { expiresAt },
+      });
+    });
+  });
+
+  describe('revokeMany', () => {
+    it('should return early when entries array is empty', async () => {
+      await repository.revokeMany([]);
+      expect(prismaService.blacklistedToken.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should batch insert entries with skipDuplicates enabled', async () => {
+      prismaService.blacklistedToken.createMany.mockResolvedValue({ count: 2 });
+      const expiresAt = new Date();
+      await repository.revokeMany([
+        { jti: 'jti-1', expiresAt },
+        { jti: 'jti-2', expiresAt },
+      ]);
+      expect(prismaService.blacklistedToken.createMany).toHaveBeenCalledWith({
+        data: [
+          { jti: 'jti-1', expiresAt },
+          { jti: 'jti-2', expiresAt },
+        ],
+        skipDuplicates: true,
       });
     });
   });

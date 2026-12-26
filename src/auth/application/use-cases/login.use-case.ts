@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -14,11 +15,22 @@ import {
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
 } from '@/auth/domain/repositories';
+import {
+  BLACKLIST_REPOSITORY,
+  type BlacklistRepository,
+} from '@/core/auth/interfaces/blacklist.repository';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
+const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
+const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export interface LoginMetadata {
+  deviceName?: string | null;
   ipAddress?: string | null;
   userAgent?: string | null;
 }
@@ -30,6 +42,10 @@ export class LoginUseCase {
     private readonly userRepository: UserRepository,
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshTokenRepository: RefreshTokenRepository,
+    @Inject(SESSION_REPOSITORY)
+    private readonly sessionRepository: SessionRepository,
+    @Inject(BLACKLIST_REPOSITORY)
+    private readonly blacklistRepository: BlacklistRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
@@ -85,14 +101,62 @@ export class LoginUseCase {
       throw new ForbiddenError('Inactive or pending user', this.logger);
     }
 
+    const maxActiveSessions =
+      this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
+      DEFAULT_MAX_ACTIVE_SESSIONS;
+    const activeSessions = await this.sessionRepository.findActiveByUserId(
+      user.id,
+    );
+
+    if (activeSessions.length >= maxActiveSessions) {
+      const evictedSessions = activeSessions.slice(
+        Math.max(0, maxActiveSessions - 1),
+      );
+      const evictedIds = evictedSessions.map((session) =>
+        session.id.toString(),
+      );
+      const blacklistExpiresAt = new Date(
+        Date.now() + ACCESS_TOKEN_BLACKLIST_TTL_MS,
+      );
+
+      await this.blacklistRepository.revokeMany(
+        evictedSessions.map((session) => ({
+          jti: session.currentJti,
+          expiresAt: blacklistExpiresAt,
+        })),
+      );
+      await this.refreshTokenRepository.revokeBySessionIds(evictedIds);
+      await this.sessionRepository.revokeMany(evictedIds);
+
+      this.logger.info(
+        {
+          userId: user.id,
+          evictedCount: evictedIds.length,
+          maxActiveSessions,
+        },
+        'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
+      );
+    }
+
+    const jti = randomUUID();
+    const session = await this.sessionRepository.create({
+      userId: user.id,
+      currentJti: jti,
+      deviceName: metadata?.deviceName ?? null,
+      ipAddress: metadata?.ipAddress ?? null,
+      userAgent: metadata?.userAgent ?? null,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    });
+
     const {
-      jti,
       accessToken,
       refreshToken,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
     } = await issueAuthTokens({
       user,
+      sessionId: session.id.toString(),
+      jti,
       jwtService: this.jwtService,
       configService: this.configService,
       refreshTokenRepository: this.refreshTokenRepository,

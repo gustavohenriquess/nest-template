@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
+import { getLoggerToken } from 'nestjs-pino';
 import { LogoutUseCase } from './logout.use-case';
 import {
   BLACKLIST_REPOSITORY,
@@ -7,29 +9,55 @@ import {
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
 } from '@/auth/domain/repositories';
 import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
+import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
+import { UnauthorizedError } from '@/core/errors/domain.error';
 
 describe('LogoutUseCase', () => {
   let useCase: LogoutUseCase;
-  let blacklistRevokeMock: jest.Mock<Promise<void>, [string, Date]>;
+  let blacklistIsRevokedMock: jest.Mock<Promise<boolean>, [string]>;
+  let blacklistRevokeManyMock: jest.Mock<
+    Promise<void>,
+    [Array<{ jti: string; expiresAt: Date }>]
+  >;
   let findByTokenMock: jest.Mock<Promise<RefreshToken | null>, [string]>;
-  let refreshRevokeMock: jest.Mock<Promise<void>, [string]>;
+  let refreshRevokeMock: jest.Mock;
+  let refreshRevokeByJtiMock: jest.Mock;
+  let refreshRevokeBySessionIdMock: jest.Mock;
+  let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
+  let sessionRevokeMock: jest.Mock;
+  let sessionRevokeByCurrentJtiMock: jest.Mock;
+  let jwtVerifyMock: jest.Mock;
+  let mockLogger: { warn: jest.Mock; error: jest.Mock };
 
   beforeEach(async () => {
-    blacklistRevokeMock = jest
-      .fn<Promise<void>, [string, Date]>()
+    blacklistIsRevokedMock = jest
+      .fn<Promise<boolean>, [string]>()
+      .mockResolvedValue(false);
+    blacklistRevokeManyMock = jest
+      .fn<Promise<void>, [Array<{ jti: string; expiresAt: Date }>]>()
       .mockResolvedValue(undefined);
     findByTokenMock = jest.fn<Promise<RefreshToken | null>, [string]>();
-    refreshRevokeMock = jest
-      .fn<Promise<void>, [string]>()
-      .mockResolvedValue(undefined);
+    refreshRevokeMock = jest.fn().mockResolvedValue(undefined);
+    refreshRevokeByJtiMock = jest.fn().mockResolvedValue(undefined);
+    refreshRevokeBySessionIdMock = jest.fn().mockResolvedValue(undefined);
+    sessionFindByIdMock = jest
+      .fn<Promise<Session | null>, [string]>()
+      .mockResolvedValue(null);
+    sessionRevokeMock = jest.fn().mockResolvedValue(undefined);
+    sessionRevokeByCurrentJtiMock = jest.fn().mockResolvedValue(undefined);
+    jwtVerifyMock = jest.fn();
+    mockLogger = { warn: jest.fn(), error: jest.fn() };
 
     const blacklistRepository: BlacklistRepository = {
-      isRevoked: jest.fn(),
-      revoke: blacklistRevokeMock,
+      isRevoked: blacklistIsRevokedMock,
+      revoke: jest.fn(),
+      revokeMany: blacklistRevokeManyMock,
     };
 
     const refreshTokenRepository: RefreshTokenRepository = {
@@ -37,19 +65,36 @@ describe('LogoutUseCase', () => {
       findByToken: findByTokenMock,
       rotate: jest.fn(),
       revoke: refreshRevokeMock,
+      revokeByJti: refreshRevokeByJtiMock,
+      revokeBySessionId: refreshRevokeBySessionIdMock,
+      revokeBySessionIds: jest.fn(),
+      revokeAllForUser: jest.fn(),
+    };
+
+    const sessionRepository: SessionRepository = {
+      create: jest.fn(),
+      findById: sessionFindByIdMock,
+      findActiveByUserId: jest.fn(),
+      updateActivity: jest.fn(),
+      revoke: sessionRevokeMock,
+      revokeByCurrentJti: sessionRevokeByCurrentJtiMock,
+      revokeMany: jest.fn(),
       revokeAllForUser: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         LogoutUseCase,
-        {
-          provide: BLACKLIST_REPOSITORY,
-          useValue: blacklistRepository,
-        },
+        { provide: BLACKLIST_REPOSITORY, useValue: blacklistRepository },
         {
           provide: REFRESH_TOKEN_REPOSITORY,
           useValue: refreshTokenRepository,
+        },
+        { provide: SESSION_REPOSITORY, useValue: sessionRepository },
+        { provide: JwtService, useValue: { verify: jwtVerifyMock } },
+        {
+          provide: getLoggerToken(LogoutUseCase.name),
+          useValue: mockLogger,
         },
       ],
     }).compile();
@@ -57,83 +102,173 @@ describe('LogoutUseCase', () => {
     useCase = module.get<LogoutUseCase>(LogoutUseCase);
   });
 
-  it('should add jti to blacklist using exp claim and revoke active refresh token', async () => {
+  it('should revoke session, refresh tokens, and blacklist jti when only accessToken claims (with sid) are provided', async () => {
     const expSeconds = Math.floor(Date.now() / 1000) + 900;
-    const storedToken = RefreshToken.create(
-      {
-        token: hashOpaqueToken('raw-refresh-token'),
-        userId: 'user-123',
-        jti: 'jwt-jti-123',
-        isRevoked: false,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-      new UniqueEntityId('refresh-id-1'),
-    );
-    findByTokenMock.mockResolvedValue(storedToken);
-
     await useCase.execute({
-      jti: 'jwt-jti-123',
+      sub: 'user-1',
+      sid: 'session-1',
+      jti: 'jwt-jti-1',
       exp: expSeconds,
-      refreshToken: 'raw-refresh-token',
     });
 
-    expect(blacklistRevokeMock).toHaveBeenCalledWith(
-      'jwt-jti-123',
-      new Date(expSeconds * 1000),
-    );
-    expect(findByTokenMock).toHaveBeenCalledWith(
-      hashOpaqueToken('raw-refresh-token'),
-    );
-    expect(refreshRevokeMock).toHaveBeenCalledWith('refresh-id-1');
+    expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
+      { jti: 'jwt-jti-1', expiresAt: new Date(expSeconds * 1000) },
+    ]);
+    expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
+    expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
   });
 
-  it('should use fallback 15m expiration when exp is missing and skip refresh revocation when refreshToken is omitted', async () => {
+  it('should fall back to revokeByCurrentJti/revokeByJti for legacy JWT without sid', async () => {
     const before = Date.now();
-    await useCase.execute({ jti: 'jwt-jti-only' });
+    await useCase.execute({ jti: 'legacy-jti' });
     const after = Date.now();
 
-    expect(blacklistRevokeMock).toHaveBeenCalledTimes(1);
-    const [calledJti, calledExpiresAt] = blacklistRevokeMock.mock.calls[0];
-    expect(calledJti).toBe('jwt-jti-only');
-    expect(calledExpiresAt.getTime()).toBeGreaterThanOrEqual(
+    const entries = blacklistRevokeManyMock.mock.calls[0][0];
+    expect(entries[0].jti).toBe('legacy-jti');
+    expect(entries[0].expiresAt.getTime()).toBeGreaterThanOrEqual(
       before + 15 * 60 * 1000,
     );
-    expect(calledExpiresAt.getTime()).toBeLessThanOrEqual(
+    expect(entries[0].expiresAt.getTime()).toBeLessThanOrEqual(
       after + 15 * 60 * 1000,
     );
-    expect(findByTokenMock).not.toHaveBeenCalled();
-    expect(refreshRevokeMock).not.toHaveBeenCalled();
+    expect(refreshRevokeByJtiMock).toHaveBeenCalledWith('legacy-jti');
+    expect(sessionRevokeByCurrentJtiMock).toHaveBeenCalledWith('legacy-jti');
   });
 
-  it('should skip refresh revocation when token is not found or already revoked', async () => {
-    findByTokenMock.mockResolvedValue(null);
-
-    await useCase.execute({
-      jti: 'jwt-jti-123',
-      exp: 1800000000,
-      refreshToken: 'missing-token',
-    });
-
-    expect(blacklistRevokeMock).toHaveBeenCalledWith(
-      'jwt-jti-123',
-      new Date(1800000000 * 1000),
-    );
-    expect(refreshRevokeMock).not.toHaveBeenCalled();
-
-    const alreadyRevoked = RefreshToken.create(
+  it('should revoke session and blacklist both token jti and session currentJti on refreshToken-only logout', async () => {
+    const storedToken = RefreshToken.create(
       {
-        token: hashOpaqueToken('revoked-token'),
-        userId: 'user-123',
-        jti: 'jwt-jti-123',
-        isRevoked: true,
+        token: hashOpaqueToken('raw-refresh'),
+        userId: 'user-1',
+        sessionId: 'session-1',
+        jti: 'old-token-jti',
+        isRevoked: false,
         expiresAt: new Date(Date.now() + 60_000),
       },
-      new UniqueEntityId('refresh-id-2'),
+      new UniqueEntityId('rt-1'),
     );
-    findByTokenMock.mockResolvedValue(alreadyRevoked);
+    const session = Session.create(
+      {
+        userId: 'user-1',
+        currentJti: 'current-session-jti',
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+      new UniqueEntityId('session-1'),
+    );
+    findByTokenMock.mockResolvedValue(storedToken);
+    sessionFindByIdMock.mockResolvedValue(session);
 
-    await useCase.execute({ refreshToken: 'revoked-token' });
+    await useCase.execute({ refreshToken: 'raw-refresh' });
 
-    expect(refreshRevokeMock).not.toHaveBeenCalled();
+    expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
+      { jti: 'old-token-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'current-session-jti', expiresAt: expect.any(Date) as Date },
+    ]);
+    expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
+    expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
+  });
+
+  it('should revoke legacy refreshToken without sessionId on refreshToken-only logout', async () => {
+    const legacyToken = RefreshToken.create(
+      {
+        token: hashOpaqueToken('legacy-refresh'),
+        userId: 'user-1',
+        sessionId: null,
+        jti: 'legacy-rt-jti',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+      new UniqueEntityId('rt-legacy'),
+    );
+    findByTokenMock.mockResolvedValue(legacyToken);
+
+    await useCase.execute({ refreshToken: 'legacy-refresh' });
+
+    expect(refreshRevokeMock).toHaveBeenCalledWith('rt-legacy');
+    expect(refreshRevokeByJtiMock).toHaveBeenCalledWith('legacy-rt-jti');
+    expect(sessionRevokeByCurrentJtiMock).toHaveBeenCalledWith('legacy-rt-jti');
+  });
+
+  it('should verify raw accessToken when jti is omitted and succeed even if accessToken is expired when refreshToken is valid', async () => {
+    jwtVerifyMock.mockReturnValueOnce({
+      sub: 'user-1',
+      sid: 'session-1',
+      jti: 'verified-jti',
+      exp: 1800000000,
+    });
+    await useCase.execute({ accessToken: 'valid-raw-jwt' });
+    expect(blacklistIsRevokedMock).toHaveBeenCalledWith('verified-jti');
+    expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
+
+    jwtVerifyMock.mockImplementationOnce(() => {
+      throw new Error('jwt expired');
+    });
+    findByTokenMock.mockResolvedValueOnce(
+      RefreshToken.create(
+        {
+          token: hashOpaqueToken('valid-refresh'),
+          userId: 'user-1',
+          sessionId: 'session-2',
+          jti: 'rt-jti-2',
+          isRevoked: false,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        new UniqueEntityId('rt-2'),
+      ),
+    );
+    await useCase.execute({
+      accessToken: 'expired-jwt',
+      refreshToken: 'valid-refresh',
+    });
+    expect(sessionRevokeMock).toHaveBeenCalledWith('session-2');
+  });
+
+  it('should ignore cross-user refreshToken and still revoke authenticated user session', async () => {
+    const otherUserToken = RefreshToken.create(
+      {
+        token: hashOpaqueToken('other-refresh'),
+        userId: 'user-2',
+        sessionId: 'session-other',
+        jti: 'other-jti',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+      new UniqueEntityId('rt-other'),
+    );
+    findByTokenMock.mockResolvedValue(otherUserToken);
+
+    await useCase.execute({
+      sub: 'user-1',
+      sid: 'session-1',
+      jti: 'jti-1',
+      refreshToken: 'other-refresh',
+    });
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { userId: 'user-1', targetUserId: 'user-2', tokenId: 'rt-other' },
+      'Ignored cross-user refresh token during logout',
+    );
+    expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
+    expect(refreshRevokeBySessionIdMock).not.toHaveBeenCalledWith(
+      'session-other',
+    );
+    expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
+    expect(sessionRevokeMock).not.toHaveBeenCalledWith('session-other');
+  });
+
+  it('should throw UnauthorizedError when neither valid JWT nor existing refreshToken is provided', async () => {
+    findByTokenMock.mockResolvedValue(null);
+    await expect(useCase.execute({})).rejects.toThrow(UnauthorizedError);
+
+    blacklistIsRevokedMock.mockResolvedValueOnce(true);
+    jwtVerifyMock.mockReturnValueOnce({ jti: 'revoked-jti' });
+    await expect(
+      useCase.execute({ accessToken: 'revoked-jwt' }),
+    ).rejects.toThrow(UnauthorizedError);
+
+    jwtVerifyMock.mockReturnValueOnce({});
+    await expect(
+      useCase.execute({ accessToken: 'no-jti-jwt' }),
+    ).rejects.toThrow(UnauthorizedError);
   });
 });

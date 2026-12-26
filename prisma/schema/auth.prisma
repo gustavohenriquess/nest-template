@@ -19,6 +19,7 @@ model User {
   updatedAt     DateTime       @updatedAt
   deletedAt     DateTime?
   refreshTokens RefreshToken[]
+  sessions      Session[]
 
   @@schema("auth")
 }
@@ -47,11 +48,34 @@ model Permission {
   @@schema("auth")
 }
 
+model Session {
+  id            String         @id @default(uuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentJti    String
+  deviceName    String?
+  ipAddress     String?
+  userAgent     String?
+  lastUsedAt    DateTime       @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([currentJti])
+  @@index([expiresAt])
+  @@map("sessions")
+  @@schema("auth")
+}
+
 model RefreshToken {
   id        String   @id @default(uuid())
   token     String   @unique
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   jti       String
   isRevoked Boolean  @default(false)
   expiresAt DateTime
@@ -59,6 +83,8 @@ model RefreshToken {
 
   @@index([token])
   @@index([userId])
+  @@index([sessionId])
+  @@index([jti])
   @@map("refresh_tokens")
   @@schema("auth")
 }

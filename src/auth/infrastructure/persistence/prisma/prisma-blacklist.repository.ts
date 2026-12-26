@@ -24,6 +24,19 @@ export class PrismaBlacklistRepository
     });
   }
 
+  async revokeMany(
+    entries: Array<{ jti: string; expiresAt: Date }>,
+  ): Promise<void> {
+    if (entries.length === 0) {
+      return;
+    }
+
+    await this.prisma.blacklistedToken.createMany({
+      data: entries.map(({ jti, expiresAt }) => ({ jti, expiresAt })),
+      skipDuplicates: true,
+    });
+  }
+
   async cleanupExpired(): Promise<number> {
     const result = await this.prisma.blacklistedToken.deleteMany({
       where: { expiresAt: { lt: new Date() } },

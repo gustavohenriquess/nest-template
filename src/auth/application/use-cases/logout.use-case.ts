@@ -1,4 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
@@ -6,15 +8,28 @@ import {
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
 } from '@/auth/domain/repositories';
+import { UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 
 const ACCESS_TOKEN_FALLBACK_TTL_MS = 15 * 60 * 1000;
 
 export interface LogoutInput {
+  sub?: string;
+  sid?: string;
   jti?: string;
   exp?: number;
+  accessToken?: string;
   refreshToken?: string;
+}
+
+interface VerifiedJwtClaims {
+  sub?: string;
+  sid?: string;
+  jti: string;
+  exp?: number;
 }
 
 @Injectable()
@@ -24,26 +39,134 @@ export class LogoutUseCase {
     private readonly blacklistRepository: BlacklistRepository,
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshTokenRepository: RefreshTokenRepository,
+    @Inject(SESSION_REPOSITORY)
+    private readonly sessionRepository: SessionRepository,
+    private readonly jwtService: JwtService,
+    @InjectPinoLogger(LogoutUseCase.name)
+    private readonly logger: PinoLogger,
   ) {}
 
-  async execute(input: LogoutInput): Promise<void> {
+  private async resolveJwtClaims(
+    input: LogoutInput,
+  ): Promise<VerifiedJwtClaims | null> {
     if (input.jti) {
-      const expiresAt =
-        typeof input.exp === 'number'
-          ? new Date(input.exp * 1000)
-          : new Date(Date.now() + ACCESS_TOKEN_FALLBACK_TTL_MS);
-
-      await this.blacklistRepository.revoke(input.jti, expiresAt);
+      return {
+        sub: input.sub,
+        sid: input.sid,
+        jti: input.jti,
+        exp: input.exp,
+      };
     }
 
-    if (input.refreshToken) {
-      const tokenHash = hashOpaqueToken(input.refreshToken);
-      const storedToken =
-        await this.refreshTokenRepository.findByToken(tokenHash);
+    if (!input.accessToken) {
+      return null;
+    }
 
-      if (storedToken && !storedToken.isRevoked) {
-        await this.refreshTokenRepository.revoke(storedToken.id.toString());
+    try {
+      const payload = this.jwtService.verify<Record<string, unknown>>(
+        input.accessToken,
+      );
+      if (typeof payload.jti !== 'string') {
+        return null;
       }
+
+      const isRevoked = await this.blacklistRepository.isRevoked(payload.jti);
+      if (isRevoked) {
+        return null;
+      }
+
+      return {
+        sub: typeof payload.sub === 'string' ? payload.sub : undefined,
+        sid: typeof payload.sid === 'string' ? payload.sid : undefined,
+        jti: payload.jti,
+        exp: typeof payload.exp === 'number' ? payload.exp : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async execute(input: LogoutInput): Promise<void> {
+    const jwtClaims = await this.resolveJwtClaims(input);
+
+    const storedToken = input.refreshToken
+      ? await this.refreshTokenRepository.findByToken(
+          hashOpaqueToken(input.refreshToken),
+        )
+      : null;
+
+    let effectiveToken = storedToken;
+    if (jwtClaims?.sub && storedToken && storedToken.userId !== jwtClaims.sub) {
+      this.logger.warn(
+        {
+          userId: jwtClaims.sub,
+          targetUserId: storedToken.userId,
+          tokenId: storedToken.id.toString(),
+        },
+        'Ignored cross-user refresh token during logout',
+      );
+      effectiveToken = null;
+    }
+
+    if (!jwtClaims && !effectiveToken) {
+      throw new UnauthorizedError(
+        'No valid session or refresh token provided',
+        this.logger,
+      );
+    }
+
+    const fallbackExpiresAt = new Date(
+      Date.now() + ACCESS_TOKEN_FALLBACK_TTL_MS,
+    );
+    const blacklistEntries = new Map<string, Date>();
+
+    if (jwtClaims) {
+      const expiresAt =
+        typeof jwtClaims.exp === 'number'
+          ? new Date(jwtClaims.exp * 1000)
+          : fallbackExpiresAt;
+      blacklistEntries.set(jwtClaims.jti, expiresAt);
+    }
+
+    if (effectiveToken) {
+      if (!blacklistEntries.has(effectiveToken.jti)) {
+        blacklistEntries.set(effectiveToken.jti, fallbackExpiresAt);
+      }
+
+      if (effectiveToken.sessionId) {
+        const session = await this.sessionRepository.findById(
+          effectiveToken.sessionId,
+        );
+        if (session && !blacklistEntries.has(session.currentJti)) {
+          blacklistEntries.set(session.currentJti, fallbackExpiresAt);
+        }
+      }
+    }
+
+    await this.blacklistRepository.revokeMany(
+      Array.from(blacklistEntries.entries()).map(([jti, expiresAt]) => ({
+        jti,
+        expiresAt,
+      })),
+    );
+
+    const targetSessionId = jwtClaims?.sid ?? effectiveToken?.sessionId ?? null;
+
+    if (targetSessionId) {
+      await this.refreshTokenRepository.revokeBySessionId(targetSessionId);
+      await this.sessionRepository.revoke(targetSessionId);
+      return;
+    }
+
+    if (jwtClaims) {
+      await this.refreshTokenRepository.revokeByJti(jwtClaims.jti);
+      await this.sessionRepository.revokeByCurrentJti(jwtClaims.jti);
+    }
+
+    if (effectiveToken) {
+      await this.refreshTokenRepository.revoke(effectiveToken.id.toString());
+      await this.refreshTokenRepository.revokeByJti(effectiveToken.jti);
+      await this.sessionRepository.revokeByCurrentJti(effectiveToken.jti);
     }
   }
 }
