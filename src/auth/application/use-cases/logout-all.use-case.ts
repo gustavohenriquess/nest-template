@@ -1,0 +1,78 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  BLACKLIST_REPOSITORY,
+  type BlacklistRepository,
+} from '@/core/auth/interfaces/blacklist.repository';
+import {
+  REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
+} from '@/auth/domain/repositories';
+
+const ACCESS_TOKEN_FALLBACK_TTL_MS = 15 * 60 * 1000;
+
+export interface LogoutAllInput {
+  userId: string;
+  currentSid?: string;
+  currentJti?: string;
+  currentExp?: number;
+  exceptCurrent?: boolean;
+}
+
+@Injectable()
+export class LogoutAllUseCase {
+  constructor(
+    @Inject(SESSION_REPOSITORY)
+    private readonly sessionRepository: SessionRepository,
+    @Inject(REFRESH_TOKEN_REPOSITORY)
+    private readonly refreshTokenRepository: RefreshTokenRepository,
+    @Inject(BLACKLIST_REPOSITORY)
+    private readonly blacklistRepository: BlacklistRepository,
+  ) {}
+
+  async execute(input: LogoutAllInput): Promise<void> {
+    const activeSessions = await this.sessionRepository.findActiveByUserId(
+      input.userId,
+    );
+
+    const exceptSessionId = input.exceptCurrent ? input.currentSid : undefined;
+    const targetSessions = exceptSessionId
+      ? activeSessions.filter(
+          (session) => session.id.toString() !== exceptSessionId,
+        )
+      : activeSessions;
+
+    const fallbackExpiresAt = new Date(
+      Date.now() + ACCESS_TOKEN_FALLBACK_TTL_MS,
+    );
+    const blacklistEntries = new Map<string, Date>();
+
+    for (const session of targetSessions) {
+      blacklistEntries.set(session.currentJti, fallbackExpiresAt);
+    }
+
+    if (!input.exceptCurrent && input.currentJti) {
+      const expiresAt =
+        typeof input.currentExp === 'number'
+          ? new Date(input.currentExp * 1000)
+          : fallbackExpiresAt;
+      blacklistEntries.set(input.currentJti, expiresAt);
+    }
+
+    await this.blacklistRepository.revokeMany(
+      Array.from(blacklistEntries.entries()).map(([jti, expiresAt]) => ({
+        jti,
+        expiresAt,
+      })),
+    );
+    await this.refreshTokenRepository.revokeAllForUser(
+      input.userId,
+      exceptSessionId,
+    );
+    await this.sessionRepository.revokeAllForUser(
+      input.userId,
+      exceptSessionId,
+    );
+  }
+}
