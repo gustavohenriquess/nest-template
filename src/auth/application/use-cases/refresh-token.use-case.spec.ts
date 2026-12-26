@@ -7,8 +7,15 @@ import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRotationInput,
   type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
 } from '@/auth/domain/repositories';
+import {
+  BLACKLIST_REPOSITORY,
+  type BlacklistRepository,
+} from '@/core/auth/interfaces/blacklist.repository';
 import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
+import { Session } from '@/auth/domain/entities/session.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -20,14 +27,23 @@ import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
 describe('RefreshTokenUseCase', () => {
   let useCase: RefreshTokenUseCase;
-  let createTokenMock: jest.Mock<Promise<void>, [string, string, string, Date]>;
+  let createTokenMock: jest.Mock<
+    Promise<void>,
+    [string, string, string, Date, string | null]
+  >;
   let findByTokenMock: jest.Mock<Promise<RefreshToken | null>, [string]>;
   let rotateMock: jest.Mock<
     Promise<boolean>,
     [string, RefreshTokenRotationInput]
   >;
   let revokeMock: jest.Mock<Promise<void>, [string]>;
-  let revokeAllForUserMock: jest.Mock<Promise<void>, [string]>;
+  let revokeAllForUserMock: jest.Mock<Promise<void>, [string, string?]>;
+  let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
+  let sessionFindActiveByUserIdMock: jest.Mock<Promise<Session[]>, [string]>;
+  let sessionCreateMock: jest.Mock;
+  let sessionUpdateActivityMock: jest.Mock;
+  let sessionRevokeAllForUserMock: jest.Mock;
+  let blacklistRevokeManyMock: jest.Mock;
   let findWithRolesAndPermissionsMock: jest.Mock<
     Promise<User | null>,
     [{ id: string } | { email: string }]
@@ -51,10 +67,22 @@ describe('RefreshTokenUseCase', () => {
     permissions: [{ id: 'perm-2', name: 'audit:read' }],
   });
 
+  const activeSession = Session.create(
+    {
+      userId: 'user-123',
+      currentJti: 'old-jti',
+      ipAddress: '127.0.0.1',
+      userAgent: 'OldUA',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    },
+    new UniqueEntityId('session-1'),
+  );
+
   const validStoredToken = RefreshToken.create(
     {
       token: hashOpaqueToken('raw-refresh-token'),
       userId: 'user-123',
+      sessionId: 'session-1',
       jti: 'old-jti',
       isRevoked: false,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -64,7 +92,7 @@ describe('RefreshTokenUseCase', () => {
 
   beforeEach(async () => {
     createTokenMock = jest
-      .fn<Promise<void>, [string, string, string, Date]>()
+      .fn<Promise<void>, [string, string, string, Date, string | null]>()
       .mockResolvedValue(undefined);
     findByTokenMock = jest.fn<Promise<RefreshToken | null>, [string]>();
     rotateMock = jest
@@ -74,8 +102,27 @@ describe('RefreshTokenUseCase', () => {
       .fn<Promise<void>, [string]>()
       .mockResolvedValue(undefined);
     revokeAllForUserMock = jest
-      .fn<Promise<void>, [string]>()
+      .fn<Promise<void>, [string, string?]>()
       .mockResolvedValue(undefined);
+    sessionFindByIdMock = jest
+      .fn<Promise<Session | null>, [string]>()
+      .mockResolvedValue(activeSession);
+    sessionFindActiveByUserIdMock = jest
+      .fn<Promise<Session[]>, [string]>()
+      .mockResolvedValue([activeSession]);
+    sessionCreateMock = jest.fn().mockResolvedValue(
+      Session.create(
+        {
+          userId: 'user-123',
+          currentJti: 'new-jti',
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+        new UniqueEntityId('legacy-session-1'),
+      ),
+    );
+    sessionUpdateActivityMock = jest.fn().mockResolvedValue(undefined);
+    sessionRevokeAllForUserMock = jest.fn().mockResolvedValue(undefined);
+    blacklistRevokeManyMock = jest.fn().mockResolvedValue(undefined);
     findWithRolesAndPermissionsMock = jest.fn<
       Promise<User | null>,
       [{ id: string } | { email: string }]
@@ -98,6 +145,23 @@ describe('RefreshTokenUseCase', () => {
       revokeAllForUser: revokeAllForUserMock,
     };
 
+    const sessionRepository: SessionRepository = {
+      create: sessionCreateMock,
+      findById: sessionFindByIdMock,
+      findActiveByUserId: sessionFindActiveByUserIdMock,
+      updateActivity: sessionUpdateActivityMock,
+      revoke: jest.fn(),
+      revokeByCurrentJti: jest.fn(),
+      revokeMany: jest.fn(),
+      revokeAllForUser: sessionRevokeAllForUserMock,
+    };
+
+    const blacklistRepository: BlacklistRepository = {
+      isRevoked: jest.fn(),
+      revoke: jest.fn(),
+      revokeMany: blacklistRevokeManyMock,
+    };
+
     const userRepository: Partial<UserRepository> = {
       findWithRolesAndPermissions: findWithRolesAndPermissionsMock,
     };
@@ -113,6 +177,14 @@ describe('RefreshTokenUseCase', () => {
         {
           provide: REFRESH_TOKEN_REPOSITORY,
           useValue: refreshTokenRepository,
+        },
+        {
+          provide: SESSION_REPOSITORY,
+          useValue: sessionRepository,
+        },
+        {
+          provide: BLACKLIST_REPOSITORY,
+          useValue: blacklistRepository,
         },
         {
           provide: USER_REPOSITORY,
@@ -149,15 +221,26 @@ describe('RefreshTokenUseCase', () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
     findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
 
-    const result = await useCase.execute('raw-refresh-token');
+    const result = await useCase.execute('raw-refresh-token', {
+      ipAddress: '10.0.0.2',
+      userAgent: 'NewUA',
+    });
 
     expect(findByTokenMock).toHaveBeenCalledWith(
       hashOpaqueToken('raw-refresh-token'),
     );
+    expect(sessionFindByIdMock).toHaveBeenCalledWith('session-1');
     expect(rotateMock).toHaveBeenCalledWith('token-1', {
       tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/) as string,
       userId: 'user-123',
+      sessionId: 'session-1',
       jti: expect.any(String) as string,
+      expiresAt: expect.any(Date) as Date,
+    });
+    expect(sessionUpdateActivityMock).toHaveBeenCalledWith('session-1', {
+      currentJti: expect.any(String) as string,
+      ipAddress: '10.0.0.2',
+      userAgent: 'NewUA',
       expiresAt: expect.any(Date) as Date,
     });
     expect(revokeMock).not.toHaveBeenCalled();
@@ -165,6 +248,7 @@ describe('RefreshTokenUseCase', () => {
     expect(signMock).toHaveBeenCalledWith({
       sub: 'user-123',
       email: 'user@example.com',
+      sid: 'session-1',
       jti: expect.any(String) as string,
       roles: ['ADMIN'],
       permissions: ['users:read', 'audit:read'],
@@ -207,10 +291,16 @@ describe('RefreshTokenUseCase', () => {
         userId: 'user-123',
         tokenId: 'token-revoked',
         jti: 'revoked-jti',
+        revokedSessionCount: 1,
       },
-      'Refresh token reuse detected — revoking all active tokens for user',
+      'Refresh token reuse detected — revoking all active sessions and tokens for user',
     );
+    expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
+      { jti: 'revoked-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'old-jti', expiresAt: expect.any(Date) as Date },
+    ]);
     expect(revokeAllForUserMock).toHaveBeenCalledWith('user-123');
+    expect(sessionRevokeAllForUserMock).toHaveBeenCalledWith('user-123');
     expect(createTokenMock).not.toHaveBeenCalled();
   });
 
@@ -262,6 +352,49 @@ describe('RefreshTokenUseCase', () => {
       'Concurrent refresh token rotation rejected',
     );
     expect(revokeAllForUserMock).not.toHaveBeenCalled();
+    expect(sessionRevokeAllForUserMock).not.toHaveBeenCalled();
+    expect(sessionUpdateActivityMock).not.toHaveBeenCalled();
+  });
+
+  it('should throw UnauthorizedError when linked session is revoked or missing', async () => {
+    findByTokenMock.mockResolvedValue(validStoredToken);
+    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    sessionFindByIdMock.mockResolvedValue(null);
+
+    await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(rotateMock).not.toHaveBeenCalled();
+  });
+
+  it('should create a new session when rotating a legacy refresh token without sessionId', async () => {
+    const legacyToken = RefreshToken.create(
+      {
+        token: hashOpaqueToken('legacy-refresh-token'),
+        userId: 'user-123',
+        sessionId: null,
+        jti: 'legacy-jti',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+      new UniqueEntityId('token-legacy'),
+    );
+    findByTokenMock.mockResolvedValue(legacyToken);
+    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+
+    await useCase.execute('legacy-refresh-token');
+
+    expect(sessionCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-123',
+        currentJti: expect.any(String) as string,
+      }),
+    );
+    expect(rotateMock).toHaveBeenCalledWith(
+      'token-legacy',
+      expect.objectContaining({ sessionId: 'legacy-session-1' }),
+    );
+    expect(sessionUpdateActivityMock).not.toHaveBeenCalled();
   });
 
   it('should throw ForbiddenError when associated user is inactive', async () => {
