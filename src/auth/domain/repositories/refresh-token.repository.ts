@@ -5,7 +5,7 @@ export const REFRESH_TOKEN_REPOSITORY = Symbol('REFRESH_TOKEN_REPOSITORY');
 export interface RefreshTokenRotationInput {
   tokenHash: string;
   userId: string;
-  sessionId?: string | null;
+  sessionId: string | null;
   jti: string;
   expiresAt: Date;
 }
@@ -16,7 +16,7 @@ export interface RefreshTokenRepository {
     userId: string,
     jti: string,
     expiresAt: Date,
-    sessionId?: string | null,
+    sessionId: string | null,
   ): Promise<void>;
   findByToken(tokenHash: string): Promise<RefreshToken | null>;
   rotate(

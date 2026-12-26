@@ -64,6 +64,7 @@ describe('issueAuthTokens', () => {
 
     const result = await issueAuthTokens({
       user: buildUser(),
+      sessionId: 'session-1',
       jwtService,
       configService,
       refreshTokenRepository,
@@ -73,6 +74,7 @@ describe('issueAuthTokens', () => {
       expect.objectContaining({
         sub: 'user-1',
         email: 'alice@example.com',
+        sid: 'session-1',
         roles: ['ADMIN'],
         permissions: ['users:read', 'users:write'],
       }),
@@ -84,6 +86,7 @@ describe('issueAuthTokens', () => {
       'user-1',
       result.jti,
       result.refreshTokenExpiresAt,
+      'session-1',
     );
   });
 
@@ -96,6 +99,7 @@ describe('issueAuthTokens', () => {
 
     await issueAuthTokens({
       user: buildUser(),
+      sessionId: 'session-2',
       jwtService,
       configService,
       refreshTokenRepository,
@@ -121,6 +125,7 @@ describe('issueAuthTokens', () => {
 
     await issueAuthTokens({
       user: buildUser(),
+      sessionId: 'session-2',
       jwtService,
       configService,
       refreshTokenRepository,
@@ -140,6 +145,7 @@ describe('issueAuthTokens', () => {
     const before = Date.now();
     const result = await issueAuthTokens({
       user: new User({ id: 'user-2', email: 'bob@example.com' }),
+      sessionId: 'session-3',
       jwtService,
       configService,
       refreshTokenRepository,

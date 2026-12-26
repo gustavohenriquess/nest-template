@@ -52,7 +52,13 @@ describe('PrismaRefreshTokenRepository', () => {
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-2' });
 
-      await repository.create('hashed-token-2', 'user-123', 'jti-2', expiresAt);
+      await repository.create(
+        'hashed-token-2',
+        'user-123',
+        'jti-2',
+        expiresAt,
+        null,
+      );
 
       expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
         data: {

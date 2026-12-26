@@ -15,7 +15,15 @@ import {
 import {
   REFRESH_TOKEN_REPOSITORY,
   RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  SessionRepository,
 } from '@/auth/domain/repositories';
+import {
+  BLACKLIST_REPOSITORY,
+  BlacklistRepository,
+} from '@/core/auth/interfaces/blacklist.repository';
+import { Session } from '@/auth/domain/entities/session.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
@@ -28,6 +36,8 @@ describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
   let userRepository: jest.Mocked<UserRepository>;
   let refreshTokenRepository: jest.Mocked<RefreshTokenRepository>;
+  let sessionRepository: jest.Mocked<SessionRepository>;
+  let blacklistRepository: jest.Mocked<BlacklistRepository>;
   let jwtService: jest.Mocked<JwtService>;
   let configService: jest.Mocked<ConfigService>;
   let eventEmitter: jest.Mocked<EventEmitter2>;
@@ -50,7 +60,31 @@ describe('LoginUseCase', () => {
             findByToken: jest.fn(),
             rotate: jest.fn(),
             revoke: jest.fn(),
+            revokeByJti: jest.fn(),
+            revokeBySessionId: jest.fn(),
+            revokeBySessionIds: jest.fn(),
             revokeAllForUser: jest.fn(),
+          },
+        },
+        {
+          provide: SESSION_REPOSITORY,
+          useValue: {
+            create: jest.fn(),
+            findById: jest.fn(),
+            findActiveByUserId: jest.fn(),
+            updateActivity: jest.fn(),
+            revoke: jest.fn(),
+            revokeByCurrentJti: jest.fn(),
+            revokeMany: jest.fn(),
+            revokeAllForUser: jest.fn(),
+          },
+        },
+        {
+          provide: BLACKLIST_REPOSITORY,
+          useValue: {
+            isRevoked: jest.fn(),
+            revoke: jest.fn(),
+            revokeMany: jest.fn(),
           },
         },
         {
@@ -87,6 +121,8 @@ describe('LoginUseCase', () => {
     useCase = module.get<LoginUseCase>(LoginUseCase);
     userRepository = module.get(USER_REPOSITORY);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
+    sessionRepository = module.get(SESSION_REPOSITORY);
+    blacklistRepository = module.get(BLACKLIST_REPOSITORY);
     jwtService = module.get(JwtService);
     configService = module.get(ConfigService);
     eventEmitter = module.get(EventEmitter2);
@@ -97,6 +133,26 @@ describe('LoginUseCase', () => {
       if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
       return null;
     });
+
+    sessionRepository.findActiveByUserId.mockResolvedValue([]);
+    sessionRepository.create.mockImplementation((input) =>
+      Promise.resolve(
+        Session.create(
+          {
+            userId: input.userId,
+            currentJti: input.currentJti,
+            deviceName: input.deviceName,
+            ipAddress: input.ipAddress,
+            userAgent: input.userAgent,
+            expiresAt: input.expiresAt,
+          },
+          new UniqueEntityId('session-id-1'),
+        ),
+      ),
+    );
+    blacklistRepository.revokeMany.mockResolvedValue(undefined);
+    refreshTokenRepository.revokeBySessionIds.mockResolvedValue(undefined);
+    sessionRepository.revokeMany.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -170,6 +226,7 @@ describe('LoginUseCase', () => {
       expect.objectContaining({
         sub: 'user-id-1',
         email: 'test@example.com',
+        sid: 'session-id-1',
         roles: ['ADMIN'],
         permissions: ['users:read', 'users:write', 'posts:read'],
         jti: expect.stringMatching(UUID_V4_REGEX),
@@ -177,19 +234,36 @@ describe('LoginUseCase', () => {
     );
 
     const jti = signedPayload.jti as string;
+    expect(sessionRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-id-1',
+        currentJti: jti,
+        deviceName: null,
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        expiresAt: expect.any(Date),
+      }),
+    );
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     const expectedTokenHash = hashOpaqueToken(result.refreshToken);
-    const [passedTokenHash, passedUserId, passedJti, passedExpiresAt] =
-      refreshTokenRepository.create.mock.calls[0];
+    const [
+      passedTokenHash,
+      passedUserId,
+      passedJti,
+      passedExpiresAt,
+      passedSessionId,
+    ] = refreshTokenRepository.create.mock.calls[0];
     expect(refreshTokenRepository.create).toHaveBeenCalledWith(
       expectedTokenHash,
       'user-id-1',
       jti,
       expect.any(Date),
+      'session-id-1',
     );
     expect(passedTokenHash).toBe(expectedTokenHash);
     expect(passedUserId).toBe('user-id-1');
     expect(passedJti).toBe(jti);
+    expect(passedSessionId).toBe('session-id-1');
     expect(passedExpiresAt.getTime()).toBeGreaterThanOrEqual(
       before + sevenDaysMs,
     );
@@ -355,9 +429,75 @@ describe('LoginUseCase', () => {
       expect.objectContaining({
         sub: 'user-id-3',
         email: 'test3@example.com',
+        sid: 'session-id-1',
         roles: ['USER'],
         permissions: [],
         jti: expect.stringMatching(UUID_V4_REGEX),
+      }),
+    );
+  });
+
+  it('should evict least-recently-used sessions when AUTH_MAX_ACTIVE_SESSIONS limit is reached', async () => {
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      mockUser,
+    );
+    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    refreshTokenRepository.create.mockResolvedValue(undefined);
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'AUTH_MAX_ACTIVE_SESSIONS') return 2;
+      if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
+      if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
+      return null;
+    });
+
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const newest = Session.create(
+      { userId: 'user-id-1', currentJti: 'jti-newest', expiresAt: future },
+      new UniqueEntityId('sess-newest'),
+    );
+    const older1 = Session.create(
+      { userId: 'user-id-1', currentJti: 'jti-older-1', expiresAt: future },
+      new UniqueEntityId('sess-older-1'),
+    );
+    const oldest = Session.create(
+      { userId: 'user-id-1', currentJti: 'jti-oldest', expiresAt: future },
+      new UniqueEntityId('sess-oldest'),
+    );
+    sessionRepository.findActiveByUserId.mockResolvedValue([
+      newest,
+      older1,
+      oldest,
+    ]);
+
+    await useCase.execute(loginDto, {
+      ...metadata,
+      deviceName: 'New Phone',
+    });
+
+    expect(blacklistRepository.revokeMany).toHaveBeenCalledWith([
+      { jti: 'jti-older-1', expiresAt: expect.any(Date) },
+      { jti: 'jti-oldest', expiresAt: expect.any(Date) },
+    ]);
+    expect(refreshTokenRepository.revokeBySessionIds).toHaveBeenCalledWith([
+      'sess-older-1',
+      'sess-oldest',
+    ]);
+    expect(sessionRepository.revokeMany).toHaveBeenCalledWith([
+      'sess-older-1',
+      'sess-oldest',
+    ]);
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        userId: 'user-id-1',
+        evictedCount: 2,
+        maxActiveSessions: 2,
+      },
+      'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
+    );
+    expect(sessionRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceName: 'New Phone',
       }),
     );
   });
