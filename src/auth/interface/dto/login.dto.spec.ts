@@ -48,4 +48,32 @@ describe('LoginDto Schema', () => {
       expect(messages.length).toBeGreaterThan(0);
     }
   });
+
+  it('should trim valid deviceName and reject empty or overlong values', () => {
+    const valid = LoginSchema.safeParse({
+      email: 'test@example.com',
+      password: 'password123',
+      deviceName: '  MacBook Pro  ',
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.deviceName).toBe('MacBook Pro');
+    }
+
+    expect(
+      LoginSchema.safeParse({
+        email: 'test@example.com',
+        password: 'password123',
+        deviceName: '   ',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      LoginSchema.safeParse({
+        email: 'test@example.com',
+        password: 'password123',
+        deviceName: 'a'.repeat(101),
+      }).success,
+    ).toBe(false);
+  });
 });

@@ -6,6 +6,9 @@ import request from 'supertest';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
+import { GetSessionsUseCase } from '@/auth/application/use-cases/get-sessions.use-case';
+import { RevokeSessionUseCase } from '@/auth/application/use-cases/revoke-session.use-case';
+import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
 import { AuthController } from '@/auth/interface/controllers/auth.controller';
 import { ZodValidationPipe } from '@/core/pipes/zod-validation.pipe';
 
@@ -25,6 +28,9 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
           useValue: { execute: refreshTokenExecute },
         },
         { provide: LogoutUseCase, useValue: { execute: logoutExecute } },
+        { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
+        { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
+        { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
       ],
     }).compile();
 
@@ -73,7 +79,12 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
       .set('Cookie', ['refreshToken=cookie-refresh-token'])
       .expect(200);
 
-    expect(refreshTokenExecute).toHaveBeenCalledWith('cookie-refresh-token');
+    expect(refreshTokenExecute).toHaveBeenCalledWith(
+      'cookie-refresh-token',
+      expect.objectContaining({
+        userAgent: null,
+      }),
+    );
     expect(response.body).toEqual({
       accessToken: 'new-access',
       refreshToken: 'new-refresh',
@@ -109,8 +120,7 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
       .expect(204);
 
     expect(logoutExecute).toHaveBeenCalledWith({
-      jti: 'jti-1',
-      exp: 2_000_000_000,
+      accessToken: undefined,
       refreshToken: 'cookie-refresh-token',
     });
     const setCookies = response.headers['set-cookie'] as unknown as string[];
