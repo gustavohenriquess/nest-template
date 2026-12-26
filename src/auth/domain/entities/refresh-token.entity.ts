@@ -4,6 +4,7 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 export interface RefreshTokenProps {
   token: string;
   userId: string;
+  sessionId?: string | null;
   jti: string;
   isRevoked: boolean;
   expiresAt: Date;
@@ -27,6 +28,10 @@ export class RefreshToken extends Entity<RefreshTokenProps> {
 
   get userId(): string {
     return this.props.userId;
+  }
+
+  get sessionId(): string | null {
+    return this.props.sessionId ?? null;
   }
 
   get jti(): string {

@@ -1,3 +1,4 @@
 export * from './cleanable.repository';
 export * from './login-audit.repository';
 export * from './refresh-token.repository';
+export * from './session.repository';

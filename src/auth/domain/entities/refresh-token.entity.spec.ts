@@ -18,6 +18,7 @@ describe('RefreshToken Entity', () => {
     expect(token.id).toBeInstanceOf(UniqueEntityId);
     expect(token.token).toBe('some-token-hash');
     expect(token.userId).toBe('user-123');
+    expect(token.sessionId).toBeNull();
     expect(token.jti).toBe('jti-123');
     expect(token.isRevoked).toBe(false);
     expect(token.expiresAt).toBe(expiresAt);

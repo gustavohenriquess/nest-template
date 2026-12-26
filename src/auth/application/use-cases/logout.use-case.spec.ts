@@ -30,6 +30,7 @@ describe('LogoutUseCase', () => {
     const blacklistRepository: BlacklistRepository = {
       isRevoked: jest.fn(),
       revoke: blacklistRevokeMock,
+      revokeMany: jest.fn(),
     };
 
     const refreshTokenRepository: RefreshTokenRepository = {
@@ -37,6 +38,9 @@ describe('LogoutUseCase', () => {
       findByToken: findByTokenMock,
       rotate: jest.fn(),
       revoke: refreshRevokeMock,
+      revokeByJti: jest.fn(),
+      revokeBySessionId: jest.fn(),
+      revokeBySessionIds: jest.fn(),
       revokeAllForUser: jest.fn(),
     };
 

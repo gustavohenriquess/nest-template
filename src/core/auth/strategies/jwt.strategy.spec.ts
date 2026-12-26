@@ -19,6 +19,7 @@ describe('JwtStrategy', () => {
     const blacklistRepository: jest.Mocked<BlacklistRepository> = {
       isRevoked: isRevokedMock,
       revoke: jest.fn(),
+      revokeMany: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

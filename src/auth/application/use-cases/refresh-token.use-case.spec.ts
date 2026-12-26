@@ -92,6 +92,9 @@ describe('RefreshTokenUseCase', () => {
       findByToken: findByTokenMock,
       rotate: rotateMock,
       revoke: revokeMock,
+      revokeByJti: jest.fn(),
+      revokeBySessionId: jest.fn(),
+      revokeBySessionIds: jest.fn(),
       revokeAllForUser: revokeAllForUserMock,
     };
 
