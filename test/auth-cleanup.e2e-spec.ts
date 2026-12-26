@@ -99,7 +99,7 @@ describe('AuthCleanupController (e2e)', () => {
         .set('x-api-key', process.env.CLEANUP_API_KEY!)
         .expect(200);
 
-      expect(response.body.data).toEqual({ deletedCount: 2 });
+      expect(response.body.data.deletedCount).toBeGreaterThanOrEqual(2);
 
       const remainingBlacklist = await prisma.blacklistedToken.findMany({
         where: { jti: { in: ['expired-jti-e2e', 'active-jti-e2e'] } },

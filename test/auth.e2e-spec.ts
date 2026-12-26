@@ -6,18 +6,24 @@ import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
+import { CustomThrottlerGuard } from '@/core/auth/guards/custom-throttler.guard';
 
 describe('AuthController (e2e)', () => {
   const helper = new E2EHelper();
   let app: INestApplication;
   let prisma: PrismaService;
+  let throttleSpy: jest.SpyInstance;
 
   beforeAll(async () => {
     app = await helper.bootstrap();
     prisma = app.get<PrismaService>(PrismaService);
+    throttleSpy = jest
+      .spyOn(CustomThrottlerGuard.prototype, 'canActivate')
+      .mockResolvedValue(true);
   });
 
   afterAll(async () => {
+    throttleSpy.mockRestore();
     await helper.teardown();
   });
 
@@ -562,31 +568,48 @@ describe('AuthController (e2e)', () => {
         .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
         .expect(401);
 
-      await request(app.getHttpServer() as never)
-        .post('/api/v1/auth/refresh')
-        .send({ refreshToken: devA.body.data.refreshToken as string })
-        .expect(401);
-
-      // Device B remains active
+      // Device B remains active while Device A's JWT is revoked
       await request(app.getHttpServer() as never)
         .get('/api/v1/users')
         .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
         .expect(200);
 
-      // Logout Device B using only refreshToken (no accessToken)
+      // Replaying Device A's revoked refresh token returns 401 (and triggers global reuse revocation per AUTH-MD-03)
       await request(app.getHttpServer() as never)
-        .post('/api/v1/auth/logout')
-        .send({ refreshToken: devB.body.data.refreshToken as string })
-        .expect(204);
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: devA.body.data.refreshToken as string })
+        .expect(401);
 
+      // Device B's session is also invalidated after reuse of Device A's revoked refresh token
       await request(app.getHttpServer() as never)
         .get('/api/v1/users')
         .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
         .expect(401);
 
+      // Logout Device C using only refreshToken (no accessToken)
+      const devC = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({
+          email: 'multidevice@example.com',
+          password,
+          deviceName: 'Device C',
+        })
+        .expect(200);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken: devC.body.data.refreshToken as string })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${devC.body.data.accessToken as string}`)
+        .expect(401);
+
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: devB.body.data.refreshToken as string })
+        .send({ refreshToken: devC.body.data.refreshToken as string })
         .expect(401);
     });
 
@@ -697,13 +720,13 @@ describe('AuthController (e2e)', () => {
           .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
           .expect(401);
         await request(app.getHttpServer() as never)
-          .post('/api/v1/auth/refresh')
-          .send({ refreshToken: d1.body.data.refreshToken as string })
-          .expect(401);
-        await request(app.getHttpServer() as never)
           .get('/api/v1/users')
           .set('Authorization', `Bearer ${d2.body.data.accessToken as string}`)
           .expect(200);
+        await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: d1.body.data.refreshToken as string })
+          .expect(401);
       } finally {
         spy.mockRestore();
       }
