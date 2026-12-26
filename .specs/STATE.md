@@ -34,13 +34,21 @@
 - **Date**: 2026-12-20
 - **Status**: active
 
+### AD-005
+- **Decision**: Separar sessões multi-dispositivo em `auth.sessions` (`SessionRepository`, implementando `CleanableRepository`) vinculada por FK `sessionId` em `auth.refresh_tokens` (sem `activeOrganizationId?`, reservado para migration futura de multi-tenant), aplicar limite rígido configurável `AUTH_MAX_ACTIVE_SESSIONS` (default `5`) com expulsão LRU (`lastUsedAt`) e blacklist imediata no login (sem bloquear com `403`/`429`), e no `POST /api/v1/auth/refresh` diferenciar **reuso de token já revogado** (`isRevoked === true` → revogação global de todas as sessões + blacklist imediata de todos os `currentJti`s ativos) de **corrida concorrente** (duas requisições simultâneas com token válido onde uma perde o `rotate()` atômico com `count === 0` → retorna apenas `401` sem derrubar a sessão vencedora).
+- **Reason**: Separa o caminho quente de alto volume (`refresh_tokens`) do estado estável dos dispositivos (`sessions`) para grandes escalas, permite logout completo do dispositivo mesmo omitindo qualquer um dos tokens (`POST /api/v1/auth/logout` `@Public()` retornando `401` se nenhuma credencial válida for fornecida), impede crescimento ilimitado de sessões por usuário sem bloqueá-lo, protege contra vazamento de credencial (Zero-Trust) e evita falso positivo em chamadas concorrentes legítimas já mitigado pelo `rotate()` atômico (PR #176).
+- **Trade-off**: Mantém duas tabelas relacionadas (`sessions` e `refresh_tokens`) com limpeza via `CLEANABLE_TOKEN_REPOSITORIES`; clientes ainda devem preferir *single-flight lock* para evitar `401` na requisição perdedora da corrida.
+- **Scope**: Camada de Config (`env.schema.ts`), Core Auth (`UserSession`, `JwtStrategy`, `BlacklistRepository`) e Auth (`prisma/schema/auth.prisma`, `Session`, `RefreshToken`, Use Cases, Controller)
+- **Date**: 2026-12-26
+- **Status**: active
+
 ## Handoff
 
-- **Feature**: `.specs/features/auth-refresh-blacklist/`
-- **Phase / Task**: Phase 4 / T15 - Create Logout Route (Feature completa — aguardando commit)
-- **Completed**: T1, T2, T3, T4, T5, T6, Refactor ISP (`CleanableRepository`), T7, T8, T9, Refactor SRP (`opaque-token.helper`), T10, Refactor DRY (cookie `expires`), T11, T12, Refactor `UserRepository` (`findWithRolesAndPermissions`), T13, T14, T15
-- **In-progress**: Todas as tarefas (T1–T15) da feature `auth-refresh-blacklist` concluídas! T15 expôs `POST /api/v1/auth/logout` autenticado (`204 No Content`), revogando o JWT na Blacklist, revogando o Refresh Token e limpando ambos os cookies HTTP-Only, validado com 6/6 suítes E2E (29/29 testes) e 86/86 suítes unitárias (432/432 testes).
-- **Next step**: O usuário deve executar o commit atômico da T15 para finalizar a feature `auth-refresh-blacklist`.
-- **Blockers**: Aguardando *Atomic Commit* pelo usuário.
-- **Uncommitted files**: `src/auth/interface/controllers/auth.controller.ts`, `src/auth/interface/controllers/auth.controller.spec.ts`, `test/auth.e2e-spec.ts`, `.specs/features/auth-refresh-blacklist/tasks.md`, `.specs/STATE.md`, `ai/harness/tasks/2026-12-08-execution-t15.md`.
-- **Branch**: `feat/ai`
+- **Feature**: `.specs/features/auth-multi-device-sessions/`
+- **Phase / Task**: Approved — pronta para execução em 5 PRs pequenos (`PR 1: T1–T3`, `PR 2: T4–T7`, `PR 3: T8–T9`, `PR 4: T10–T13`, `PR 5: T14–T15`)
+- **Completed**: Planejamento aprovado (`spec.md`, `design.md`, `tasks.md` com `Status: Approved`), decisão arquitetural registrada como `AD-005` (preservando `AD-003` e `AD-004` da Onda 1), specs alinhadas ao código atual de `origin/feat/ai` (PRs #172–#176). Feature anterior `auth-refresh-blacklist` concluída (`T1`–`T15`).
+- **In-progress**: Nenhuma tarefa em execução.
+- **Next step**: Iniciar **PR 1 — Schema, Config e Core Auth (`T1`–`T3`)** na ordem definida em `tasks.md`.
+- **Blockers**: Nenhum.
+- **Uncommitted files**: None (após merge do PR de aprovação das specs).
+- **Branch**: `docs/approve-auth-multi-device-sessions-spec` (base: `origin/feat/ai`)
