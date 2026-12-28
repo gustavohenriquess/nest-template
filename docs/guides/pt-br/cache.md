@@ -62,6 +62,7 @@ Invalida o cache associado a um determinado namespace.
 
 * `@InvalidateCache()` — Invalida o cache do namespace padrão do controller atual (nome da classe do controller).
 * `@InvalidateCache('custom-key')` — Invalida um namespace customizado específico (ex: `'featured-users'`).
+* `@InvalidateCache('permissions', 'roles')` — Invalida vários namespaces. Use quando a escrita muda dados embutidos na resposta cacheada de outro recurso (ex.: `RoleResponseDto` traz as permissões).
 
 #### Exemplo:
 ```typescript
