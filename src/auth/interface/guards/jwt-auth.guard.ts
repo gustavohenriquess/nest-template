@@ -7,7 +7,7 @@ import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
 import { UserSession } from '@/core/auth/interfaces/user-session.interface';
-import { getVerifiedAccessToken } from '@/auth/infrastructure/strategies/verified-access-token';
+import { getVerifiedAccessToken } from '@/auth/domain/verified-access-token';
 
 /* istanbul ignore next */
 @Injectable()

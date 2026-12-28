@@ -125,13 +125,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       | undefined;
     const fields =
       meta?.driverAdapterError?.cause?.constraint?.fields ?? meta?.target;
-    const isFieldList =
+    // Only a single field is named (same wording as the use case checks,
+    // e.g. "Email is already in use"); composite keys get the generic text
+    if (
       Array.isArray(fields) &&
-      fields.length > 0 &&
-      fields.every((field) => typeof field === 'string');
-    return isFieldList
-      ? `${fields.join(', ')} already exists`
-      : 'Resource already exists';
+      fields.length === 1 &&
+      typeof fields[0] === 'string'
+    ) {
+      const field = fields[0];
+      return `${field.charAt(0).toUpperCase()}${field.slice(1)} is already in use`;
+    }
+    return 'Resource already exists';
   }
 
   private mapDomainErrorToStatus(error: DomainError): number {

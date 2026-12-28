@@ -8,7 +8,7 @@ import { JwtStrategy } from './jwt.strategy';
 import {
   getVerifiedAccessToken,
   setVerifiedAccessToken,
-} from './verified-access-token';
+} from '@/auth/domain/verified-access-token';
 
 @Injectable()
 export class JwtAccessTokenVerifier implements AccessTokenVerifier {

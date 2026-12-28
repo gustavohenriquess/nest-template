@@ -184,7 +184,7 @@ describe('UsersController (e2e)', () => {
     for (const res of responses.filter(({ status }) => status === 409)) {
       expect(
         (res.body as { error: { message: string } }).error.message,
-      ).toMatch(/^(Email is already in use|email already exists)$/);
+      ).toMatch(/^Email is already in use$/);
     }
   });
 

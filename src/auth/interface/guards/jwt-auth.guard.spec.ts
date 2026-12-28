@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
-import { setVerifiedAccessToken } from '@/auth/infrastructure/strategies/verified-access-token';
+import { setVerifiedAccessToken } from '@/auth/domain/verified-access-token';
 
 describe('JwtAuthGuard', () => {
   let guard: JwtAuthGuard;

@@ -188,16 +188,22 @@ describe('GlobalExceptionFilter', () => {
       mockArgumentsHost,
     );
 
-    expectConflict('email already exists');
+    expectConflict('Email is already in use');
   });
 
-  it('should map P2002 to 409 naming the fields from meta.target', () => {
+  it('should map P2002 to 409 naming the field from meta.target', () => {
+    filter.catch(uniqueViolation({ target: ['email'] }), mockArgumentsHost);
+
+    expectConflict('Email is already in use');
+  });
+
+  it('should use the generic 409 message for a composite unique key', () => {
     filter.catch(
       uniqueViolation({ target: ['tenantId', 'email'] }),
       mockArgumentsHost,
     );
 
-    expectConflict('tenantId, email already exists');
+    expectConflict('Resource already exists');
   });
 
   it('should fall back to a generic 409 message without leaking a constraint name', () => {
