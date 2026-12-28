@@ -3,7 +3,7 @@ import {
   NestInterceptor,
   ExecutionContext,
   CallHandler,
-  Inject,
+  HttpStatus,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request, Response } from 'express';
@@ -23,15 +23,14 @@ interface RequestWithMeta extends Request {
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<
   T,
-  TransformResponse<T>
+  TransformResponse<T> | undefined
 > {
-  @Inject(Reflector)
-  private readonly reflector!: Reflector;
+  constructor(private readonly reflector: Reflector) {}
 
   intercept(
     context: ExecutionContext,
     next: CallHandler,
-  ): Observable<TransformResponse<T>> {
+  ): Observable<TransformResponse<T> | undefined> {
     if (context.getType() !== 'http') {
       return next.handle() as Observable<TransformResponse<T>>;
     }
@@ -48,10 +47,15 @@ export class TransformInterceptor<T> implements NestInterceptor<
 
     request.customMeta = customMeta;
 
-    const statusCode = response?.statusCode ?? 200;
-
     return next.handle().pipe(
       map((result: T | { data: T; meta: Record<string, unknown> }) => {
+        // Read after the handler: @HttpCode and res.status() are applied by then
+        const statusCode: number = response?.statusCode ?? HttpStatus.OK;
+        // 204 has no body: never wrap it in the envelope
+        if (statusCode === Number(HttpStatus.NO_CONTENT)) {
+          return undefined;
+        }
+
         let data = result as T;
         let dynamicMeta = {};
 
