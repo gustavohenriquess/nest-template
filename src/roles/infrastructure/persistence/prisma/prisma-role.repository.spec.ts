@@ -11,6 +11,8 @@ describe('PrismaRoleRepository', () => {
 
   beforeEach(async () => {
     prisma = {
+      $queryRaw: jest.fn(),
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
       role: {
         create: jest.fn(),
         findUnique: jest.fn(),
@@ -155,17 +157,19 @@ describe('PrismaRoleRepository', () => {
     });
   });
 
-  it('should tell whether the role is in use', async () => {
-    prisma.role.findFirst.mockResolvedValue({ id: '1' });
-    await expect(repository.isInUse('1')).resolves.toBe(true);
-
+  it('should delete the role inside a locked transaction when unused', async () => {
     prisma.role.findFirst.mockResolvedValue(null);
-    await expect(repository.isInUse('1')).resolves.toBe(false);
+    prisma.role.delete.mockResolvedValue({});
+
+    await expect(repository.deleteIfUnused('1')).resolves.toBe(true);
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.role.delete).toHaveBeenCalledWith({ where: { id: '1' } });
   });
 
-  it('should delete role', async () => {
-    prisma.role.delete.mockResolvedValue({});
-    await repository.delete('1');
-    expect(prisma.role.delete).toHaveBeenCalled();
+  it('should keep the role when it is in use', async () => {
+    prisma.role.findFirst.mockResolvedValue({ id: '1' });
+
+    await expect(repository.deleteIfUnused('1')).resolves.toBe(false);
+    expect(prisma.role.delete).not.toHaveBeenCalled();
   });
 });

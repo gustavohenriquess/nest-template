@@ -13,8 +13,7 @@ describe('DeleteRoleUseCase', () => {
   beforeEach(() => {
     roleRepository = {
       findById: jest.fn(),
-      isInUse: jest.fn().mockResolvedValue(false),
-      delete: jest.fn(),
+      deleteIfUnused: jest.fn().mockResolvedValue(true),
     };
     useCase = new DeleteRoleUseCase(roleRepository);
   });
@@ -28,22 +27,20 @@ describe('DeleteRoleUseCase', () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'ADMIN' });
 
     await expect(useCase.execute('1')).rejects.toThrow(BusinessRuleError);
-    expect(roleRepository.delete).not.toHaveBeenCalled();
+    expect(roleRepository.deleteIfUnused).not.toHaveBeenCalled();
   });
 
   it('should not delete a role assigned to users', async () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
-    roleRepository.isInUse.mockResolvedValue(true);
+    roleRepository.deleteIfUnused.mockResolvedValue(false);
 
     await expect(useCase.execute('1')).rejects.toThrow(ConflictError);
-    expect(roleRepository.delete).not.toHaveBeenCalled();
   });
 
   it('should delete role', async () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
-    roleRepository.delete.mockResolvedValue();
 
     await useCase.execute('1');
-    expect(roleRepository.delete).toHaveBeenCalledWith('1');
+    expect(roleRepository.deleteIfUnused).toHaveBeenCalledWith('1');
   });
 });

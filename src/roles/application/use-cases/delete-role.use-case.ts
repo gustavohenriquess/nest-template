@@ -23,9 +23,8 @@ export class DeleteRoleUseCase {
     if (role.name === ADMIN_ROLE_NAME) {
       throw new BusinessRuleError('ADMIN role cannot be deleted');
     }
-    if (await this.roleRepository.isInUse(id)) {
+    if (!(await this.roleRepository.deleteIfUnused(id))) {
       throw new ConflictError('Role is in use');
     }
-    await this.roleRepository.delete(id);
   }
 }

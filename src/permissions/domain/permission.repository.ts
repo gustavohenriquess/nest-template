@@ -10,7 +10,9 @@ export interface PermissionRepository {
   findByIds(ids: string[]): Promise<Permission[]>;
   findAll(page: number, limit: number): Promise<PaginatedResult<Permission>>;
   update(id: string, permission: Partial<Permission>): Promise<Permission>;
-  /** True when any role or user (soft-deleted included) still holds it. */
-  isInUse(id: string): Promise<boolean>;
-  delete(id: string): Promise<void>;
+  /**
+   * Deletes it unless any role or user (soft-deleted included) still holds it.
+   * Check and delete run in one locked transaction. Resolves to false when in use.
+   */
+  deleteIfUnused(id: string): Promise<boolean>;
 }

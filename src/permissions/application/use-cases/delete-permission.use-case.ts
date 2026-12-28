@@ -15,9 +15,8 @@ export class DeletePermissionUseCase {
     if (!permission) {
       throw new EntityNotFoundError('Permission not found');
     }
-    if (await this.permissionRepository.isInUse(id)) {
+    if (!(await this.permissionRepository.deleteIfUnused(id))) {
       throw new ConflictError('Permission is in use');
     }
-    await this.permissionRepository.delete(id);
   }
 }

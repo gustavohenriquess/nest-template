@@ -9,8 +9,7 @@ describe('DeletePermissionUseCase', () => {
   beforeEach(() => {
     permissionRepository = {
       findById: jest.fn(),
-      isInUse: jest.fn().mockResolvedValue(false),
-      delete: jest.fn(),
+      deleteIfUnused: jest.fn().mockResolvedValue(true),
     };
     useCase = new DeletePermissionUseCase(permissionRepository);
   });
@@ -22,17 +21,15 @@ describe('DeletePermissionUseCase', () => {
 
   it('should not delete a permission in use', async () => {
     permissionRepository.findById.mockResolvedValue({ id: '1', name: 'admin' });
-    permissionRepository.isInUse.mockResolvedValue(true);
+    permissionRepository.deleteIfUnused.mockResolvedValue(false);
 
     await expect(useCase.execute('1')).rejects.toThrow(ConflictError);
-    expect(permissionRepository.delete).not.toHaveBeenCalled();
   });
 
   it('should delete permission', async () => {
     permissionRepository.findById.mockResolvedValue({ id: '1', name: 'admin' });
-    permissionRepository.delete.mockResolvedValue();
 
     await useCase.execute('1');
-    expect(permissionRepository.delete).toHaveBeenCalledWith('1');
+    expect(permissionRepository.deleteIfUnused).toHaveBeenCalledWith('1');
   });
 });

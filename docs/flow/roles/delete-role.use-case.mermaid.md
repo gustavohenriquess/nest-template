@@ -32,10 +32,10 @@ flowchart TD
     CheckID -- "Perfil encontrado" --> CheckAdmin{É a role ADMIN?}
 
     CheckAdmin -- "Sim" --> Err2[Throw BusinessRuleError]
-    CheckAdmin -- "Não" --> CheckInUse{Há usuários vinculados? RoleRepository.isInUse}
+    CheckAdmin -- "Não" --> CheckInUse{RoleRepository.deleteIfUnused: trava a linha e checa usuários vinculados na mesma transação}
 
     CheckInUse -- "Sim" --> Err3[Throw ConflictError]
-    CheckInUse -- "Não" --> DeleteDB[Remove entidade via RoleRepository.delete]
+    CheckInUse -- "Não" --> DeleteDB[Remove entidade na mesma transação]
     
     DeleteDB --> End(["Fim: Retorna void"])
 ```

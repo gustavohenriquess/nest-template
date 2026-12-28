@@ -10,6 +10,8 @@ describe('PrismaPermissionRepository', () => {
 
   beforeEach(async () => {
     prisma = {
+      $queryRaw: jest.fn(),
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
       permission: {
         create: jest.fn(),
         findUnique: jest.fn(),
@@ -115,17 +117,21 @@ describe('PrismaPermissionRepository', () => {
     });
   });
 
-  it('should tell whether the permission is in use', async () => {
-    prisma.permission.findFirst.mockResolvedValue({ id: '1' });
-    await expect(repository.isInUse('1')).resolves.toBe(true);
-
+  it('should delete the permission inside a locked transaction when unused', async () => {
     prisma.permission.findFirst.mockResolvedValue(null);
-    await expect(repository.isInUse('1')).resolves.toBe(false);
+    prisma.permission.delete.mockResolvedValue({});
+
+    await expect(repository.deleteIfUnused('1')).resolves.toBe(true);
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.permission.delete).toHaveBeenCalledWith({
+      where: { id: '1' },
+    });
   });
 
-  it('should delete permission', async () => {
-    prisma.permission.delete.mockResolvedValue({});
-    await repository.delete('1');
-    expect(prisma.permission.delete).toHaveBeenCalled();
+  it('should keep the permission when it is in use', async () => {
+    prisma.permission.findFirst.mockResolvedValue({ id: '1' });
+
+    await expect(repository.deleteIfUnused('1')).resolves.toBe(false);
+    expect(prisma.permission.delete).not.toHaveBeenCalled();
   });
 });
