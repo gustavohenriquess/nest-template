@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type { PermissionRepository } from '../../../domain/permission.repository';
 import { Permission } from '../../../domain/permission.entity';
@@ -41,7 +42,7 @@ export class PrismaPermissionRepository implements PermissionRepository {
   async findAll(
     page: number,
     limit: number,
-  ): Promise<{ permissions: Permission[]; total: number }> {
+  ): Promise<PaginatedResult<Permission>> {
     const skip = (page - 1) * limit;
     const [permissions, total] = await Promise.all([
       this.prisma.permission.findMany({ skip, take: limit }),
@@ -49,7 +50,7 @@ export class PrismaPermissionRepository implements PermissionRepository {
     ]);
 
     return {
-      permissions: permissions.map((item) => new Permission(item)),
+      items: permissions.map((item) => new Permission(item)),
       total,
     };
   }

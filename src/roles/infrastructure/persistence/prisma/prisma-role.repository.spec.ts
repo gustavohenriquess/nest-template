@@ -122,7 +122,7 @@ describe('PrismaRoleRepository', () => {
     prisma.role.count.mockResolvedValue(1);
 
     const result = await repository.findAll(1, 10);
-    expect(result.roles).toHaveLength(1);
+    expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
   });
 

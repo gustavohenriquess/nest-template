@@ -53,23 +53,36 @@ export class PermissionsController {
   @ApiOperation({ summary: 'Create a permission' })
   @ApiResponse({ status: 201, type: PermissionResponseDto })
   @ApiResponse({ status: 409, description: 'Permission already exists' })
-  create(@Body() createPermissionDto: CreatePermissionDto) {
-    return this.createPermissionUseCase.execute(createPermissionDto);
+  async create(@Body() createPermissionDto: CreatePermissionDto) {
+    return new PermissionResponseDto(
+      await this.createPermissionUseCase.execute(createPermissionDto),
+    );
   }
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of permissions' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.getPermissionsUseCase.execute(query.page, query.limit);
+  async findAll(@Query() query: PaginationQueryDto) {
+    const { items, total } = await this.getPermissionsUseCase.execute(
+      query.page,
+      query.limit,
+    );
+    return PaginatedResponseDto.create(
+      items.map((item) => new PermissionResponseDto(item)),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a permission by ID' })
   @ApiResponse({ status: 200, type: PermissionResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
-  findOne(@Param() { id }: UuidParamDto) {
-    return this.getPermissionUseCase.execute(id);
+  async findOne(@Param() { id }: UuidParamDto) {
+    return new PermissionResponseDto(
+      await this.getPermissionUseCase.execute(id),
+    );
   }
 
   @Patch(':id')
@@ -77,11 +90,13 @@ export class PermissionsController {
   @ApiResponse({ status: 200, type: PermissionResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
   @ApiResponse({ status: 409, description: 'Permission already exists' })
-  update(
+  async update(
     @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
   ) {
-    return this.updatePermissionUseCase.execute(id, updatePermissionDto);
+    return new PermissionResponseDto(
+      await this.updatePermissionUseCase.execute(id, updatePermissionDto),
+    );
   }
 
   @Delete(':id')

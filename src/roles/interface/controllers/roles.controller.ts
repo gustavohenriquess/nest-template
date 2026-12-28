@@ -50,23 +50,34 @@ export class RolesController {
   @ApiResponse({ status: 201, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
   @ApiResponse({ status: 409, description: 'Role already exists' })
-  create(@Body() createRoleDto: CreateRoleDto) {
-    return this.createRoleUseCase.execute(createRoleDto);
+  async create(@Body() createRoleDto: CreateRoleDto) {
+    return new RoleResponseDto(
+      await this.createRoleUseCase.execute(createRoleDto),
+    );
   }
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of roles' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.getRolesUseCase.execute(query.page, query.limit);
+  async findAll(@Query() query: PaginationQueryDto) {
+    const { items, total } = await this.getRolesUseCase.execute(
+      query.page,
+      query.limit,
+    );
+    return PaginatedResponseDto.create(
+      items.map((item) => new RoleResponseDto(item)),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a role by ID' })
   @ApiResponse({ status: 200, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Role not found' })
-  findOne(@Param() { id }: UuidParamDto) {
-    return this.getRoleUseCase.execute(id);
+  async findOne(@Param() { id }: UuidParamDto) {
+    return new RoleResponseDto(await this.getRoleUseCase.execute(id));
   }
 
   @Patch(':id')
@@ -74,8 +85,13 @@ export class RolesController {
   @ApiResponse({ status: 200, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Role or permission not found' })
   @ApiResponse({ status: 409, description: 'Role already exists' })
-  update(@Param() { id }: UuidParamDto, @Body() updateRoleDto: UpdateRoleDto) {
-    return this.updateRoleUseCase.execute(id, updateRoleDto);
+  async update(
+    @Param() { id }: UuidParamDto,
+    @Body() updateRoleDto: UpdateRoleDto,
+  ) {
+    return new RoleResponseDto(
+      await this.updateRoleUseCase.execute(id, updateRoleDto),
+    );
   }
 
   @Delete(':id')

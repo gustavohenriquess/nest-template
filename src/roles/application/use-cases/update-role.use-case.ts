@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { UpdateRoleDto, RoleResponseDto } from '../../interface/dto/role.dto';
+import type { Role } from '../../domain/role.entity';
 import { ROLE_REPOSITORY } from '../../domain/role.repository';
 import type { RoleRepository } from '../../domain/role.repository';
 import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
@@ -9,6 +9,9 @@ import {
   type PermissionRepository,
 } from '@/permissions/domain/permission.repository';
 import { resolvePermissions } from '../helpers/resolve-permissions.helper';
+import type { CreateRoleInput } from './create-role.use-case';
+
+export type UpdateRoleInput = Partial<CreateRoleInput>;
 
 @Injectable()
 export class UpdateRoleUseCase {
@@ -21,18 +24,18 @@ export class UpdateRoleUseCase {
     private readonly logger: PinoLogger,
   ) {}
 
-  async execute(id: string, dto: UpdateRoleDto): Promise<RoleResponseDto> {
+  async execute(id: string, input: UpdateRoleInput): Promise<Role> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
       this.logger.error({ roleId: id }, 'Role not found');
       throw new EntityNotFoundError('Role not found');
     }
 
-    if (dto.name && dto.name !== role.name) {
-      const existing = await this.roleRepository.findByName(dto.name);
+    if (input.name && input.name !== role.name) {
+      const existing = await this.roleRepository.findByName(input.name);
       if (existing) {
         this.logger.error(
-          { roleId: id, roleName: dto.name },
+          { roleId: id, roleName: input.name },
           'Role already exists',
         );
         throw new ConflictError('Role already exists');
@@ -42,13 +45,13 @@ export class UpdateRoleUseCase {
     const permissions = await resolvePermissions(
       this.permissionRepository,
       this.logger,
-      dto.permissionIds,
+      input.permissionIds,
     );
     const updated = await this.roleRepository.update(id, {
-      name: dto.name,
-      description: dto.description,
+      name: input.name,
+      description: input.description,
       permissions,
     });
-    return new RoleResponseDto(updated);
+    return updated;
   }
 }

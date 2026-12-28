@@ -52,7 +52,9 @@ export class UsersController {
   @ApiOperation({ summary: 'Create a new user' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   async create(@Body() createUserDto: CreateUserDto) {
-    return this.createUserUseCase.execute(createUserDto);
+    return new UserResponseDto(
+      await this.createUserUseCase.execute(createUserDto),
+    );
   }
 
   @Get()
@@ -60,7 +62,16 @@ export class UsersController {
   @ApiOperation({ summary: 'Get paginated list of users' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
   async findAll(@Query() query: PaginationQueryDto) {
-    return this.getUsersUseCase.execute(query);
+    const { items, total } = await this.getUsersUseCase.execute(
+      query.page,
+      query.limit,
+    );
+    return PaginatedResponseDto.create(
+      items.map((item) => new UserResponseDto(item)),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')
@@ -68,7 +79,7 @@ export class UsersController {
   @ApiOperation({ summary: 'Get a user by ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   async findOne(@Param() { id }: UuidParamDto) {
-    return this.getUserUseCase.execute(id);
+    return new UserResponseDto(await this.getUserUseCase.execute(id));
   }
 
   @Patch(':id')
@@ -79,7 +90,9 @@ export class UsersController {
     @Param() { id }: UuidParamDto,
     @Body() updateUserDto: UpdateUserDto,
   ) {
-    return this.updateUserUseCase.execute(id, updateUserDto);
+    return new UserResponseDto(
+      await this.updateUserUseCase.execute(id, updateUserDto),
+    );
   }
 
   @Delete(':id')

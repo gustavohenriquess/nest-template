@@ -5,7 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
-import { LoginDto } from '@/auth/interface/dto/login.dto';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -31,6 +30,11 @@ import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
 const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
 
 export interface LoginMetadata {
   deviceName?: string | null;
@@ -77,7 +81,7 @@ export class LoginUseCase {
   }
 
   async execute(
-    dto: LoginDto,
+    input: LoginInput,
     metadata?: LoginMetadata,
   ): Promise<{
     accessToken: string;
@@ -86,13 +90,13 @@ export class LoginUseCase {
     refreshTokenExpiresAt: Date;
   }> {
     const user = await this.userRepository.findWithRolesAndPermissions({
-      email: dto.email,
+      email: input.email,
     });
 
     // Always run a verification so response time does not reveal unknown emails
     const isPasswordValid = await this.passwordHasher.verify(
       user?.password,
-      dto.password,
+      input.password,
     );
 
     if (!user || !isPasswordValid) {

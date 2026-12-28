@@ -131,7 +131,7 @@ describe('PrismaUserRepository', () => {
     prismaService.user.count.mockResolvedValue(1);
 
     const result = await repository.findAll(1, 10);
-    expect(result.users).toHaveLength(1);
+    expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
     expect(prismaService.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

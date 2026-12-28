@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
+import { PermissionResponseDto } from '../dto/permission.dto';
 import { PermissionsController } from './permissions.controller';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -58,11 +59,12 @@ describe('PermissionsController', () => {
 
   it('should get permissions', async () => {
     getListUseCase.execute.mockResolvedValue({
-      data: [],
-      meta: { pagination: { total: 0 } },
+      items: [{ id: '1', name: 'Test' }],
+      total: 11,
     });
     const result = await controller.findAll({ page: 1, limit: 10 });
-    expect(result.data).toBeDefined();
+    expect(result.data[0]).toBeInstanceOf(PermissionResponseDto);
+    expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
     expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 

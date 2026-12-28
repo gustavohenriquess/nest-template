@@ -1,5 +1,4 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { CreateUserDto, UserResponseDto } from '../../interface/dto/user.dto';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -12,6 +11,12 @@ import { User, UserStatus } from '../../domain/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
 import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
 
+export interface CreateUserInput {
+  name: string;
+  email: string;
+  password: string;
+}
+
 @Injectable()
 export class CreateUserUseCase {
   constructor(
@@ -23,23 +28,23 @@ export class CreateUserUseCase {
     private readonly logger: PinoLogger,
   ) {}
 
-  async execute(dto: CreateUserDto): Promise<UserResponseDto> {
-    if (await this.userRepository.existsByEmail(dto.email)) {
+  async execute(input: CreateUserInput): Promise<User> {
+    if (await this.userRepository.existsByEmail(input.email)) {
       this.logger.error('Email is already in use');
       throw new ConflictError('Email is already in use');
     }
 
-    const hashedPassword = await this.passwordHasher.hash(dto.password);
+    const hashedPassword = await this.passwordHasher.hash(input.password);
 
     const user = new User({
-      name: dto.name,
-      email: dto.email,
+      name: input.name,
+      email: input.email,
       password: hashedPassword,
       status: UserStatus.PENDING,
     });
 
     const createdUser = await this.userRepository.create(user);
 
-    return new UserResponseDto(createdUser);
+    return createdUser;
   }
 }

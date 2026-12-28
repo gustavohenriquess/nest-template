@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type { RoleRepository } from '../../../domain/role.repository';
 import { Role } from '../../../domain/role.entity';
@@ -47,10 +48,7 @@ export class PrismaRoleRepository implements RoleRepository {
     return data ? this.mapToDomain(data) : null;
   }
 
-  async findAll(
-    page: number,
-    limit: number,
-  ): Promise<{ roles: Role[]; total: number }> {
+  async findAll(page: number, limit: number): Promise<PaginatedResult<Role>> {
     const skip = (page - 1) * limit;
     const [roles, total] = await Promise.all([
       this.prisma.role.findMany({
@@ -62,7 +60,7 @@ export class PrismaRoleRepository implements RoleRepository {
     ]);
 
     return {
-      roles: roles.map((item) => this.mapToDomain(item)),
+      items: roles.map((item) => this.mapToDomain(item)),
       total,
     };
   }

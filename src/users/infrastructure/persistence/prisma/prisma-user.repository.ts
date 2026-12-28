@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { UserRepository } from '../../../domain/user.repository';
 import { User, UserStatus } from '../../../domain/user.entity';
@@ -20,10 +21,7 @@ export class PrismaUserRepository implements UserRepository {
     return this.mapToDomain(created);
   }
 
-  async findAll(
-    page: number,
-    limit: number,
-  ): Promise<{ users: User[]; total: number }> {
+  async findAll(page: number, limit: number): Promise<PaginatedResult<User>> {
     const where = { deletedAt: null };
     const [total, users] = await Promise.all([
       this.prisma.user.count({ where }),
@@ -34,7 +32,7 @@ export class PrismaUserRepository implements UserRepository {
         orderBy: { createdAt: 'desc' },
       }),
     ]);
-    return { users: users.map((u) => this.mapToDomain(u)), total };
+    return { items: users.map((u) => this.mapToDomain(u)), total };
   }
 
   async findById(id: string): Promise<User | null> {

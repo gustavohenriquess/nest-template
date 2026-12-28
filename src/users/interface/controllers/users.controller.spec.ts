@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import { UserResponseDto } from '../dto/user.dto';
 import { UsersController } from './users.controller';
 
 describe('UsersController', () => {
@@ -35,10 +36,16 @@ describe('UsersController', () => {
 
   it('should call get users use case', async () => {
     const dto = { page: 1, limit: 10 };
-    getUsersUseCase.execute.mockResolvedValue({ data: [], total: 0 });
+    getUsersUseCase.execute.mockResolvedValue({
+      items: [{ id: '1', name: 'Test', password: 'hash' }],
+      total: 11,
+    });
 
-    await controller.findAll(dto);
-    expect(getUsersUseCase.execute).toHaveBeenCalledWith(dto);
+    const result = await controller.findAll(dto);
+    expect(result.data[0]).toBeInstanceOf(UserResponseDto);
+    expect(result.data[0]).not.toHaveProperty('password');
+    expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
+    expect(getUsersUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 
   it('should call get user use case', async () => {

@@ -1,6 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
-import { UpdateUserDto, UserResponseDto } from '../../interface/dto/user.dto';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -9,8 +8,16 @@ import {
   USER_REPOSITORY,
   type UserRepository,
 } from '../../domain/user.repository';
-import { UserStatus } from '../../domain/user.entity';
+import { User, UserStatus } from '../../domain/user.entity';
 import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+
+export interface UpdateUserInput {
+  name?: string;
+  email?: string;
+  password?: string;
+  avatarUrl?: string | null;
+  status?: `${UserStatus}`;
+}
 
 @Injectable()
 export class UpdateUserUseCase {
@@ -23,9 +30,9 @@ export class UpdateUserUseCase {
     private readonly logger: PinoLogger,
   ) {}
 
-  async execute(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
+  async execute(id: string, input: UpdateUserInput): Promise<User> {
     this.logger.info(
-      { userId: id, updatedFields: Object.keys(dto) },
+      { userId: id, updatedFields: Object.keys(input) },
       `Updating user with ID: ${id}`,
     );
 
@@ -35,26 +42,27 @@ export class UpdateUserUseCase {
       throw new EntityNotFoundError('User not found');
     }
 
-    if (dto.email && dto.email !== user.email) {
-      if (await this.userRepository.existsByEmail(dto.email)) {
+    if (input.email && input.email !== user.email) {
+      if (await this.userRepository.existsByEmail(input.email)) {
         this.logger.error({ userId: id }, 'Email is already in use');
         throw new ConflictError('Email is already in use');
       }
     }
 
     let hashedPassword = user.password;
-    if (dto.password) {
-      hashedPassword = await this.passwordHasher.hash(dto.password);
+    if (input.password) {
+      hashedPassword = await this.passwordHasher.hash(input.password);
     }
 
     const updatedUser = await this.userRepository.update(id, {
-      name: dto.name ?? user.name,
-      email: dto.email ?? user.email,
+      name: input.name ?? user.name,
+      email: input.email ?? user.email,
       password: hashedPassword,
-      avatarUrl: dto.avatarUrl !== undefined ? dto.avatarUrl : user.avatarUrl,
-      status: (dto.status as UserStatus) ?? user.status,
+      avatarUrl:
+        input.avatarUrl !== undefined ? input.avatarUrl : user.avatarUrl,
+      status: (input.status as UserStatus) ?? user.status,
     });
 
-    return new UserResponseDto(updatedUser);
+    return updatedUser;
   }
 }
