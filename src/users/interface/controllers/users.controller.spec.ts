@@ -44,7 +44,7 @@ describe('UsersController', () => {
   it('should call get user use case', async () => {
     getUserUseCase.execute.mockResolvedValue({ id: '1' });
 
-    await controller.findOne('1');
+    await controller.findOne({ id: '1' });
     expect(getUserUseCase.execute).toHaveBeenCalledWith('1');
   });
 
@@ -52,14 +52,14 @@ describe('UsersController', () => {
     const dto = { name: 'New' };
     updateUserUseCase.execute.mockResolvedValue({ id: '1' });
 
-    await controller.update('1', dto);
+    await controller.update({ id: '1' }, dto);
     expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);
   });
 
   it('should call delete use case', async () => {
     deleteUserUseCase.execute.mockResolvedValue(undefined);
 
-    await controller.remove('1');
+    await controller.remove({ id: '1' });
     expect(deleteUserUseCase.execute).toHaveBeenCalledWith('1');
   });
 });

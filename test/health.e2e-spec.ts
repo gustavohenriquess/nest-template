@@ -1,16 +1,13 @@
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
-import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 
 describe('HealthController (e2e)', () => {
   const helper = new E2EHelper();
-  let jwtService: JwtService;
   let configService: ConfigService;
 
   beforeAll(async () => {
     await helper.bootstrap();
-    jwtService = helper.getApp().get<JwtService>(JwtService);
     configService = helper.getApp().get<ConfigService>(ConfigService);
   });
 
@@ -45,11 +42,9 @@ describe('HealthController (e2e)', () => {
   });
 
   it('/api/v1/health/integrations (GET)', () => {
-    const token = jwtService.sign({ sub: 'e2e-user', roles: [] });
-
     return request(helper.getApp().getHttpServer() as never)
       .get('/api/v1/health/integrations')
-      .set('Authorization', `Bearer ${token}`)
+      .set('x-api-key', configService.getOrThrow<string>('HEALTH_API_KEY'))
       .expect(200)
       .expect((res) => {
         const { meta, data } = res.body as {
@@ -100,5 +95,25 @@ describe('HealthController (e2e)', () => {
     return request(helper.getApp().getHttpServer() as never)
       .get('/api/v1/health/cleancache')
       .expect(404);
+  });
+
+  it('/api/v1/health/integrations (GET) should return 401 without a valid API key', async () => {
+    const server = helper.getApp().getHttpServer() as never;
+
+    await request(server).get('/api/v1/health/integrations').expect(401);
+    await request(server)
+      .get('/api/v1/health/integrations')
+      .set('x-api-key', 'wrong-health-api-key')
+      .expect(401);
+  });
+
+  it('/api/v1/health (GET) should never be throttled', async () => {
+    const limit = configService.getOrThrow<number>('THROTTLE_LIMIT');
+
+    for (let i = 0; i <= limit; i++) {
+      await request(helper.getApp().getHttpServer() as never)
+        .get('/api/v1/health')
+        .expect(200);
+    }
   });
 });

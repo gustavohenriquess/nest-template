@@ -204,4 +204,11 @@ describe('UsersController (e2e)', () => {
       }),
     ).toBe(0);
   });
+
+  it('should return 400 for a non-UUID id', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
 });

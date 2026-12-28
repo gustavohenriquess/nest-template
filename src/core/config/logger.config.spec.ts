@@ -59,6 +59,7 @@ describe('loggerConfig', () => {
           expect.arrayContaining([
             'req.headers.authorization',
             'req.headers.cookie',
+            'req.headers["x-api-key"]',
             'password',
             'password_confirmation',
             'token',

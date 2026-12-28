@@ -14,6 +14,8 @@ This is a lightweight endpoint designed for Kubernetes or Docker liveness probes
 ## 2. Readiness Check (`/v1/health/integrations`)
 This is a heavy endpoint designed for load balancer readiness probes. It actively pings all external integrations to ensure the application is truly ready to handle traffic.
 
+**Access:** requires the `x-api-key` header with the value of `HEALTH_API_KEY`. When the variable is not set, the endpoint returns `401`.
+
 **What it checks:**
 - **Prisma Database**: Executes a `SELECT 1` against PostgreSQL.
 - **BigQuery**: Verifies dataset existence and connectivity.

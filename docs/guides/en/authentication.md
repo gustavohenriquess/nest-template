@@ -35,8 +35,12 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    The guards are attached globally via `APP_GUARD` so you do not need to add them manually on each controller.
 3. **Protecting Routes** – by default all routes require authentication.
    ```typescript
+   @Get('auth/sessions')
+   getSessions() { … }              // Requires a valid JWT
+
+   @ApiKey('HEALTH_API_KEY')
    @Get('health/integrations')
-   getHealth() { … }                // Requires a valid JWT
+   getIntegrations() { … }          // Requires the x-api-key header
 
    @Public()
    @Get('health')
@@ -98,7 +102,7 @@ const payload = {
 ### cURL
 ```bash
 TOKEN=$(npx ts-node scripts/generate-token.ts | grep -E '^ey' | head -n1)
-curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/health/integrations
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/auth/sessions
 ```
 
 ### Postman / Insomnia
@@ -117,24 +121,18 @@ The Swagger module is already configured with `@ApiBearerAuth()` for protected e
 - `src/core/auth/guards/roles.guard.spec.ts` – covers role checks, including scenarios with empty role arrays.
 
 ### End-to-End (E2E) Test
-Located at `test/health.e2e-spec.ts`:
+Located at `test/users.e2e-spec.ts`:
 ```typescript
-let jwtService: JwtService;
+const loginRes = await request(app.getHttpServer() as never)
+  .post('/api/v1/auth/login')
+  .send({ email: 'admin@example.com', password });
 
-beforeAll(async () => {
-  await helper.bootstrap();
-  jwtService = helper.getApp().get<JwtService>(JwtService);
-});
-
-it('/v1/health/integrations (GET)', () => {
-  const token = jwtService.sign({ sub: 'e2e-user', roles: [] });
-  return request(helper.getApp().getHttpServer() as never)
-    .get('/v1/health/integrations')
-    .set('Authorization', `Bearer ${token}`)
-    .expect(200);
-});
+await request(app.getHttpServer() as never)
+  .get('/api/v1/users?page=1&limit=10')
+  .set('Authorization', `Bearer ${loginRes.body.data.accessToken}`)
+  .expect(200);
 ```
-The test uses the real `JwtService` from the Nest container to generate a valid token, guaranteeing the same secret and configuration used by the application.
+The test performs a real login, guaranteeing the same secret and configuration used by the application.
 
 ## Next Steps
 

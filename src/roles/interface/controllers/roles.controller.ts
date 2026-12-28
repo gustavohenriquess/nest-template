@@ -7,9 +7,9 @@ import {
   Param,
   Delete,
   Query,
-  DefaultValuePipe,
-  ParseIntPipe,
 } from '@nestjs/common';
+import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { CreateRoleDto, UpdateRoleDto } from '../dto/role.dto';
 import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
@@ -38,25 +38,22 @@ export class RolesController {
   }
 
   @Get()
-  findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-  ) {
-    return this.getRolesUseCase.execute(page, limit);
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.getRolesUseCase.execute(query.page, query.limit);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param() { id }: UuidParamDto) {
     return this.getRoleUseCase.execute(id);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateRoleDto: UpdateRoleDto) {
+  update(@Param() { id }: UuidParamDto, @Body() updateRoleDto: UpdateRoleDto) {
     return this.updateRoleUseCase.execute(id, updateRoleDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param() { id }: UuidParamDto) {
     return this.deleteRoleUseCase.execute(id);
   }
 }

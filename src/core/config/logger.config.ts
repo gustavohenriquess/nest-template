@@ -38,6 +38,7 @@ export const loggerConfig: Params = {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-api-key"]',
         ...redactPaths,
       ],
       censor: '[REDACTED]',

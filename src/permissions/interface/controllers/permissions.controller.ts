@@ -7,9 +7,9 @@ import {
   Param,
   Delete,
   Query,
-  DefaultValuePipe,
-  ParseIntPipe,
 } from '@nestjs/common';
+import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import {
   CreatePermissionDto,
@@ -41,28 +41,25 @@ export class PermissionsController {
   }
 
   @Get()
-  findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-  ) {
-    return this.getPermissionsUseCase.execute(page, limit);
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.getPermissionsUseCase.execute(query.page, query.limit);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param() { id }: UuidParamDto) {
     return this.getPermissionUseCase.execute(id);
   }
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
   ) {
     return this.updatePermissionUseCase.execute(id, updatePermissionDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param() { id }: UuidParamDto) {
     return this.deletePermissionUseCase.execute(id);
   }
 }

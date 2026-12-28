@@ -58,21 +58,24 @@ describe('RolesController', () => {
       data: [],
       meta: { pagination: { total: 0 } },
     });
-    const result = await controller.findAll(1, 10);
+    const result = await controller.findAll({ page: 1, limit: 10 });
     expect(result.data).toBeDefined();
     expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 
   it('should get one role', async () => {
     getOneUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN' });
-    const result = await controller.findOne('1');
+    const result = await controller.findOne({ id: '1' });
     expect(result.id).toBe('1');
     expect(getOneUseCase.execute).toHaveBeenCalledWith('1');
   });
 
   it('should update a role', async () => {
     updateUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN_UPDATED' });
-    const result = await controller.update('1', { name: 'ADMIN_UPDATED' });
+    const result = await controller.update(
+      { id: '1' },
+      { name: 'ADMIN_UPDATED' },
+    );
     expect(result.name).toBe('ADMIN_UPDATED');
     expect(updateUseCase.execute).toHaveBeenCalledWith('1', {
       name: 'ADMIN_UPDATED',
@@ -81,7 +84,7 @@ describe('RolesController', () => {
 
   it('should delete a role', async () => {
     deleteUseCase.execute.mockResolvedValue(undefined);
-    await controller.remove('1');
+    await controller.remove({ id: '1' });
     expect(deleteUseCase.execute).toHaveBeenCalledWith('1');
   });
 });

@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
@@ -28,6 +30,7 @@ describe('HealthController', () => {
           provide: HealthIntegrationsService,
           useValue: { getIndicators: jest.fn().mockReturnValue([]) },
         },
+        { provide: ConfigService, useValue: { get: jest.fn() } },
       ],
     }).compile();
 
@@ -58,6 +61,17 @@ describe('HealthController', () => {
   });
 
   describe('handleIntegrations', () => {
+    it('should be protected by @ApiKey(HEALTH_API_KEY)', () => {
+      const handler = Object.getOwnPropertyDescriptor(
+        HealthController.prototype,
+        'handleIntegrations',
+      )?.value as object;
+
+      expect(Reflect.getMetadata(API_KEY_ENV_KEY, handler)).toBe(
+        'HEALTH_API_KEY',
+      );
+    });
+
     it('should call health.check with integration service indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
       const mockIndicators = [jest.fn()];

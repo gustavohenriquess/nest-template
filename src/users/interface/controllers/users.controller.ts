@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { CreateUserDto, UpdateUserDto, UserResponseDto } from '../dto/user.dto';
 import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
@@ -58,7 +59,7 @@ export class UsersController {
   @Cache()
   @ApiOperation({ summary: 'Get a user by ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param() { id }: UuidParamDto) {
     return this.getUserUseCase.execute(id);
   }
 
@@ -66,7 +67,10 @@ export class UsersController {
   @InvalidateCache()
   @ApiOperation({ summary: 'Update a user' })
   @ApiResponse({ status: 200, type: UserResponseDto })
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+  async update(
+    @Param() { id }: UuidParamDto,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
     return this.updateUserUseCase.execute(id, updateUserDto);
   }
 
@@ -75,7 +79,7 @@ export class UsersController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Soft delete a user' })
   @ApiResponse({ status: 204, description: 'User deleted successfully' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param() { id }: UuidParamDto) {
     await this.deleteUserUseCase.execute(id);
   }
 }

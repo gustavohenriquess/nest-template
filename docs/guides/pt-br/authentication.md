@@ -35,8 +35,12 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    As guardas são anexadas globalmente via `APP_GUARD`, portanto você não precisa adicioná-las manualmente em cada controller.
 3. **Protegendo Rotas** – por padrão, todas as rotas exigem autenticação.
    ```typescript
+   @Get('auth/sessions')
+   getSessions() { … }              // Exige um JWT válido
+
+   @ApiKey('HEALTH_API_KEY')
    @Get('health/integrations')
-   getHealth() { … }                // Exige um JWT válido
+   getIntegrations() { … }          // Exige o header x-api-key
 
    @Public()
    @Get('health')
@@ -98,7 +102,7 @@ const payload = {
 ### cURL
 ```bash
 TOKEN=$(npx ts-node scripts/generate-token.ts | grep -E '^ey' | head -n1)
-curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/health/integrations
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/auth/sessions
 ```
 
 ### Postman / Insomnia
@@ -117,24 +121,18 @@ O módulo Swagger já está configurado com `@ApiBearerAuth()` para endpoints pr
 - `src/core/auth/guards/roles.guard.spec.ts` – cobre as verificações de role, incluindo cenários com arrays de roles vazios.
 
 ### Teste End-to-End (E2E)
-Localizado em `test/health.e2e-spec.ts`:
+Localizado em `test/users.e2e-spec.ts`:
 ```typescript
-let jwtService: JwtService;
+const loginRes = await request(app.getHttpServer() as never)
+  .post('/api/v1/auth/login')
+  .send({ email: 'admin@example.com', password });
 
-beforeAll(async () => {
-  await helper.bootstrap();
-  jwtService = helper.getApp().get<JwtService>(JwtService);
-});
-
-it('/v1/health/integrations (GET)', () => {
-  const token = jwtService.sign({ sub: 'e2e-user', roles: [] });
-  return request(helper.getApp().getHttpServer() as never)
-    .get('/v1/health/integrations')
-    .set('Authorization', `Bearer ${token}`)
-    .expect(200);
-});
+await request(app.getHttpServer() as never)
+  .get('/api/v1/users?page=1&limit=10')
+  .set('Authorization', `Bearer ${loginRes.body.data.accessToken}`)
+  .expect(200);
 ```
-O teste utiliza o `JwtService` real do container Nest para gerar um token válido, garantindo a mesma secret e configuração utilizadas pela aplicação.
+O teste faz login de verdade, garantindo a mesma secret e configuração utilizadas pela aplicação.
 
 ## Próximos Passos
 

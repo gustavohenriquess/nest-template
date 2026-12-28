@@ -14,6 +14,7 @@ export const envSchema = z.object({
   AUTH_PERMISSIONS_CLAIM_PATH: z.string().default('permissions'),
   AUTH_MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).default(5),
   CLEANUP_API_KEY: z.string().min(16).optional(),
+  HEALTH_API_KEY: z.string().min(16).optional(),
 
   // OTEL & Monitoring (Throttler)
   THROTTLE_TTL: z.coerce.number().default(60000), // ms

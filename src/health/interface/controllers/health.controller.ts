@@ -1,11 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
-import { Public } from '../../../core/auth/decorators/public.decorator';
+import { SkipThrottle } from '@nestjs/throttler';
+import { ApiKey } from '@/core/auth/decorators/api-key.decorator';
+import { Public } from '@/core/auth/decorators/public.decorator';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiExtraModels,
-  ApiBearerAuth,
 } from '@nestjs/swagger';
 import {
   HealthCheckService,
@@ -15,11 +16,12 @@ import {
 import { HealthIntegrationsService } from '../../application/services/health-integrations.service';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
-import { Cache } from '@/core/cache/decorators/cache.decorator';
 
 /* istanbul ignore next */
 @ApiTags('Health')
 @ApiExtraModels(BaseResponseDto, ErrorResponseDto)
+// Named throttlers must be skipped explicitly: a bare @SkipThrottle() only skips 'default'
+@SkipThrottle({ global: true, authenticated: true })
 @Controller({
   path: 'health',
   version: '1',
@@ -41,7 +43,6 @@ export class HealthController {
 
   @Public()
   @Get()
-  @Cache()
   @HealthCheck()
   @ApiOperation({ summary: 'Check basic system health' })
   @ApiResponse({
@@ -62,11 +63,9 @@ export class HealthController {
     ]);
   }
 
-  @Public()
-  @Cache()
+  @ApiKey('HEALTH_API_KEY')
   @Get('integrations')
   @HealthCheck()
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Check health of all integrations (DB, GCP, etc.)',
   })
@@ -80,6 +79,7 @@ export class HealthController {
     description: 'One or more integrations are unhealthy',
     type: ErrorResponseDto,
   })
+  @ApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @ResponseMeta({ module: 'health', severity: 'high' })
   async handleIntegrations() {
     return this.health.check(this.integrations.getIndicators());

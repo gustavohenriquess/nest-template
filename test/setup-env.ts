@@ -16,3 +16,6 @@ process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
 
 process.env.CLEANUP_API_KEY =
   process.env.CLEANUP_API_KEY || 'test-cleanup-api-key-123456';
+
+process.env.HEALTH_API_KEY =
+  process.env.HEALTH_API_KEY || 'test-health-api-key-123456';
