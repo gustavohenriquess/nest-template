@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PERMISSION_REPOSITORY } from '../../domain/permission.repository';
 import type { PermissionRepository } from '../../domain/permission.repository';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
 import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
 
 @Injectable()
@@ -18,6 +18,10 @@ export class DeletePermissionUseCase {
     if (!permission) {
       this.logger.error({ permissionId: id }, 'Permission not found');
       throw new EntityNotFoundError('Permission not found');
+    }
+    if (await this.permissionRepository.isInUse(id)) {
+      this.logger.error({ permissionId: id }, 'Permission is in use');
+      throw new ConflictError('Permission is in use');
     }
     await this.permissionRepository.delete(id);
   }

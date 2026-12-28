@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaRoleRepository } from './prisma-role.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { Role } from '../../../domain/role.entity';
+import { Permission } from '@/permissions/domain/permission.entity';
 
 describe('PrismaRoleRepository', () => {
   let repository: PrismaRoleRepository;
@@ -13,6 +14,7 @@ describe('PrismaRoleRepository', () => {
       role: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
         update: jest.fn(),
@@ -48,7 +50,10 @@ describe('PrismaRoleRepository', () => {
   });
 
   it('should create role with permissions', async () => {
-    const role = new Role({ name: 'ADMIN' });
+    const role = new Role({
+      name: 'ADMIN',
+      permissions: [new Permission({ id: '1' })],
+    });
     prisma.role.create.mockResolvedValue({
       id: '1',
       name: 'ADMIN',
@@ -57,8 +62,11 @@ describe('PrismaRoleRepository', () => {
       permissions: [{ id: '1', name: 'users' }],
     });
 
-    const result = await repository.create(role, ['1']);
+    const result = await repository.create(role);
     expect(result.permissions).toBeDefined();
+    expect(prisma.role.create.mock.calls[0][0].data.permissions).toEqual({
+      connect: [{ id: '1' }],
+    });
   });
 
   it('should find by id', async () => {
@@ -137,8 +145,22 @@ describe('PrismaRoleRepository', () => {
       updatedAt: new Date(),
       permissions: [],
     });
-    const result = await repository.update('1', { name: 'UPDATED' }, ['2']);
+    const result = await repository.update('1', {
+      name: 'UPDATED',
+      permissions: [new Permission({ id: '2' })],
+    });
     expect(result.name).toBe('UPDATED');
+    expect(prisma.role.update.mock.calls[0][0].data.permissions).toEqual({
+      set: [{ id: '2' }],
+    });
+  });
+
+  it('should tell whether the role is in use', async () => {
+    prisma.role.findFirst.mockResolvedValue({ id: '1' });
+    await expect(repository.isInUse('1')).resolves.toBe(true);
+
+    prisma.role.findFirst.mockResolvedValue(null);
+    await expect(repository.isInUse('1')).resolves.toBe(false);
   });
 
   it('should delete role', async () => {

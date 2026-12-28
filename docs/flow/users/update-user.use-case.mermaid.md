@@ -32,7 +32,7 @@ flowchart TD
     CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
     CheckID -- "Usuário encontrado" --> CheckEmailChange{O e-mail foi alterado no DTO?}
     
-    CheckEmailChange -- "Sim" --> CheckEmailDB{Novo e-mail já existe no BD?}
+    CheckEmailChange -- "Sim" --> CheckEmailDB{"Novo e-mail já existe no BD? (inclui soft-deleted)"}
     CheckEmailDB -- "Sim" --> Err2[Throw ConflictError]
     CheckEmailDB -- "Não" --> CheckPassword
     

@@ -19,10 +19,7 @@ export class CreateUserUseCase {
   ) {}
 
   async execute(dto: CreateUserDto): Promise<UserResponseDto> {
-    const existingUser = await this.userRepository.findWithRolesAndPermissions({
-      email: dto.email,
-    });
-    if (existingUser) {
+    if (await this.userRepository.existsByEmail(dto.email)) {
       this.logger.error('Email is already in use');
       throw new ConflictError('Email is already in use');
     }

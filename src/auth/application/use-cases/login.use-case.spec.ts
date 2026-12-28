@@ -292,7 +292,10 @@ describe('LoginUseCase', () => {
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
     );
-    expect(argon2.verify).not.toHaveBeenCalled();
+    expect(argon2.verify).toHaveBeenCalledWith(
+      expect.stringMatching(/^\$argon2id\$/),
+      loginDto.password,
+    );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
@@ -305,6 +308,18 @@ describe('LoginUseCase', () => {
         jti: null,
       }),
     );
+  });
+
+  it('should reject a user without password hash even if the dummy hash matches', async () => {
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      { ...mockUser, password: '' },
+    );
+    (argon2.verify as jest.Mock).mockResolvedValue(true);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
   });
 
   it('should emit FAILED event and throw UnauthorizedError if password is incorrect', async () => {

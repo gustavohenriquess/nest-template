@@ -29,7 +29,13 @@ flowchart TD
     Start([Início: DeleteRoleUseCase.execute]) --> CheckID{Busca perfil no BD por ID}
     
     CheckID -- "Perfil não encontrado (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Perfil encontrado" --> DeleteDB[Remove entidade via RoleRepository.delete]
+    CheckID -- "Perfil encontrado" --> CheckAdmin{É a role ADMIN?}
+
+    CheckAdmin -- "Sim" --> Err2[Throw BusinessRuleError]
+    CheckAdmin -- "Não" --> CheckInUse{Há usuários vinculados? RoleRepository.isInUse}
+
+    CheckInUse -- "Sim" --> Err3[Throw ConflictError]
+    CheckInUse -- "Não" --> DeleteDB[Remove entidade via RoleRepository.delete]
     
     DeleteDB --> End(["Fim: Retorna void"])
 ```

@@ -33,9 +33,12 @@ flowchart TD
     
     CheckNameChange -- "Sim" --> CheckNameDB{Novo nome já existe no BD?}
     CheckNameDB -- "Sim" --> Err2[Throw ConflictError]
-    CheckNameDB -- "Não" --> UpdateDB
+    CheckNameDB -- "Não" --> CheckPerms
     
-    CheckNameChange -- "Não" --> UpdateDB[Atualiza entidade via RoleRepository.update]
+    CheckNameChange -- "Não" --> CheckPerms{Todos os permissionIds enviados existem no BD?}
+
+    CheckPerms -- "Não" --> Err3[Throw EntityNotFoundError]
+    CheckPerms -- "Sim ou não enviados" --> UpdateDB[Atualiza entidade via RoleRepository.update]
     
     UpdateDB --> MapResponse[Mapeia para RoleResponseDto]
     MapResponse --> End(["Fim: Retorna RoleResponseDto"])

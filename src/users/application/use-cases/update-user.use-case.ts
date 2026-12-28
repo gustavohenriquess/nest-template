@@ -31,11 +31,7 @@ export class UpdateUserUseCase {
     }
 
     if (dto.email && dto.email !== user.email) {
-      const existingUser =
-        await this.userRepository.findWithRolesAndPermissions({
-          email: dto.email,
-        });
-      if (existingUser) {
+      if (await this.userRepository.existsByEmail(dto.email)) {
         this.logger.error({ userId: id }, 'Email is already in use');
         throw new ConflictError('Email is already in use');
       }

@@ -66,6 +66,14 @@ export class PrismaUserRepository implements UserRepository {
     return this.mapToDomain(prismaUser);
   }
 
+  async existsByEmail(email: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    return user !== null;
+  }
+
   async update(id: string, user: Partial<User>): Promise<User> {
     const updated = await this.prisma.user.update({
       where: { id },

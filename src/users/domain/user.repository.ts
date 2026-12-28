@@ -12,6 +12,8 @@ export interface UserRepository {
   findWithRolesAndPermissions(
     where: { id: string } | { email: string },
   ): Promise<User | null>;
+  /** Includes soft-deleted users: `User.email` is globally unique. */
+  existsByEmail(email: string): Promise<boolean>;
   update(id: string, user: Partial<User>): Promise<User>;
   delete(id: string): Promise<void>;
 }

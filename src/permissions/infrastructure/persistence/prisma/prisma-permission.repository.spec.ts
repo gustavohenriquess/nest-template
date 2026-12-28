@@ -13,6 +13,7 @@ describe('PrismaPermissionRepository', () => {
       permission: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
         update: jest.fn(),
@@ -103,6 +104,23 @@ describe('PrismaPermissionRepository', () => {
     });
     const result = await repository.update('1', { name: 'updated' });
     expect(result.name).toBe('updated');
+  });
+
+  it('should find by ids', async () => {
+    prisma.permission.findMany.mockResolvedValue([{ id: '1', name: 'admin' }]);
+    const result = await repository.findByIds(['1', '2']);
+    expect(result).toHaveLength(1);
+    expect(prisma.permission.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['1', '2'] } },
+    });
+  });
+
+  it('should tell whether the permission is in use', async () => {
+    prisma.permission.findFirst.mockResolvedValue({ id: '1' });
+    await expect(repository.isInUse('1')).resolves.toBe(true);
+
+    prisma.permission.findFirst.mockResolvedValue(null);
+    await expect(repository.isInUse('1')).resolves.toBe(false);
   });
 
   it('should delete permission', async () => {

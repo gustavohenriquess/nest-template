@@ -1,5 +1,7 @@
 import { Permission } from '@/permissions/domain/permission.entity';
 
+export const ADMIN_ROLE_NAME = 'ADMIN';
+
 export class Role {
   id!: string;
   name!: string;

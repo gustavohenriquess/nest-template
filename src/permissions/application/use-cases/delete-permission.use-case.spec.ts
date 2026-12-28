@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeletePermissionUseCase } from './delete-permission.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
 
 describe('DeletePermissionUseCase', () => {
   let useCase: DeletePermissionUseCase;
@@ -10,6 +10,7 @@ describe('DeletePermissionUseCase', () => {
   beforeEach(() => {
     permissionRepository = {
       findById: jest.fn(),
+      isInUse: jest.fn().mockResolvedValue(false),
       delete: jest.fn(),
     };
     logger = {
@@ -24,6 +25,14 @@ describe('DeletePermissionUseCase', () => {
   it('should throw EntityNotFoundError if permission not found', async () => {
     permissionRepository.findById.mockResolvedValue(null);
     await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+  });
+
+  it('should not delete a permission in use', async () => {
+    permissionRepository.findById.mockResolvedValue({ id: '1', name: 'admin' });
+    permissionRepository.isInUse.mockResolvedValue(true);
+
+    await expect(useCase.execute('1')).rejects.toThrow(ConflictError);
+    expect(permissionRepository.delete).not.toHaveBeenCalled();
   });
 
   it('should delete permission', async () => {

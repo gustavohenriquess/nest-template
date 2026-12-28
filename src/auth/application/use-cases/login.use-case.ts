@@ -25,6 +25,9 @@ import {
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
+// Hash of a discarded random value, using the same argon2 parameters as real ones
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$xQmwinnDRrqTWZNN3HbjSA$reddtWgByLTJ2x6AltWpwYNBxzOGifY03TnCPB2KvLg';
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
 const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -84,17 +87,18 @@ export class LoginUseCase {
       email: dto.email,
     });
 
-    if (!user) {
-      this.emitAuditEvent('FAILED', null, null, metadata);
-      this.logger.error('Incorrect email or password');
-      throw new UnauthorizedError('Incorrect email or password');
-    }
+    // Always run a verification so response time does not reveal unknown emails
+    const isPasswordValid = await argon2.verify(
+      user?.password || DUMMY_PASSWORD_HASH,
+      dto.password,
+    );
 
-    const isPasswordValid = await argon2.verify(user.password!, dto.password);
-
-    if (!isPasswordValid) {
-      this.emitAuditEvent('FAILED', user.id, null, metadata);
-      this.logger.error({ userId: user.id }, 'Incorrect email or password');
+    if (!user?.password || !isPasswordValid) {
+      this.emitAuditEvent('FAILED', user?.id ?? null, null, metadata);
+      this.logger.error(
+        { userId: user?.id ?? null },
+        'Incorrect email or password',
+      );
       throw new UnauthorizedError('Incorrect email or password');
     }
 

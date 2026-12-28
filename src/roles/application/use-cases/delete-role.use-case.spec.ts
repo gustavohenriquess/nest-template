@@ -1,6 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeleteRoleUseCase } from './delete-role.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import {
+  BusinessRuleError,
+  ConflictError,
+  EntityNotFoundError,
+} from '@/core/errors/domain.error';
 
 describe('DeleteRoleUseCase', () => {
   let useCase: DeleteRoleUseCase;
@@ -10,6 +14,7 @@ describe('DeleteRoleUseCase', () => {
   beforeEach(() => {
     roleRepository = {
       findById: jest.fn(),
+      isInUse: jest.fn().mockResolvedValue(false),
       delete: jest.fn(),
     };
     logger = {
@@ -26,8 +31,23 @@ describe('DeleteRoleUseCase', () => {
     await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
   });
 
-  it('should delete role', async () => {
+  it('should not delete the ADMIN role', async () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'ADMIN' });
+
+    await expect(useCase.execute('1')).rejects.toThrow(BusinessRuleError);
+    expect(roleRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('should not delete a role assigned to users', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    roleRepository.isInUse.mockResolvedValue(true);
+
+    await expect(useCase.execute('1')).rejects.toThrow(ConflictError);
+    expect(roleRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('should delete role', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
     roleRepository.delete.mockResolvedValue();
 
     await useCase.execute('1');

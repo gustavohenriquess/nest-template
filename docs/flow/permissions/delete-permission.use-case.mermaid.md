@@ -29,7 +29,10 @@ flowchart TD
     Start([Início: DeletePermissionUseCase.execute]) --> CheckID{Busca permissão no BD por ID}
     
     CheckID -- "Permissão não encontrada (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Permissão encontrada" --> DeleteDB[Remove entidade via PermissionRepository.delete]
+    CheckID -- "Permissão encontrada" --> CheckInUse{Há roles ou usuários vinculados? PermissionRepository.isInUse}
+
+    CheckInUse -- "Sim" --> Err2[Throw ConflictError]
+    CheckInUse -- "Não" --> DeleteDB[Remove entidade via PermissionRepository.delete]
     
     DeleteDB --> End(["Fim: Retorna void"])
 ```

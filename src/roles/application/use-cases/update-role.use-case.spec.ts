@@ -5,6 +5,7 @@ import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
 describe('UpdateRoleUseCase', () => {
   let useCase: UpdateRoleUseCase;
   let roleRepository: any;
+  let permissionRepository: any;
   let logger: any;
 
   beforeEach(() => {
@@ -13,13 +14,18 @@ describe('UpdateRoleUseCase', () => {
       findByName: jest.fn(),
       update: jest.fn(),
     };
+    permissionRepository = { findByIds: jest.fn() };
     logger = {
       info: jest.fn(),
       error: jest.fn(),
       warn: jest.fn(),
       debug: jest.fn(),
     };
-    useCase = new UpdateRoleUseCase(roleRepository, logger);
+    useCase = new UpdateRoleUseCase(
+      roleRepository,
+      permissionRepository,
+      logger,
+    );
   });
 
   it('should throw EntityNotFoundError if role not found', async () => {
@@ -50,5 +56,34 @@ describe('UpdateRoleUseCase', () => {
 
     const result = await useCase.execute('1', { name: 'ADMIN' });
     expect(result.name).toBe('ADMIN');
+  });
+
+  it('should throw EntityNotFoundError if any permission does not exist', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    permissionRepository.findByIds.mockResolvedValue([{ id: 'p1' }]);
+
+    await expect(
+      useCase.execute('1', { permissionIds: ['p1', 'p2'] }),
+    ).rejects.toThrow(EntityNotFoundError);
+    expect(roleRepository.update).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      { missingIds: ['p2'] },
+      'Permission not found',
+    );
+  });
+
+  it('should attach the resolved permissions', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    permissionRepository.findByIds.mockResolvedValue([
+      { id: 'p1' },
+      { id: 'p2' },
+    ]);
+    roleRepository.update.mockResolvedValue({ id: '1', name: 'EDITOR' });
+
+    await useCase.execute('1', { permissionIds: ['p1', 'p2'] });
+    expect(roleRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ permissions: [{ id: 'p1' }, { id: 'p2' }] }),
+    );
   });
 });

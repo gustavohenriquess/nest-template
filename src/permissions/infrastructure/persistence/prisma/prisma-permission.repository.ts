@@ -31,6 +31,13 @@ export class PrismaPermissionRepository implements PermissionRepository {
     return data ? new Permission(data) : null;
   }
 
+  async findByIds(ids: string[]): Promise<Permission[]> {
+    const permissions = await this.prisma.permission.findMany({
+      where: { id: { in: ids } },
+    });
+    return permissions.map((item) => new Permission(item));
+  }
+
   async findAll(
     page: number,
     limit: number,
@@ -59,6 +66,14 @@ export class PrismaPermissionRepository implements PermissionRepository {
       },
     });
     return new Permission(data);
+  }
+
+  async isInUse(id: string): Promise<boolean> {
+    const permission = await this.prisma.permission.findFirst({
+      where: { id, OR: [{ roles: { some: {} } }, { users: { some: {} } }] },
+      select: { id: true },
+    });
+    return permission !== null;
   }
 
   async delete(id: string): Promise<void> {

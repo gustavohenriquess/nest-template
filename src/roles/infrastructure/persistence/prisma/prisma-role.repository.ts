@@ -17,13 +17,13 @@ export class PrismaRoleRepository implements RoleRepository {
   }
   /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 
-  async create(role: Role, permissionIds?: string[]): Promise<Role> {
+  async create(role: Role): Promise<Role> {
     const data = await this.prisma.role.create({
       data: {
         name: role.name,
         description: role.description,
-        permissions: permissionIds
-          ? { connect: permissionIds.map((id) => ({ id })) }
+        permissions: role.permissions
+          ? { connect: role.permissions.map(({ id }) => ({ id })) }
           : undefined,
       },
       include: { permissions: true },
@@ -67,23 +67,27 @@ export class PrismaRoleRepository implements RoleRepository {
     };
   }
 
-  async update(
-    id: string,
-    role: Partial<Role>,
-    permissionIds?: string[],
-  ): Promise<Role> {
+  async update(id: string, role: Partial<Role>): Promise<Role> {
     const data = await this.prisma.role.update({
       where: { id },
       data: {
         name: role.name,
         description: role.description,
-        permissions: permissionIds
-          ? { set: permissionIds.map((pid) => ({ id: pid })) }
+        permissions: role.permissions
+          ? { set: role.permissions.map(({ id }) => ({ id })) }
           : undefined,
       },
       include: { permissions: true },
     });
     return this.mapToDomain(data);
+  }
+
+  async isInUse(id: string): Promise<boolean> {
+    const role = await this.prisma.role.findFirst({
+      where: { id, users: { some: {} } },
+      select: { id: true },
+    });
+    return role !== null;
   }
 
   async delete(id: string): Promise<void> {

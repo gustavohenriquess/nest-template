@@ -69,6 +69,6 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
     },
     AuthCleanupService,
   ],
-  exports: [BLACKLIST_REPOSITORY],
+  exports: [BLACKLIST_REPOSITORY, LogoutAllUseCase],
 })
 export class AuthFeatureModule {}

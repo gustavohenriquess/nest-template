@@ -10,6 +10,7 @@ describe('PrismaUserRepository', () => {
     prismaService = {
       user: {
         findFirst: jest.fn(),
+        findUnique: jest.fn(),
         create: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
@@ -95,6 +96,20 @@ describe('PrismaUserRepository', () => {
           roles: { include: { permissions: true } },
         },
       }),
+    );
+  });
+
+  it('should detect an email in use without filtering soft-deleted users', async () => {
+    prismaService.user.findUnique.mockResolvedValue({ id: '1' });
+    await expect(repository.existsByEmail('test@test.com')).resolves.toBe(true);
+    expect(prismaService.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'test@test.com' },
+      select: { id: true },
+    });
+
+    prismaService.user.findUnique.mockResolvedValue(null);
+    await expect(repository.existsByEmail('free@test.com')).resolves.toBe(
+      false,
     );
   });
 

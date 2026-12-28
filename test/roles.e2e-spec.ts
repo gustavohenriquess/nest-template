@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -180,5 +181,43 @@ describe('RolesController (e2e)', () => {
       .delete(`/api/v1/roles/${role.id}`)
       .set('Authorization', `Bearer ${basicToken}`)
       .expect(403);
+  });
+
+  it('should return 404 when permissionIds do not exist', async () => {
+    const role = await prismaService.role.create({
+      data: { name: 'ORPHAN_ROLE' },
+    });
+    const permissionIds = [testPermissionId, randomUUID()];
+
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/roles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'BROKEN_ROLE', permissionIds })
+      .expect(404);
+
+    await request(app.getHttpServer() as never)
+      .patch(`/api/v1/roles/${role.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ permissionIds })
+      .expect(404);
+  });
+
+  it('/api/v1/roles/:id (DELETE) - should protect ADMIN (400) and roles in use (409)', async () => {
+    const admin = await prismaService.role.findUniqueOrThrow({
+      where: { name: 'ADMIN' },
+    });
+    const basic = await prismaService.role.findUniqueOrThrow({
+      where: { name: 'BASIC' },
+    });
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/roles/${admin.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/roles/${basic.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(409);
   });
 });
