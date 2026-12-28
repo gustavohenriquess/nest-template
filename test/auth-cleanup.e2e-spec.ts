@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { E2EHelper } from './utils/e2e-helper';
@@ -30,13 +31,10 @@ describe('AuthCleanupController (e2e)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.blacklistedToken.deleteMany({
-      where: {
-        jti: {
-          in: ['expired-jti-e2e', 'active-jti-e2e'],
-        },
-      },
-    });
+    // The worker database is private to this run (see global-setup.ts), so
+    // clearing both token tables keeps deletedCount exact
+    await prisma.blacklistedToken.deleteMany();
+    await prisma.refreshToken.deleteMany();
     await prisma.user.deleteMany({
       where: { email: testUserEmail },
     });
@@ -96,10 +94,13 @@ describe('AuthCleanupController (e2e)', () => {
 
       const response = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/cleanup')
-        .set('x-api-key', process.env.CLEANUP_API_KEY!)
+        .set(
+          'x-api-key',
+          app.get(ConfigService).getOrThrow<string>('CLEANUP_API_KEY'),
+        )
         .expect(200);
 
-      expect(response.body.data.deletedCount).toBeGreaterThanOrEqual(2);
+      expect(response.body.data.deletedCount).toBe(2);
 
       const remainingBlacklist = await prisma.blacklistedToken.findMany({
         where: { jti: { in: ['expired-jti-e2e', 'active-jti-e2e'] } },

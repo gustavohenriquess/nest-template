@@ -80,7 +80,9 @@ describe('PermissionsController (e2e)', () => {
       .send({ name: 'users:read', description: 'Read users' })
       .expect(201);
 
-    expect(res.body.data.id).toBeDefined();
+    expect(res.body.data.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     expect(res.body.data.name).toBe('users:read');
   });
 
@@ -94,8 +96,12 @@ describe('PermissionsController (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
-    expect(res.body.data.length).toBeGreaterThanOrEqual(1);
-    expect(res.body.meta.pagination.total).toBeGreaterThanOrEqual(1);
+    const total = await prismaService.permission.count();
+    expect(res.body.meta.pagination.total).toBe(total);
+    expect(res.body.data).toHaveLength(Math.min(total, 10));
+    expect(
+      (res.body.data as { name: string }[]).map(({ name }) => name),
+    ).toContain('users:write');
   });
 
   it('/api/v1/permissions/:id (GET) - should return a permission', async () => {

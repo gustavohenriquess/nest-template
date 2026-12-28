@@ -7,6 +7,7 @@ import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
 import { INestApplication } from '@nestjs/common';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
+import { waitFor } from './utils/wait-for';
 
 describe('AuthController (e2e)', () => {
   const helper = new E2EHelper();
@@ -97,17 +98,17 @@ describe('AuthController (e2e)', () => {
       expect(storedRefreshToken?.userId).toBe(createdUser.id);
       expect(storedRefreshToken?.isRevoked).toBe(false);
 
-      // Wait briefly for async @OnEvent listener to persist audit row
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const auditRecord = await prisma.loginAudit.findFirst({
-        where: {
-          userId: createdUser.id,
-          userAgent: 'AuthE2EAgent/1.0',
-          status: 'SUCCESS',
-        },
-      });
-      expect(auditRecord).not.toBeNull();
-      expect(auditRecord?.jti).toBe(storedRefreshToken?.jti);
+      // The audit row is written by an async @OnEvent listener
+      const auditRecord = await waitFor(() =>
+        prisma.loginAudit.findFirst({
+          where: {
+            userId: createdUser.id,
+            userAgent: 'AuthE2EAgent/1.0',
+            status: 'SUCCESS',
+          },
+        }),
+      );
+      expect(auditRecord.jti).toBe(storedRefreshToken?.jti);
     });
 
     it('should return 401 for invalid password', async () => {
@@ -346,10 +347,19 @@ describe('AuthController (e2e)', () => {
       const statuses = [first.status, second.status].sort((a, b) => a - b);
       expect(statuses).toEqual([200, 401]);
 
+      // Never two valid pairs. If the loser reads the token after the winner
+      // revoked it, it takes the reuse path and revokes the whole family, so
+      // the winner's token may be revoked too; both outcomes are valid.
+      const winner = first.status === 200 ? first : second;
       const activeTokens = await prisma.refreshToken.findMany({
         where: { userId: user.id, isRevoked: false },
       });
-      expect(activeTokens).toHaveLength(1);
+      expect(activeTokens.length).toBeLessThanOrEqual(1);
+      for (const token of activeTokens) {
+        expect(token.token).toBe(
+          hashOpaqueToken(winner.body.data.refreshToken as string),
+        );
+      }
     });
 
     it('should return 401 when refresh token is missing', async () => {
