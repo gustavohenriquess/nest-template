@@ -61,7 +61,6 @@ export class RefreshTokenUseCase {
       await this.refreshTokenRepository.findByToken(tokenHash);
 
     if (!storedToken) {
-      this.logger.error('Invalid refresh token');
       throw new UnauthorizedError('Invalid refresh token');
     }
 
@@ -94,18 +93,10 @@ export class RefreshTokenUseCase {
         },
         'Refresh token reuse detected — revoking all active sessions and tokens for user',
       );
-      this.logger.error(
-        { userId: storedToken.userId, tokenId: storedToken.id.toString() },
-        'Refresh token has been revoked',
-      );
       throw new UnauthorizedError('Refresh token has been revoked');
     }
 
     if (!storedToken.isValid) {
-      this.logger.error(
-        { userId: storedToken.userId, tokenId: storedToken.id.toString() },
-        'Refresh token expired',
-      );
       throw new UnauthorizedError('Refresh token expired');
     }
 
@@ -114,15 +105,10 @@ export class RefreshTokenUseCase {
     });
 
     if (!user) {
-      this.logger.error({ userId: storedToken.userId }, 'User not found');
       throw new UnauthorizedError('User not found');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
-      this.logger.error(
-        { userId: user.id, status: user.status },
-        'Inactive or pending user',
-      );
       throw new ForbiddenError('Inactive or pending user');
     }
 
@@ -132,10 +118,6 @@ export class RefreshTokenUseCase {
       : null;
 
     if (storedToken.sessionId && !existingSession?.isActive) {
-      this.logger.error(
-        { userId: user.id, sessionId: storedToken.sessionId },
-        'Session has been revoked or expired',
-      );
       throw new UnauthorizedError('Session has been revoked or expired');
     }
 
@@ -176,10 +158,6 @@ export class RefreshTokenUseCase {
               jti: storedToken.jti,
             },
             'Concurrent refresh token rotation rejected',
-          );
-          this.logger.error(
-            { userId: storedToken.userId, tokenId: storedToken.id.toString() },
-            'Refresh token has been revoked',
           );
           throw new UnauthorizedError('Refresh token has been revoked');
         }

@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
@@ -23,15 +22,12 @@ export class RevokeSessionUseCase {
     private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(BLACKLIST_REPOSITORY)
     private readonly blacklistRepository: BlacklistRepository,
-    @InjectPinoLogger(RevokeSessionUseCase.name)
-    private readonly logger: PinoLogger,
   ) {}
 
   async execute(userId: string, sessionId: string): Promise<void> {
     const session = await this.sessionRepository.findById(sessionId);
 
     if (!session || !session.isActive || session.userId !== userId) {
-      this.logger.error({ userId, sessionId }, 'Session not found');
       throw new EntityNotFoundError('Session not found');
     }
 

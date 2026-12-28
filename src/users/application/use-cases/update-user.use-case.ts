@@ -38,13 +38,11 @@ export class UpdateUserUseCase {
 
     const user = await this.userRepository.findById(id);
     if (!user) {
-      this.logger.error({ userId: id }, 'User not found');
       throw new EntityNotFoundError('User not found');
     }
 
     if (input.email && input.email !== user.email) {
       if (await this.userRepository.existsByEmail(input.email)) {
-        this.logger.error({ userId: id }, 'Email is already in use');
         throw new ConflictError('Email is already in use');
       }
     }

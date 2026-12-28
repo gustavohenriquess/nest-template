@@ -101,19 +101,11 @@ export class LoginUseCase {
 
     if (!user || !isPasswordValid) {
       this.emitAuditEvent('FAILED', user?.id ?? null, null, metadata);
-      this.logger.error(
-        { userId: user?.id ?? null },
-        'Incorrect email or password',
-      );
       throw new UnauthorizedError('Incorrect email or password');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
       this.emitAuditEvent('FAILED', user.id, null, metadata);
-      this.logger.error(
-        { userId: user.id, status: user.status },
-        'Inactive or pending user',
-      );
       throw new ForbiddenError('Inactive or pending user');
     }
 

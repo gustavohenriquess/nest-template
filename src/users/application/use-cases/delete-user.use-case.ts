@@ -5,7 +5,6 @@ import {
 } from '../../domain/user.repository';
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
 import { EntityNotFoundError } from '@/core/errors/domain.error';
-import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
 
 @Injectable()
 export class DeleteUserUseCase {
@@ -13,14 +12,11 @@ export class DeleteUserUseCase {
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
     private readonly logoutAllUseCase: LogoutAllUseCase,
-    @InjectPinoLogger(DeleteUserUseCase.name)
-    private readonly logger: PinoLogger,
   ) {}
 
   async execute(id: string): Promise<void> {
     const user = await this.userRepository.findById(id);
     if (!user) {
-      this.logger.error({ userId: id }, 'User not found');
       throw new EntityNotFoundError('User not found');
     }
 

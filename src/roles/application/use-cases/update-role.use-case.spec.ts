@@ -6,7 +6,6 @@ describe('UpdateRoleUseCase', () => {
   let useCase: UpdateRoleUseCase;
   let roleRepository: any;
   let permissionRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     roleRepository = {
@@ -15,17 +14,7 @@ describe('UpdateRoleUseCase', () => {
       update: jest.fn(),
     };
     permissionRepository = { findByIds: jest.fn() };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new UpdateRoleUseCase(
-      roleRepository,
-      permissionRepository,
-      logger,
-    );
+    useCase = new UpdateRoleUseCase(roleRepository, permissionRepository);
   });
 
   it('should throw EntityNotFoundError if role not found', async () => {
@@ -66,10 +55,6 @@ describe('UpdateRoleUseCase', () => {
       useCase.execute('1', { permissionIds: ['p1', 'p2'] }),
     ).rejects.toThrow(EntityNotFoundError);
     expect(roleRepository.update).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith(
-      { missingIds: ['p2'] },
-      'Permission not found',
-    );
   });
 
   it('should attach the resolved permissions', async () => {

@@ -6,7 +6,6 @@ describe('CreateRoleUseCase', () => {
   let useCase: CreateRoleUseCase;
   let roleRepository: any;
   let permissionRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     roleRepository = {
@@ -14,17 +13,7 @@ describe('CreateRoleUseCase', () => {
       create: jest.fn(),
     };
     permissionRepository = { findByIds: jest.fn() };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new CreateRoleUseCase(
-      roleRepository,
-      permissionRepository,
-      logger,
-    );
+    useCase = new CreateRoleUseCase(roleRepository, permissionRepository);
   });
 
   it('should throw ConflictError if role name already exists', async () => {
@@ -58,10 +47,6 @@ describe('CreateRoleUseCase', () => {
       useCase.execute({ name: 'EDITOR', permissionIds: ['p1', 'p2'] }),
     ).rejects.toThrow(EntityNotFoundError);
     expect(roleRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith(
-      { missingIds: ['p2'] },
-      'Permission not found',
-    );
   });
 
   it('should attach the resolved permissions', async () => {

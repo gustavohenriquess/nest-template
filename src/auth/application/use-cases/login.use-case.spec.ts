@@ -304,7 +304,6 @@ describe('LoginUseCase', () => {
       loginDto.password,
     );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({
@@ -327,7 +326,6 @@ describe('LoginUseCase', () => {
       UnauthorizedError,
     );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({
@@ -352,7 +350,6 @@ describe('LoginUseCase', () => {
     );
     expect(jwtService.sign).not.toHaveBeenCalled();
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({

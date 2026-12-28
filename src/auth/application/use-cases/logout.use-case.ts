@@ -109,10 +109,6 @@ export class LogoutUseCase {
     }
 
     if (!jwtClaims && !effectiveToken) {
-      this.logger.error(
-        { hasAccessToken: Boolean(input.accessToken) },
-        'No valid session or refresh token provided',
-      );
       throw new UnauthorizedError('No valid session or refresh token provided');
     }
 

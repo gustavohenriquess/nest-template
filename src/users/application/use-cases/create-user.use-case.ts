@@ -9,7 +9,6 @@ import {
 } from '../../domain/user.repository';
 import { User, UserStatus } from '../../domain/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
-import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
 
 export interface CreateUserInput {
   name: string;
@@ -24,13 +23,10 @@ export class CreateUserUseCase {
     private readonly userRepository: UserRepository,
     @Inject(PASSWORD_HASHER)
     private readonly passwordHasher: PasswordHasher,
-    @InjectPinoLogger(CreateUserUseCase.name)
-    private readonly logger: PinoLogger,
   ) {}
 
   async execute(input: CreateUserInput): Promise<User> {
     if (await this.userRepository.existsByEmail(input.email)) {
-      this.logger.error('Email is already in use');
       throw new ConflictError('Email is already in use');
     }
 

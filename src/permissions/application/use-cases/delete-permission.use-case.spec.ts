@@ -5,7 +5,6 @@ import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
 describe('DeletePermissionUseCase', () => {
   let useCase: DeletePermissionUseCase;
   let permissionRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     permissionRepository = {
@@ -13,13 +12,7 @@ describe('DeletePermissionUseCase', () => {
       isInUse: jest.fn().mockResolvedValue(false),
       delete: jest.fn(),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new DeletePermissionUseCase(permissionRepository, logger);
+    useCase = new DeletePermissionUseCase(permissionRepository);
   });
 
   it('should throw EntityNotFoundError if permission not found', async () => {

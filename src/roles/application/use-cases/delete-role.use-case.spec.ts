@@ -9,7 +9,6 @@ import {
 describe('DeleteRoleUseCase', () => {
   let useCase: DeleteRoleUseCase;
   let roleRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     roleRepository = {
@@ -17,13 +16,7 @@ describe('DeleteRoleUseCase', () => {
       isInUse: jest.fn().mockResolvedValue(false),
       delete: jest.fn(),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new DeleteRoleUseCase(roleRepository, logger);
+    useCase = new DeleteRoleUseCase(roleRepository);
   });
 
   it('should throw EntityNotFoundError if role not found', async () => {

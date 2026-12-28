@@ -2,7 +2,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
-import { getLoggerToken } from 'nestjs-pino';
 import { AuthController } from './auth.controller';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
@@ -42,10 +41,6 @@ describe('AuthController', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
-        {
-          provide: getLoggerToken(AuthController.name),
-          useValue: { error: jest.fn() },
-        },
       ],
     }).compile();
 

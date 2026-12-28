@@ -6,7 +6,6 @@ describe('CreateUserUseCase', () => {
   let useCase: CreateUserUseCase;
   let userRepository: any;
   let passwordHasher: any;
-  let logger: any;
 
   beforeEach(() => {
     userRepository = {
@@ -14,13 +13,7 @@ describe('CreateUserUseCase', () => {
       create: jest.fn(),
     };
     passwordHasher = { hash: jest.fn().mockResolvedValue('hashed_password') };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new CreateUserUseCase(userRepository, passwordHasher, logger);
+    useCase = new CreateUserUseCase(userRepository, passwordHasher);
   });
 
   it('should throw ConflictError if email is already in use', async () => {

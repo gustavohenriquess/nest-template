@@ -1,4 +1,3 @@
-import type { PinoLogger } from 'nestjs-pino';
 import { EntityNotFoundError } from '@/core/errors/domain.error';
 import type { Permission } from '@/permissions/domain/permission.entity';
 import type { PermissionRepository } from '@/permissions/domain/permission.repository';
@@ -9,7 +8,6 @@ import type { PermissionRepository } from '@/permissions/domain/permission.repos
  */
 export async function resolvePermissions(
   permissionRepository: PermissionRepository,
-  logger: PinoLogger,
   permissionIds?: string[],
 ): Promise<Permission[] | undefined> {
   if (!permissionIds) {
@@ -21,7 +19,6 @@ export async function resolvePermissions(
   const missingIds = permissionIds.filter((id) => !foundIds.has(id));
 
   if (missingIds.length > 0) {
-    logger.error({ missingIds }, 'Permission not found');
     throw new EntityNotFoundError(
       `Permission not found: ${missingIds.join(', ')}`,
     );

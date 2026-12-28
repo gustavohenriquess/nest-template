@@ -6,7 +6,6 @@ describe('DeleteUserUseCase', () => {
   let useCase: DeleteUserUseCase;
   let userRepository: any;
   let logoutAllUseCase: any;
-  let logger: any;
 
   beforeEach(() => {
     userRepository = {
@@ -14,13 +13,7 @@ describe('DeleteUserUseCase', () => {
       delete: jest.fn(),
     };
     logoutAllUseCase = { execute: jest.fn() };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new DeleteUserUseCase(userRepository, logoutAllUseCase, logger);
+    useCase = new DeleteUserUseCase(userRepository, logoutAllUseCase);
   });
 
   it('should throw EntityNotFoundError if user not found', async () => {
