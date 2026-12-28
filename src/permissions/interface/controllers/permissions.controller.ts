@@ -8,12 +8,21 @@ import {
   Delete,
   Query,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
+  PermissionResponseDto,
 } from '../dto/permission.dto';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -21,6 +30,11 @@ import { GetPermissionUseCase } from '../../application/use-cases/get-permission
 import { UpdatePermissionUseCase } from '../../application/use-cases/update-permission.use-case';
 import { DeletePermissionUseCase } from '../../application/use-cases/delete-permission.use-case';
 
+@ApiTags('Permissions')
+@ApiBearerAuth()
+@ApiCookieAuth()
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Requires the ADMIN role' })
 @Roles('ADMIN')
 @Controller({
   path: 'permissions',
@@ -36,21 +50,33 @@ export class PermissionsController {
   ) {}
 
   @Post()
+  @ApiOperation({ summary: 'Create a permission' })
+  @ApiResponse({ status: 201, type: PermissionResponseDto })
+  @ApiResponse({ status: 409, description: 'Permission already exists' })
   create(@Body() createPermissionDto: CreatePermissionDto) {
     return this.createPermissionUseCase.execute(createPermissionDto);
   }
 
   @Get()
+  @ApiOperation({ summary: 'Get paginated list of permissions' })
+  @ApiResponse({ status: 200, type: PaginatedResponseDto })
   findAll(@Query() query: PaginationQueryDto) {
     return this.getPermissionsUseCase.execute(query.page, query.limit);
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get a permission by ID' })
+  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
   findOne(@Param() { id }: UuidParamDto) {
     return this.getPermissionUseCase.execute(id);
   }
 
   @Patch(':id')
+  @ApiOperation({ summary: 'Update a permission' })
+  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
+  @ApiResponse({ status: 409, description: 'Permission already exists' })
   update(
     @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
@@ -59,6 +85,10 @@ export class PermissionsController {
   }
 
   @Delete(':id')
+  @ApiOperation({ summary: 'Delete a permission' })
+  @ApiResponse({ status: 200, description: 'Permission deleted' })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
+  @ApiResponse({ status: 409, description: 'Permission is in use' })
   remove(@Param() { id }: UuidParamDto) {
     return this.deletePermissionUseCase.execute(id);
   }

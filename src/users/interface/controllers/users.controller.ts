@@ -10,7 +10,13 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { CreateUserDto, UpdateUserDto, UserResponseDto } from '../dto/user.dto';
 import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
@@ -25,6 +31,8 @@ import { Cache } from '@/core/cache/decorators/cache.decorator';
 import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 
 @ApiTags('Users')
+@ApiBearerAuth()
+@ApiCookieAuth()
 @Roles('ADMIN')
 @Controller({
   path: 'users',

@@ -8,6 +8,7 @@ import cookieParser from 'cookie-parser';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { API_KEY_SECURITY_NAME } from './core/auth/decorators/api-key.decorator';
 
 async function bootstrap() {
   // Start the OpenTelemetry SDK
@@ -61,6 +62,12 @@ async function bootstrap() {
       'API documentation for the enterprise-ready NestJS template.',
     )
     .setVersion('1.0')
+    .addBearerAuth()
+    .addCookieAuth('accessToken')
+    .addApiKey(
+      { type: 'apiKey', name: 'x-api-key', in: 'header' },
+      API_KEY_SECURITY_NAME,
+    )
     .addTag('Health', 'System health and integration monitoring')
     .build();
 
