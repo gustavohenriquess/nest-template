@@ -1,6 +1,7 @@
-import { randomUUID } from 'crypto';
+import type { Request } from 'express';
 import { Params } from 'nestjs-pino';
 import { RequestContext } from '../infrastructure/context/request-context';
+import { getCorrelationId } from '../infrastructure/middleware/correlation-id.middleware';
 import { isOtelEnabled } from './otel.config';
 
 const redactFields = [
@@ -25,7 +26,8 @@ const redactPaths = redactFields.flatMap((field) => [
 
 export const loggerConfig: Params = {
   pinoHttp: {
-    genReqId: (req) => req.headers['x-correlation-id'] || randomUUID(),
+    // Same value as the x-correlation-id header and the envelope
+    genReqId: (req) => getCorrelationId(req as Request),
     mixin: () => ({
       correlationId: RequestContext.correlationId,
     }),

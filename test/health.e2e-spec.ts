@@ -63,6 +63,19 @@ describe('HealthController (e2e)', () => {
     ).toBe('e2e-corr-err');
   });
 
+  it('generates one UUID correlationId for header and envelope when none is sent (OTel off)', async () => {
+    const res = await request(helper.getApp().getHttpServer() as never)
+      .get('/api/v1/health')
+      .expect(200);
+    const id = res.headers['x-correlation-id'];
+    expect(id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(
+      (res.body as { meta: { correlationId: string } }).meta.correlationId,
+    ).toBe(id);
+  });
+
   it('/api/v1/health/integrations (GET)', () => {
     return request(helper.getApp().getHttpServer() as never)
       .get('/api/v1/health/integrations')

@@ -1,4 +1,7 @@
-import { CorrelationIdMiddleware } from './correlation-id.middleware';
+import {
+  CorrelationIdMiddleware,
+  getCorrelationId,
+} from './correlation-id.middleware';
 import { Request, Response, NextFunction } from 'express';
 import { trace } from '@opentelemetry/api';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
@@ -87,15 +90,34 @@ describe('CorrelationIdMiddleware', () => {
     );
   });
 
-  it('should fallback to "no-trace-id" if no ID is found', () => {
+  it('should fall back to a UUID when there is no header and no trace (OTel off)', () => {
     (trace.getSpanContext as jest.Mock).mockReturnValue(undefined);
+
+    middleware.use(req as Request, res as Response, next);
+
+    const resMock = res as unknown as { setHeader: jest.Mock };
+    const [, id] = resMock.setHeader.mock.calls[0] as [string, string];
+    expect(id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(RequestContext.run as jest.Mock).toHaveBeenCalledWith(
+      { correlationId: id },
+      expect.any(Function),
+    );
+  });
+
+  it('should give pino-http genReqId and the middleware the same id, whichever runs first', () => {
+    (trace.getSpanContext as jest.Mock).mockReturnValue(undefined);
+    const fromLogger = getCorrelationId(req as Request);
 
     middleware.use(req as Request, res as Response, next);
 
     const resMock = res as unknown as { setHeader: jest.Mock };
     expect(resMock.setHeader).toHaveBeenCalledWith(
       'x-correlation-id',
-      'no-trace-id',
+      fromLogger,
     );
+    expect(getCorrelationId(req as Request)).toBe(fromLogger);
   });
 });
