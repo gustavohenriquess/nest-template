@@ -1,3 +1,5 @@
+import type { DomainEvent } from '@/core/events/event-publisher.port';
+
 export const USER_LOGGED_IN_EVENT = 'auth.user.logged_in';
 
 export type LoginAuditStatus = 'SUCCESS' | 'FAILED';
@@ -10,7 +12,8 @@ export interface UserLoggedInEventProps {
   jti?: string | null;
 }
 
-export class UserLoggedInEvent {
+export class UserLoggedInEvent implements DomainEvent {
+  public readonly eventName = USER_LOGGED_IN_EVENT;
   public readonly userId: string | null;
   public readonly ipAddress: string | null;
   public readonly userAgent: string | null;

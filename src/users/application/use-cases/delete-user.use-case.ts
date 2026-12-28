@@ -1,21 +1,22 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   USER_REPOSITORY,
   type UserRepository,
 } from '../../domain/user.repository';
-import {
-  USER_DELETED_EVENT,
-  type UserDeletedEvent,
-} from '../../domain/events/user-deleted.event';
+import { UserDeletedEvent } from '../../domain/events/user-deleted.event';
 import { EntityNotFoundError } from '@/core/errors/domain.error';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
 
 @Injectable()
 export class DeleteUserUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
-    private readonly eventEmitter: EventEmitter2,
+    @Inject(EVENT_PUBLISHER)
+    private readonly eventPublisher: EventPublisher,
   ) {}
 
   async execute(id: string): Promise<void> {
@@ -26,8 +27,7 @@ export class DeleteUserUseCase {
 
     // Auth revokes the sessions before the delete: if that fails, the user
     // still exists and the call can be retried
-    const event: UserDeletedEvent = { userId: id };
-    await this.eventEmitter.emitAsync(USER_DELETED_EVENT, event);
+    await this.eventPublisher.publish(new UserDeletedEvent(id));
     await this.userRepository.delete(id);
   }
 }

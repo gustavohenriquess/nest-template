@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
 import {
@@ -24,7 +23,11 @@ import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
 } from '@/auth/domain/repositories/blacklist.repository';
-import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
+import { UserLoggedInEvent } from '@/auth/domain/events';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
@@ -57,7 +60,8 @@ export class LoginUseCase {
     private readonly blacklistRepository: BlacklistRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-    private readonly eventEmitter: EventEmitter2,
+    @Inject(EVENT_PUBLISHER)
+    private readonly eventPublisher: EventPublisher,
     @InjectPinoLogger(LoginUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -68,16 +72,20 @@ export class LoginUseCase {
     jti: string | null,
     metadata?: LoginMetadata,
   ): void {
-    this.eventEmitter.emit(
-      USER_LOGGED_IN_EVENT,
-      new UserLoggedInEvent({
-        userId,
-        ipAddress: metadata?.ipAddress ?? null,
-        userAgent: metadata?.userAgent ?? null,
-        status,
-        jti,
-      }),
-    );
+    // Fire and forget: the audit write must not slow down or break the login
+    this.eventPublisher
+      .publish(
+        new UserLoggedInEvent({
+          userId,
+          ipAddress: metadata?.ipAddress ?? null,
+          userAgent: metadata?.userAgent ?? null,
+          status,
+          jti,
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.error({ err: error }, 'Failed to publish login event');
+      });
   }
 
   async execute(
