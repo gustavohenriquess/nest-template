@@ -106,7 +106,9 @@ export class PrismaRefreshTokenRepository
         return false;
       }
 
-      const rotated = await tx.refreshToken.count({
+      // Consumes the tolerance: clearing rotatedAt means a third
+      // presentation of the old token takes the reuse-detection path
+      const consumed = await tx.refreshToken.updateMany({
         where: {
           id: rotatedTokenId,
           sessionId: newToken.sessionId,
@@ -114,8 +116,9 @@ export class PrismaRefreshTokenRepository
           rotatedAt: { gte: rotatedSince },
           expiresAt: { gt: now },
         },
+        data: { rotatedAt: null },
       });
-      if (rotated !== 1) {
+      if (consumed.count !== 1) {
         return false;
       }
 

@@ -18,7 +18,6 @@ describe('PrismaRefreshTokenRepository', () => {
         updateMany: jest.fn(),
         delete: jest.fn(),
         deleteMany: jest.fn(),
-        count: jest.fn(),
       },
       session: {
         updateMany: jest.fn(),
@@ -231,7 +230,7 @@ describe('PrismaRefreshTokenRepository', () => {
 
     it('should create a token in the same session when the session is active and the token was rotated in the window', async () => {
       prismaService.session.updateMany.mockResolvedValue({ count: 1 });
-      prismaService.refreshToken.count.mockResolvedValue(1);
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 1 });
 
       await expect(
         repository.issueWithinReuseInterval('old-id', newToken, rotatedSince),
@@ -246,7 +245,7 @@ describe('PrismaRefreshTokenRepository', () => {
         },
         data: { lastUsedAt: expect.any(Date) },
       });
-      expect(prismaService.refreshToken.count).toHaveBeenCalledWith({
+      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'old-id',
           sessionId: 'session-1',
@@ -254,6 +253,7 @@ describe('PrismaRefreshTokenRepository', () => {
           rotatedAt: { gte: rotatedSince },
           expiresAt: { gt: expect.any(Date) },
         },
+        data: { rotatedAt: null },
       });
       expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
         data: {
@@ -264,7 +264,6 @@ describe('PrismaRefreshTokenRepository', () => {
           expiresAt,
         },
       });
-      expect(prismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
 
     it('should return false when the session is no longer active', async () => {
@@ -273,13 +272,13 @@ describe('PrismaRefreshTokenRepository', () => {
       await expect(
         repository.issueWithinReuseInterval('old-id', newToken, rotatedSince),
       ).resolves.toBe(false);
-      expect(prismaService.refreshToken.count).not.toHaveBeenCalled();
+      expect(prismaService.refreshToken.updateMany).not.toHaveBeenCalled();
       expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
     });
 
-    it('should return false when the token was not rotated inside the window', async () => {
+    it('should return false when the token was not rotated inside the window or was already reused', async () => {
       prismaService.session.updateMany.mockResolvedValue({ count: 1 });
-      prismaService.refreshToken.count.mockResolvedValue(0);
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(
         repository.issueWithinReuseInterval('old-id', newToken, rotatedSince),

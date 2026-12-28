@@ -380,6 +380,16 @@ describe('AuthController (e2e)', () => {
           .send({ refreshToken: response.body.data.refreshToken as string })
           .expect(200);
       }
+      // The tolerance was spent: a third presentation of the old token is
+      // reuse and revokes the whole family
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(401);
+      const stillActive = await prisma.refreshToken.count({
+        where: { userId: user.id, isRevoked: false },
+      });
+      expect(stillActive).toBe(0);
     });
 
     it('should return 401 for a rotated token reused inside the window after logout', async () => {
