@@ -16,7 +16,20 @@ describe('InvalidateCache Decorator', () => {
       INVALIDATE_CACHE_METADATA_KEY,
       TestClass.prototype.testMethod,
     ) as InvalidateCacheMetadata;
-    expect(metadata).toEqual({ key: undefined });
+    expect(metadata).toEqual({ keys: [] });
+  });
+
+  it('should set every key it receives', () => {
+    class TestClass {
+      @InvalidateCache('a', 'b')
+      testMethod() {}
+    }
+
+    const metadata = Reflect.getMetadata(
+      INVALIDATE_CACHE_METADATA_KEY,
+      TestClass.prototype.testMethod,
+    ) as InvalidateCacheMetadata;
+    expect(metadata).toEqual({ keys: ['a', 'b'] });
   });
 
   it('should set key when used with a string argument', () => {
@@ -29,6 +42,6 @@ describe('InvalidateCache Decorator', () => {
       INVALIDATE_CACHE_METADATA_KEY,
       TestClass.prototype.testMethod,
     ) as InvalidateCacheMetadata;
-    expect(metadata).toEqual({ key: 'my-key' });
+    expect(metadata).toEqual({ keys: ['my-key'] });
   });
 });

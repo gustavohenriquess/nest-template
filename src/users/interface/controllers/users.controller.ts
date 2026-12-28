@@ -52,7 +52,7 @@ export class UsersController {
   ) {}
 
   @Post()
-  @InvalidateCache()
+  @InvalidateCache('users')
   @ApiOperation({ summary: 'Create a new user' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   async create(@Body() createUserDto: CreateUserDto) {
@@ -62,7 +62,7 @@ export class UsersController {
   }
 
   @Get()
-  @Cache()
+  @Cache('users')
   @ApiOperation({ summary: 'Get paginated list of users' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
   async findAll(@Query() query: UsersQueryDto) {
@@ -80,7 +80,7 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Cache()
+  @Cache('users')
   @ApiOperation({ summary: 'Get a user by ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   async findOne(@Param() { id }: UuidParamDto) {
@@ -88,7 +88,7 @@ export class UsersController {
   }
 
   @Patch(':id')
-  @InvalidateCache()
+  @InvalidateCache('users')
   @ApiOperation({ summary: 'Update a user' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   async update(
@@ -101,7 +101,7 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @InvalidateCache()
+  @InvalidateCache('users')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Soft delete a user' })
   @ApiResponse({ status: 204, description: 'User deleted successfully' })

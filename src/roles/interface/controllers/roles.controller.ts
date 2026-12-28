@@ -20,6 +20,8 @@ import {
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
+import { Cache } from '@/core/cache/decorators/cache.decorator';
+import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 import {
   CreateRoleDto,
   RoleResponseDto,
@@ -52,6 +54,7 @@ export class RolesController {
   ) {}
 
   @Post()
+  @InvalidateCache('roles')
   @ApiOperation({ summary: 'Create a role' })
   @ApiResponse({ status: 201, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
@@ -63,6 +66,7 @@ export class RolesController {
   }
 
   @Get()
+  @Cache('roles')
   @ApiOperation({ summary: 'Get paginated list of roles' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
   async findAll(@Query() query: RolesQueryDto) {
@@ -80,6 +84,7 @@ export class RolesController {
   }
 
   @Get(':id')
+  @Cache('roles')
   @ApiOperation({ summary: 'Get a role by ID' })
   @ApiResponse({ status: 200, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Role not found' })
@@ -88,6 +93,7 @@ export class RolesController {
   }
 
   @Patch(':id')
+  @InvalidateCache('roles')
   @ApiOperation({ summary: 'Update a role' })
   @ApiResponse({ status: 200, type: RoleResponseDto })
   @ApiResponse({ status: 404, description: 'Role or permission not found' })
@@ -102,6 +108,7 @@ export class RolesController {
   }
 
   @Delete(':id')
+  @InvalidateCache('roles')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a role' })
   @ApiResponse({ status: 204, description: 'Role deleted' })

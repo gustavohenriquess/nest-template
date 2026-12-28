@@ -20,6 +20,8 @@ import {
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
+import { Cache } from '@/core/cache/decorators/cache.decorator';
+import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
@@ -52,6 +54,7 @@ export class PermissionsController {
   ) {}
 
   @Post()
+  @InvalidateCache('permissions')
   @ApiOperation({ summary: 'Create a permission' })
   @ApiResponse({ status: 201, type: PermissionResponseDto })
   @ApiResponse({ status: 409, description: 'Permission already exists' })
@@ -62,6 +65,7 @@ export class PermissionsController {
   }
 
   @Get()
+  @Cache('permissions')
   @ApiOperation({ summary: 'Get paginated list of permissions' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
   async findAll(@Query() query: PermissionsQueryDto) {
@@ -79,6 +83,7 @@ export class PermissionsController {
   }
 
   @Get(':id')
+  @Cache('permissions')
   @ApiOperation({ summary: 'Get a permission by ID' })
   @ApiResponse({ status: 200, type: PermissionResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
@@ -89,6 +94,7 @@ export class PermissionsController {
   }
 
   @Patch(':id')
+  @InvalidateCache('permissions', 'roles')
   @ApiOperation({ summary: 'Update a permission' })
   @ApiResponse({ status: 200, type: PermissionResponseDto })
   @ApiResponse({ status: 404, description: 'Permission not found' })
@@ -103,6 +109,7 @@ export class PermissionsController {
   }
 
   @Delete(':id')
+  @InvalidateCache('permissions', 'roles')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a permission' })
   @ApiResponse({ status: 204, description: 'Permission deleted' })

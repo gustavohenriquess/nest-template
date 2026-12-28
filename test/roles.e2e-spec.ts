@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { CacheInterceptor } from '@/core/cache/interceptors/cache.interceptor';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import * as argon2 from 'argon2';
@@ -181,6 +182,25 @@ describe('RolesController (e2e)', () => {
       .delete(`/api/v1/roles/${role.id}`)
       .set('Authorization', `Bearer ${basicToken}`)
       .expect(403);
+  });
+
+  it('should authorize before the cache interceptor runs', async () => {
+    const intercept = jest.spyOn(CacheInterceptor.prototype, 'intercept');
+    try {
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/roles')
+        .set('Authorization', `Bearer ${basicToken}`)
+        .expect(403);
+      expect(intercept).not.toHaveBeenCalled();
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/roles')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(intercept).toHaveBeenCalledTimes(1);
+    } finally {
+      intercept.mockRestore();
+    }
   });
 
   it('should return 404 when permissionIds do not exist', async () => {
