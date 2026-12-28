@@ -14,7 +14,7 @@ const SampleSchema = z.object({
 
 @UseZodSchema(SampleSchema)
 class SampleDto {
-  email: string;
+  email!: string;
 }
 
 @Controller('contract-test')

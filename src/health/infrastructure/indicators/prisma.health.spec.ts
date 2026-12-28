@@ -14,7 +14,7 @@ describe('PrismaHealthIndicator', () => {
     logger.error.mockClear();
     prismaMock = {
       $queryRaw: jest.fn(),
-    };
+    } as unknown as jest.Mocked<PrismaClient>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PrismaHealthIndicator,

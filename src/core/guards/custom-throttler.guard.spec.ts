@@ -80,11 +80,9 @@ describe('CustomThrottlerGuard', () => {
         ttl: 60,
         key: 'test-key',
         totalHits: 1,
-        name: 'global',
-        throttler: { name: 'global', limit: 10, ttl: 60 },
-        blockDuration: 0,
-        getTracker: jest.fn(),
-        generateKey: jest.fn(),
+        tracker: '127.0.0.1',
+        isBlocked: false,
+        timeToBlockExpire: 0,
       };
 
       await expect(
@@ -116,11 +114,9 @@ describe('CustomThrottlerGuard', () => {
         ttl: 60,
         key: 'test-key',
         totalHits: 1,
-        name: 'global',
-        throttler: { name: 'global', limit: 10, ttl: 60 },
-        blockDuration: 0,
-        getTracker: jest.fn(),
-        generateKey: jest.fn(),
+        tracker: '127.0.0.1',
+        isBlocked: false,
+        timeToBlockExpire: 0,
       };
 
       await expect(
@@ -217,7 +213,7 @@ describe('CustomThrottlerGuard', () => {
 
       expect(result).toBe(true);
       expect(requestProps.getTracker).toBeDefined();
-      const tracker = await requestProps.getTracker(mockRequest);
+      const tracker = await requestProps.getTracker(mockRequest, mockContext);
       expect(tracker).toBe('user:user-123');
       expect(superHandleRequestSpy).toHaveBeenCalledWith(requestProps);
     });
@@ -282,7 +278,7 @@ describe('CustomThrottlerGuard', () => {
 
       expect(result).toBe(true);
       expect(requestProps.getTracker).toBeDefined();
-      const tracker = await requestProps.getTracker(mockRequest);
+      const tracker = await requestProps.getTracker(mockRequest, mockContext);
       expect(tracker).toBe('user:user-789');
       expect(superHandleRequestSpy).toHaveBeenCalledWith(requestProps);
     });
@@ -313,7 +309,7 @@ describe('CustomThrottlerGuard', () => {
 
       expect(result).toBe(true);
       expect(requestProps.getTracker).toBeDefined();
-      const tracker = await requestProps.getTracker(mockRequest);
+      const tracker = await requestProps.getTracker(mockRequest, mockContext);
       expect(tracker).toBe('127.0.0.1');
       expect(superHandleRequestSpy).toHaveBeenCalledWith(requestProps);
     });

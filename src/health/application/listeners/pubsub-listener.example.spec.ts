@@ -62,7 +62,7 @@ describe('PubSubListenerExample', () => {
       ack: jest.fn(),
     };
 
-    handler(mockMessage);
+    handler(mockMessage as unknown as Parameters<typeof handler>[0]);
 
     expect(mockMessage.ack).toHaveBeenCalled();
   });
@@ -82,7 +82,7 @@ describe('PubSubListenerExample', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => {});
 
-    handler(mockMessage);
+    handler(mockMessage as unknown as Parameters<typeof handler>[0]);
 
     expect(mockMessage.ack).toHaveBeenCalled();
 

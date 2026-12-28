@@ -34,5 +34,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # The build skips specs; this checks the types of src, test and specs
+      - name: Type Check
+        run: npm run typecheck
+
       - name: Build
         run: npm run build

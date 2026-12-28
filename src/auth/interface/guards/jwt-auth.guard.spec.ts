@@ -67,29 +67,31 @@ describe('JwtAuthGuard', () => {
   });
 
   describe('handleRequest', () => {
+    const context = {} as ExecutionContext;
+
     it('should throw an error if an error is passed', () => {
       const error = new Error('Test error');
       expect(() => {
-        guard.handleRequest(error, null, null);
+        guard.handleRequest(error, null, null, context);
       }).toThrow(error);
     });
 
     it('should throw an error if an error is passed even if user is valid', () => {
       const error = new Error('Test error');
       expect(() => {
-        guard.handleRequest(error, { sub: '123' }, null);
+        guard.handleRequest(error, { sub: '123' }, null, context);
       }).toThrow(error);
     });
 
     it('should throw UnauthorizedException if no user is passed', () => {
       expect(() => {
-        guard.handleRequest(null, null, null);
+        guard.handleRequest(null, null, null, context);
       }).toThrow(UnauthorizedException);
     });
 
     it('should return the user if valid', () => {
       const user = { sub: '123' };
-      expect(guard.handleRequest(null, user, null)).toEqual(user);
+      expect(guard.handleRequest(null, user, null, context)).toEqual(user);
     });
   });
 });

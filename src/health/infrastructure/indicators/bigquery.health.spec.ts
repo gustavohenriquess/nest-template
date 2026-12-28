@@ -14,7 +14,7 @@ describe('BigQueryHealthIndicator', () => {
     logger.error.mockClear();
     bqMock = {
       query: jest.fn(),
-    };
+    } as unknown as jest.Mocked<BigQueryService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BigQueryHealthIndicator,
