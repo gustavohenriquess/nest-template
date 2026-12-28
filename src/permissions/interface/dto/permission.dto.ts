@@ -1,14 +1,8 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
-import {
-  PaginationQueryDto,
-  paginationQuerySchema,
-} from '@/core/dto/pagination-query.dto';
-import {
-  PERMISSION_SORT_FIELDS,
-  type PermissionSortField,
-} from '../../domain/permission.repository';
+import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { PERMISSION_SORT_FIELDS } from '../../domain/permission.repository';
 import { Permission } from '../../domain/permission.entity';
 
 export const createPermissionSchema = z.object({
@@ -61,12 +55,6 @@ export class PermissionResponseDto {
   }
 }
 
-@UseZodSchema(paginationQuerySchema(PERMISSION_SORT_FIELDS))
-export class PermissionsQueryDto extends PaginationQueryDto {
-  @ApiPropertyOptional({
-    description: 'Field to sort by',
-    enum: PERMISSION_SORT_FIELDS,
-    default: 'createdAt',
-  })
-  declare sortBy: PermissionSortField;
-}
+export class PermissionsQueryDto extends createPaginationQueryDto(
+  PERMISSION_SORT_FIELDS,
+) {}

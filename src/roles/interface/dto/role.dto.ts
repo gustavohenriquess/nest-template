@@ -1,14 +1,8 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
-import {
-  PaginationQueryDto,
-  paginationQuerySchema,
-} from '@/core/dto/pagination-query.dto';
-import {
-  ROLE_SORT_FIELDS,
-  type RoleSortField,
-} from '../../domain/role.repository';
+import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { ROLE_SORT_FIELDS } from '../../domain/role.repository';
 import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
 import { Role } from '../../domain/role.entity';
 
@@ -77,12 +71,4 @@ export class RoleResponseDto {
   }
 }
 
-@UseZodSchema(paginationQuerySchema(ROLE_SORT_FIELDS))
-export class RolesQueryDto extends PaginationQueryDto {
-  @ApiPropertyOptional({
-    description: 'Field to sort by',
-    enum: ROLE_SORT_FIELDS,
-    default: 'createdAt',
-  })
-  declare sortBy: RoleSortField;
-}
+export class RolesQueryDto extends createPaginationQueryDto(ROLE_SORT_FIELDS) {}

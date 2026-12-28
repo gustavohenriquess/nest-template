@@ -1,14 +1,8 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
-import {
-  PaginationQueryDto,
-  paginationQuerySchema,
-} from '@/core/dto/pagination-query.dto';
-import {
-  USER_SORT_FIELDS,
-  type UserSortField,
-} from '../../domain/user.repository';
+import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { USER_SORT_FIELDS } from '../../domain/user.repository';
 
 // Base schema for reuse
 export const UserBaseSchema = z.object({
@@ -107,12 +101,4 @@ export class UserResponseDto {
   }
 }
 
-@UseZodSchema(paginationQuerySchema(USER_SORT_FIELDS))
-export class UsersQueryDto extends PaginationQueryDto {
-  @ApiPropertyOptional({
-    description: 'Field to sort by',
-    enum: USER_SORT_FIELDS,
-    default: 'createdAt',
-  })
-  declare sortBy: UserSortField;
-}
+export class UsersQueryDto extends createPaginationQueryDto(USER_SORT_FIELDS) {}

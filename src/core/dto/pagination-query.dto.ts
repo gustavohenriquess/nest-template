@@ -6,7 +6,7 @@ import { UseZodSchema } from '../decorators/zod.decorator';
  * Pagination schema whose `sortBy` only accepts the resource whitelist
  * (anything else is a 400). The first field is the default sort.
  */
-export const paginationQuerySchema = <F extends string>(
+export const createPaginationQuerySchema = <F extends string>(
   sortFields: readonly [F, ...F[]],
 ) =>
   z.object({
@@ -16,7 +16,7 @@ export const paginationQuerySchema = <F extends string>(
     sortOrder: z.enum(['asc', 'desc']).default('desc'),
   });
 
-export const PaginationQuerySchema = paginationQuerySchema(['createdAt']);
+export const PaginationQuerySchema = createPaginationQuerySchema(['createdAt']);
 
 @UseZodSchema(PaginationQuerySchema)
 export class PaginationQueryDto {
@@ -50,4 +50,24 @@ export class PaginationQueryDto {
     default: 'desc',
   })
   sortOrder!: 'asc' | 'desc';
+}
+
+/**
+ * Query DTO of a resource list: the shared pagination plus its `sortBy`
+ * whitelist (first field is the default). Usage:
+ * `export class UsersQueryDto extends createPaginationQueryDto(USER_SORT_FIELDS) {}`
+ */
+export function createPaginationQueryDto<F extends string>(
+  sortFields: readonly [F, ...F[]],
+) {
+  @UseZodSchema(createPaginationQuerySchema(sortFields))
+  class ResourcePaginationQueryDto extends PaginationQueryDto {
+    @ApiPropertyOptional({
+      description: 'Field to sort by',
+      enum: sortFields,
+      default: sortFields[0],
+    })
+    declare sortBy: F;
+  }
+  return ResourcePaginationQueryDto;
 }
