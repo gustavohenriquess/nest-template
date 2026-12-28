@@ -2,6 +2,7 @@ import type { Config } from 'jest';
 import { Client } from 'pg';
 import {
   adminDatabaseUrl,
+  assertSafeTemplateDatabase,
   loadE2EEnv,
   templateDatabaseUrl,
   workerDatabaseName,
@@ -15,6 +16,9 @@ import {
 export default async function globalSetup(config: Config): Promise<void> {
   loadE2EEnv();
   const template = templateDatabaseUrl();
+  assertSafeTemplateDatabase(template);
+  // Workers are spawned after this and inherit it
+  process.env.E2E_RUN_ID = String(process.pid);
   const templateName = template.pathname.slice(1);
   const workers = Math.max(1, Number(config.maxWorkers) || 1);
 

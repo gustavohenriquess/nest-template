@@ -42,7 +42,6 @@ jobs:
         run: npm run test:e2e:migrate
 
       # Runs the suites in parallel: test/global-setup.ts clones nest_test into
-      # one database per Jest worker. Calls jest directly because the npm
-      # script still passes --runInBand.
+      # one database per Jest worker
       - name: Run E2E Tests
-        run: npx jest --config ./test/jest-e2e.json
+        run: npm run test:e2e
