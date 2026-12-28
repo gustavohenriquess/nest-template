@@ -32,14 +32,17 @@ export class PrismaUserRepository implements UserRepository {
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        omit: { password: true },
       }),
     ]);
     return { items: users.map((u) => this.mapToDomain(u)), total };
   }
 
   async findById(id: string): Promise<User | null> {
+    // Only the login query needs the hash
     const user = await this.prisma.user.findFirst({
       where: { id, deletedAt: null },
+      omit: { password: true },
     });
     return user ? this.mapToDomain(user) : null;
   }

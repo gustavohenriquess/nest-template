@@ -40,7 +40,10 @@ describe('PrismaUserRepository', () => {
     const user = await repository.findById('1');
     expect(user?.name).toBe('Test');
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: '1', deletedAt: null } }),
+      expect.objectContaining({
+        where: { id: '1', deletedAt: null },
+        omit: { password: true },
+      }),
     );
   });
 
@@ -140,6 +143,7 @@ describe('PrismaUserRepository', () => {
         skip: 0,
         take: 10,
         where: { deletedAt: null },
+        omit: { password: true },
       }),
     );
   });
