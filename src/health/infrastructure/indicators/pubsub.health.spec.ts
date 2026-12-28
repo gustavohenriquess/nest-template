@@ -14,7 +14,7 @@ describe('PubSubHealthIndicator', () => {
     logger.error.mockClear();
     pubSubMock = {
       publishMessage: jest.fn(),
-    };
+    } as unknown as jest.Mocked<PubSubService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PubSubHealthIndicator,

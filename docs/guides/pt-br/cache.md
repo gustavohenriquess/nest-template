@@ -26,6 +26,8 @@ Se `CACHE_ENABLED` estiver configurado como `false`, o cliente Redis não inicia
 
 O cacheamento de respostas é configurado declarativamente por meio de decoradores nos métodos das controllers:
 
+> **Cache é opt-in e global.** Só rotas `GET` marcadas com `@Cache()` entram no cache, e a chave nunca inclui quem chamou. Use apenas para respostas iguais para todo chamador que passa pelos guards; nunca faça cache de rota cuja resposta dependa do usuário.
+
 ### 1. `@Cache()`
 Armazena a resposta de um endpoint no Redis. Pode ser utilizado sem argumentos ou com parametrização:
 
@@ -91,16 +93,16 @@ Diferente de métodos tradicionais de invalidação baseados em varredura do ban
 1. **Estrutura da Chave de Cache**:
    A chave de cache é montada dinamicamente no `CacheInterceptor`:
    ```
-   {namespace}:v{version}:{handlerName}:{serializedQueryAndParams}
+   {namespace}:v{version}:GET {path}:{sortedQuery}
    ```
    * `namespace`: Nome do controller ou chave customizada (ex: `UsersController`).
    * `version`: Um contador guardado no Redis (`version:{namespace}`) que inicia em `0`.
-   * `handlerName`: Nome do método do controller (ex: `getUsers`).
-   * `serializedQueryAndParams`: Representação em string dos parâmetros de busca (query params) e de rota (route params) da requisição, garantindo isolamento entre requisições com dados distintos.
+   * `path`: Caminho da requisição, com os parâmetros de rota (ex: `/api/v1/users/123`).
+   * `sortedQuery`: Query params ordenados pelo nome, então `?a=1&b=2` e `?b=2&a=1` usam a mesma entrada.
 
 2. **Funcionamento da Invalidação**:
    Quando `@InvalidateCache('namespace')` é acionado:
-   - Uma operação atômica de incremento `INCR` é enviada ao Redis: `INCR version:{namespace}`.
+   - Uma operação atômica de incremento `INCR` é enviada ao Redis: `INCR version:{namespace}`, e a resposta só sai depois dela, então uma leitura logo após a escrita nunca pega a entrada antiga.
    - A versão correspondente ao namespace é alterada (ex: de `0` para `1`).
    - As requisições subsequentes de leitura (`GET`) buscarão a chave usando `:v1:`, gerando um cache miss (e forçando a busca do novo dado).
    - O novo dado é cacheado no Redis sob a versão `:v1:`.

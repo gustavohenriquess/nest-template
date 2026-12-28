@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, ArgumentsHost } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
   EntityNotFoundError,
@@ -150,6 +151,85 @@ describe('GlobalExceptionFilter', () => {
           code: ErrorCode.CONFLICT,
         }) as unknown,
       }) as unknown,
+    );
+  });
+
+  const uniqueViolation = (meta?: Record<string, unknown>) =>
+    new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: 'test',
+      meta,
+    });
+
+  const expectConflict = (message: string) => {
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.CONFLICT,
+          message,
+        }) as unknown,
+      }) as unknown,
+    );
+  };
+
+  it('should map P2002 to 409 naming the field from the driver adapter', () => {
+    filter.catch(
+      uniqueViolation({
+        modelName: 'User',
+        driverAdapterError: {
+          cause: {
+            originalMessage:
+              'duplicate key value violates unique constraint "User_email_key"',
+            constraint: { fields: ['email'] },
+          },
+        },
+      }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Email is already in use');
+  });
+
+  it('should map P2002 to 409 naming the field from meta.target', () => {
+    filter.catch(uniqueViolation({ target: ['email'] }), mockArgumentsHost);
+
+    expectConflict('Email is already in use');
+  });
+
+  it('should use the generic 409 message for a composite unique key', () => {
+    filter.catch(
+      uniqueViolation({ target: ['tenantId', 'email'] }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should fall back to a generic 409 message without leaking a constraint name', () => {
+    filter.catch(
+      uniqueViolation({ target: 'User_email_key' }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should fall back to a generic 409 message when meta is missing', () => {
+    filter.catch(uniqueViolation(), mockArgumentsHost);
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should keep other Prisma known errors as 500', () => {
+    const error = new Prisma.PrismaClientKnownRequestError('Record not found', {
+      code: 'P2025',
+      clientVersion: 'test',
+    });
+    filter.catch(error, mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.INTERNAL_SERVER_ERROR,
     );
   });
 

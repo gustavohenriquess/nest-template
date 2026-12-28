@@ -13,7 +13,7 @@ describe('ZodValidationPipe', () => {
 
   @UseZodSchema(schema)
   class TestDto {
-    name: string;
+    name!: string;
   }
 
   it('should be defined', () => {

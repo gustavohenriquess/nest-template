@@ -9,7 +9,7 @@ import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 
 export class E2EHelper {
-  private app: INestApplication;
+  private app!: INestApplication;
 
   async bootstrap() {
     const moduleFixture: TestingModule = await Test.createTestingModule({

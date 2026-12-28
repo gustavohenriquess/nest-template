@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { Observable, of } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { mergeMap, tap } from 'rxjs/operators';
 import { CacheService } from '../cache.service';
 import {
   CACHE_METADATA_KEY,
@@ -21,8 +21,6 @@ import {
 
 interface RequestWithCache extends Request {
   isCached?: boolean;
-  query: Record<string, any>;
-  params: Record<string, any>;
 }
 
 /* istanbul ignore next */
@@ -59,22 +57,33 @@ export class CacheInterceptor implements NestInterceptor {
     >(INVALIDATE_CACHE_METADATA_KEY, handler);
 
     if (invalidateMetadata) {
+      // Invalidate before responding, so a read right after the write
+      // cannot get the stale cached response
+      const namespace = invalidateMetadata.key || controller.name;
       return next.handle().pipe(
-        tap(() => {
-          void (async () => {
-            const namespace = invalidateMetadata.key || controller.name;
-            await this.cacheService.incrementNamespaceVersion(namespace);
-          })();
+        mergeMap(async (response: unknown) => {
+          await this.cacheService.incrementNamespaceVersion(namespace);
+          return response;
         }),
       );
     }
 
-    if (cacheMetadata) {
+    // Opt-in via @Cache() and only for HTTP GET. The key is global (method,
+    // path and sorted query, never the user): cache only routes whose
+    // response is the same for every caller
+    const req =
+      context.getType() === 'http'
+        ? context.switchToHttp().getRequest<RequestWithCache>()
+        : undefined;
+    if (cacheMetadata && req?.method === 'GET') {
       const namespace = cacheMetadata.key || controller.name;
       const version = await this.cacheService.getNamespaceVersion(namespace);
-      const req = context.switchToHttp().getRequest<RequestWithCache>();
-      const filters = JSON.stringify({ query: req.query, params: req.params });
-      const key = `${namespace}:v${version}:${handler.name}:${filters}`;
+      const query = JSON.stringify(
+        Object.keys(req.query)
+          .sort()
+          .map((name) => [name, req.query[name]]),
+      );
+      const key = `${namespace}:v${version}:GET ${req.path}:${query}`;
 
       const defaultTtl =
         this.configService.get<number>('CACHE_DEFAULT_TTL') ?? 60;
@@ -88,9 +97,9 @@ export class CacheInterceptor implements NestInterceptor {
 
       return next.handle().pipe(
         tap((response: unknown) => {
-          void (async () => {
-            await this.cacheService.set(key, response, ttl);
-          })();
+          // Not awaited: storing the response must not delay it.
+          // CacheService.set catches and logs its own errors
+          void this.cacheService.set(key, response, ttl);
         }),
       );
     }

@@ -7,9 +7,10 @@ import {
   type RefreshTokenRotationInput,
 } from '@/auth/domain/repositories';
 import { User } from '@/users/domain/user.entity';
-
-const ACCESS_TOKEN_TTL_FALLBACK_MS = 15 * 60 * 1000;
-const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+import {
+  ACCESS_TOKEN_TTL_MS,
+  REFRESH_TOKEN_TTL_MS,
+} from '@/auth/domain/auth-token-ttl';
 
 export interface IssuedAuthTokens {
   jti: string;
@@ -98,7 +99,7 @@ export async function issueAuthTokens(params: {
   const decoded = jwtService.decode<{ exp?: number } | null>(accessToken);
   const accessTokenExpiresAt = decoded?.exp
     ? new Date(decoded.exp * 1000)
-    : new Date(Date.now() + ACCESS_TOKEN_TTL_FALLBACK_MS);
+    : new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
 
   const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
   const { rawToken: refreshToken, tokenHash: refreshTokenHash } =

@@ -180,6 +180,7 @@ describe('PrismaRefreshTokenRepository', () => {
       const rotated = await repository.rotate('old-token-id', {
         tokenHash: 'new-hash',
         userId: 'user-123',
+        sessionId: null,
         jti: 'new-jti',
         expiresAt,
       });

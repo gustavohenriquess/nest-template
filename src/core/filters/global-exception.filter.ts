@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import {
   DomainError,
   EntityNotFoundError,
@@ -61,6 +62,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code = exception.code;
       message = exception.message;
       logMessage = message;
+    } else if (
+      exception instanceof Prisma.PrismaClientKnownRequestError &&
+      exception.code === 'P2002'
+    ) {
+      // A unique constraint lost a race against a concurrent request: the
+      // use case check passed, but another row won the insert
+      status = HttpStatus.CONFLICT;
+      code = ErrorCode.CONFLICT;
+      message = this.uniqueViolationMessage(exception);
+      logMessage = exception.message;
     } else if (exception instanceof Error) {
       logMessage = exception.message;
     }
@@ -96,6 +107,35 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         details,
       },
     });
+  }
+
+  // Names only the violated fields (never the table or constraint). The PG
+  // driver adapter reports them under driverAdapterError; the classic
+  // engine uses meta.target
+  private uniqueViolationMessage(
+    error: Prisma.PrismaClientKnownRequestError,
+  ): string {
+    const meta = error.meta as
+      | {
+          target?: unknown;
+          driverAdapterError?: {
+            cause?: { constraint?: { fields?: unknown } };
+          };
+        }
+      | undefined;
+    const fields =
+      meta?.driverAdapterError?.cause?.constraint?.fields ?? meta?.target;
+    // Only a single field is named (same wording as the use case checks,
+    // e.g. "Email is already in use"); composite keys get the generic text
+    if (
+      Array.isArray(fields) &&
+      fields.length === 1 &&
+      typeof fields[0] === 'string'
+    ) {
+      const field = fields[0];
+      return `${field.charAt(0).toUpperCase()}${field.slice(1)} is already in use`;
+    }
+    return 'Resource already exists';
   }
 
   private mapDomainErrorToStatus(error: DomainError): number {

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
 import {
@@ -24,12 +23,18 @@ import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
 } from '@/auth/domain/repositories/blacklist.repository';
-import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
+import { UserLoggedInEvent } from '@/auth/domain/events';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+import {
+  ACCESS_TOKEN_TTL_MS,
+  SESSION_TTL_MS,
+} from '@/auth/domain/auth-token-ttl';
 
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
-const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface LoginInput {
   email: string;
@@ -57,7 +62,8 @@ export class LoginUseCase {
     private readonly blacklistRepository: BlacklistRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-    private readonly eventEmitter: EventEmitter2,
+    @Inject(EVENT_PUBLISHER)
+    private readonly eventPublisher: EventPublisher,
     @InjectPinoLogger(LoginUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -68,16 +74,20 @@ export class LoginUseCase {
     jti: string | null,
     metadata?: LoginMetadata,
   ): void {
-    this.eventEmitter.emit(
-      USER_LOGGED_IN_EVENT,
-      new UserLoggedInEvent({
-        userId,
-        ipAddress: metadata?.ipAddress ?? null,
-        userAgent: metadata?.userAgent ?? null,
-        status,
-        jti,
-      }),
-    );
+    // Fire and forget: the audit write must not slow down or break the login
+    this.eventPublisher
+      .publish(
+        new UserLoggedInEvent({
+          userId,
+          ipAddress: metadata?.ipAddress ?? null,
+          userAgent: metadata?.userAgent ?? null,
+          status,
+          jti,
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.error({ err: error }, 'Failed to publish login event');
+      });
   }
 
   async execute(
@@ -123,9 +133,7 @@ export class LoginUseCase {
       const evictedIds = evictedSessions.map((session) =>
         session.id.toString(),
       );
-      const blacklistExpiresAt = new Date(
-        Date.now() + ACCESS_TOKEN_BLACKLIST_TTL_MS,
-      );
+      const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
 
       await this.blacklistRepository.revokeMany(
         evictedSessions.map((session) => ({

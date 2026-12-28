@@ -17,6 +17,7 @@ import { ZodValidationPipe } from './core/pipes/zod-validation.pipe';
 import { CacheModule } from './core/cache/cache.module';
 import { CacheInterceptor } from './core/cache/interceptors/cache.interceptor';
 import { CustomThrottlerGuard } from './core/guards/custom-throttler.guard';
+import { EventsModule } from './core/infrastructure/events/events.module';
 import { PrismaModule } from './core/infrastructure/persistence/prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
@@ -47,6 +48,7 @@ import { RolesModule } from './roles/roles.module';
     }),
     LoggerModule.forRoot(loggerConfig),
     EventEmitterModule.forRoot(),
+    EventsModule,
     ScheduleModule.forRoot(),
     PrismaModule,
     UsersModule,

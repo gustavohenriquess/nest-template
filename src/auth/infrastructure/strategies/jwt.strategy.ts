@@ -1,7 +1,6 @@
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import { Request } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { UserSession } from '@/core/auth/interfaces/user-session.interface';
 import { getByPath } from '@/core/utils/get-by-path.helper';
@@ -10,6 +9,7 @@ import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
 } from '@/auth/domain/repositories';
+import { extractAccessToken } from './access-token.extractor';
 
 /* istanbul ignore next */
 @Injectable()
@@ -22,12 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly blacklistRepository: BlacklistRepository,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        (request: Request) => {
-          return (request?.cookies as Record<string, string>)?.accessToken;
-        },
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
-      ]),
+      jwtFromRequest: extractAccessToken,
       ignoreExpiration: false,
       secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
     });

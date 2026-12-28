@@ -2,7 +2,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  EVENT_PUBLISHER,
+  EventPublisher,
+} from '@/core/events/event-publisher.port';
 import { getLoggerToken, PinoLogger } from 'nestjs-pino';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { LoginUseCase } from './login.use-case';
@@ -42,7 +45,7 @@ describe('LoginUseCase', () => {
   let blacklistRepository: jest.Mocked<BlacklistRepository>;
   let jwtService: jest.Mocked<JwtService>;
   let configService: jest.Mocked<ConfigService>;
-  let eventEmitter: jest.Mocked<EventEmitter2>;
+  let eventPublisher: jest.Mocked<EventPublisher>;
   let logger: jest.Mocked<PinoLogger>;
 
   beforeEach(async () => {
@@ -107,9 +110,9 @@ describe('LoginUseCase', () => {
           },
         },
         {
-          provide: EventEmitter2,
+          provide: EVENT_PUBLISHER,
           useValue: {
-            emit: jest.fn(),
+            publish: jest.fn().mockResolvedValue(undefined),
           },
         },
         {
@@ -132,7 +135,7 @@ describe('LoginUseCase', () => {
     blacklistRepository = module.get(BLACKLIST_REPOSITORY);
     jwtService = module.get(JwtService);
     configService = module.get(ConfigService);
-    eventEmitter = module.get(EventEmitter2);
+    eventPublisher = module.get(EVENT_PUBLISHER);
     logger = module.get(getLoggerToken(LoginUseCase.name));
 
     configService.get.mockImplementation((key: string) => {
@@ -276,12 +279,12 @@ describe('LoginUseCase', () => {
     );
     expect(passedExpiresAt.getTime()).toBeLessThanOrEqual(after + sevenDaysMs);
 
-    expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
-    const [emittedEventName, emittedEvent] = eventEmitter.emit.mock.calls[0];
-    expect(emittedEventName).toBe(USER_LOGGED_IN_EVENT);
+    expect(eventPublisher.publish).toHaveBeenCalledTimes(1);
+    const [emittedEvent] = eventPublisher.publish.mock.calls[0];
     expect(emittedEvent).toBeInstanceOf(UserLoggedInEvent);
     expect(emittedEvent).toEqual(
       expect.objectContaining({
+        eventName: USER_LOGGED_IN_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -304,15 +307,31 @@ describe('LoginUseCase', () => {
       loginDto.password,
     );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      USER_LOGGED_IN_EVENT,
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
+        eventName: USER_LOGGED_IN_EVENT,
         userId: null,
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
         status: 'FAILED',
         jti: null,
       }),
+    );
+  });
+
+  it('should log and not fail the login flow when publishing the event fails', async () => {
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      null,
+    );
+    eventPublisher.publish.mockRejectedValue(new Error('bus down'));
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    await new Promise(process.nextTick);
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) },
+      'Failed to publish login event',
     );
   });
 
@@ -326,9 +345,9 @@ describe('LoginUseCase', () => {
       UnauthorizedError,
     );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      USER_LOGGED_IN_EVENT,
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
+        eventName: USER_LOGGED_IN_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -350,9 +369,9 @@ describe('LoginUseCase', () => {
     );
     expect(jwtService.sign).not.toHaveBeenCalled();
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      USER_LOGGED_IN_EVENT,
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
+        eventName: USER_LOGGED_IN_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -401,9 +420,9 @@ describe('LoginUseCase', () => {
         jti: expect.stringMatching(UUID_V4_REGEX),
       }),
     );
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      USER_LOGGED_IN_EVENT,
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
+        eventName: USER_LOGGED_IN_EVENT,
         userId: 'user-id-2',
         ipAddress: null,
         userAgent: null,

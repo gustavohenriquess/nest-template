@@ -14,7 +14,7 @@ describe('StorageHealthIndicator', () => {
     logger.error.mockClear();
     storageMock = {
       listBuckets: jest.fn(),
-    };
+    } as unknown as jest.Mocked<StorageService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StorageHealthIndicator,
