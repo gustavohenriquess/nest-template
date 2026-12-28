@@ -26,7 +26,8 @@ export class UpdateUserUseCase {
 
     const user = await this.userRepository.findById(id);
     if (!user) {
-      throw new EntityNotFoundError('User not found', this.logger);
+      this.logger.error({ userId: id }, 'User not found');
+      throw new EntityNotFoundError('User not found');
     }
 
     if (dto.email && dto.email !== user.email) {
@@ -35,7 +36,8 @@ export class UpdateUserUseCase {
           email: dto.email,
         });
       if (existingUser) {
-        throw new ConflictError('Email is already in use', this.logger);
+        this.logger.error({ userId: id }, 'Email is already in use');
+        throw new ConflictError('Email is already in use');
       }
     }
 

@@ -4,10 +4,18 @@ import {
   HealthIndicatorResult,
   HealthCheckError,
 } from '@nestjs/terminus';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 
 @Injectable()
 export class BigQueryHealthIndicator extends HealthIndicator {
+  constructor(
+    @InjectPinoLogger(BigQueryHealthIndicator.name)
+    private readonly logger: PinoLogger,
+  ) {
+    super();
+  }
+
   /**
    * Verifies connectivity to BigQuery by running a simple query.
    */
@@ -20,6 +28,7 @@ export class BigQueryHealthIndicator extends HealthIndicator {
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.logger.error({ err: error }, 'BigQuery check failed');
       throw new HealthCheckError(
         'BigQuery check failed',
         this.getStatus(key, false, { message }),

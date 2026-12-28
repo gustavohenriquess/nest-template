@@ -23,7 +23,8 @@ export class CreateUserUseCase {
       email: dto.email,
     });
     if (existingUser) {
-      throw new ConflictError('Email is already in use', this.logger);
+      this.logger.error('Email is already in use');
+      throw new ConflictError('Email is already in use');
     }
 
     const hashedPassword = await argon2.hash(dto.password);

@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
 import { PrismaHealthIndicator } from './prisma.health';
 import { HealthCheckError } from '@nestjs/terminus';
 import { PrismaClient } from '@prisma/client';
@@ -7,12 +8,21 @@ describe('PrismaHealthIndicator', () => {
   let indicator: PrismaHealthIndicator;
   let prismaMock: jest.Mocked<PrismaClient>;
 
+  const logger = { error: jest.fn() };
+
   beforeEach(async () => {
+    logger.error.mockClear();
     prismaMock = {
       $queryRaw: jest.fn(),
     };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [PrismaHealthIndicator],
+      providers: [
+        PrismaHealthIndicator,
+        {
+          provide: getLoggerToken(PrismaHealthIndicator.name),
+          useValue: logger,
+        },
+      ],
     }).compile();
 
     indicator = module.get<PrismaHealthIndicator>(PrismaHealthIndicator);
@@ -30,6 +40,10 @@ describe('PrismaHealthIndicator', () => {
     );
     await expect(indicator.isHealthy('database', prismaMock)).rejects.toThrow(
       HealthCheckError,
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown },
+      expect.any(String),
     );
   });
 

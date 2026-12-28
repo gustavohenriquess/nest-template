@@ -4,21 +4,26 @@ import {
   HealthIndicatorResult,
   HealthCheckError,
 } from '@nestjs/terminus';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { CacheService } from '@/core/cache/cache.service';
 
 /* istanbul ignore next */
 @Injectable()
 export class RedisHealthIndicator extends HealthIndicator {
   /* istanbul ignore next */
-  constructor(private cacheService: CacheService) {
+  constructor(
+    private readonly cacheService: CacheService,
+    @InjectPinoLogger(RedisHealthIndicator.name)
+    private readonly logger: PinoLogger,
+  ) {
     super();
   }
 
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
     const client = this.cacheService.getClient();
-    let isHealthy: boolean;
 
     if (!client) {
+      this.logger.error('Redis connection is not initialized');
       throw new HealthCheckError(
         'Redis connection is not initialized',
         this.getStatus(key, false, { message: 'Redis is disabled' }),
@@ -27,15 +32,17 @@ export class RedisHealthIndicator extends HealthIndicator {
 
     try {
       const ping = await client.ping();
-      isHealthy = ping === 'PONG';
-    } catch {
-      isHealthy = false;
+      if (ping !== 'PONG') {
+        throw new Error(`Unexpected PING reply: ${String(ping)}`);
+      }
+      return this.getStatus(key, true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error({ err: error }, 'Redis check failed');
+      throw new HealthCheckError(
+        'Redis check failed',
+        this.getStatus(key, false, { message }),
+      );
     }
-
-    const result = this.getStatus(key, isHealthy);
-    if (isHealthy) {
-      return result;
-    }
-    throw new HealthCheckError('RedisHealthCheck failed', result);
   }
 }

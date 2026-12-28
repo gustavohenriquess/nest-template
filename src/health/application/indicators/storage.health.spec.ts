@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
 import { StorageHealthIndicator } from './storage.health';
 import { HealthCheckError } from '@nestjs/terminus';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
@@ -7,13 +8,20 @@ describe('StorageHealthIndicator', () => {
   let indicator: StorageHealthIndicator;
   let storageMock: jest.Mocked<StorageService>;
 
+  const logger = { error: jest.fn() };
+
   beforeEach(async () => {
+    logger.error.mockClear();
     storageMock = {
       listBuckets: jest.fn(),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StorageHealthIndicator,
+        {
+          provide: getLoggerToken(StorageHealthIndicator.name),
+          useValue: logger,
+        },
         { provide: StorageService, useValue: storageMock },
       ],
     }).compile();
@@ -31,6 +39,10 @@ describe('StorageHealthIndicator', () => {
     storageMock.listBuckets.mockRejectedValue(new Error('Auth failed'));
     await expect(indicator.isHealthy('storage', storageMock)).rejects.toThrow(
       HealthCheckError,
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown },
+      expect.any(String),
     );
   });
 

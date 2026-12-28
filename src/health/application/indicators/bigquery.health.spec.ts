@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
 import { BigQueryHealthIndicator } from './bigquery.health';
 import { HealthCheckError } from '@nestjs/terminus';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
@@ -7,13 +8,20 @@ describe('BigQueryHealthIndicator', () => {
   let indicator: BigQueryHealthIndicator;
   let bqMock: jest.Mocked<BigQueryService>;
 
+  const logger = { error: jest.fn() };
+
   beforeEach(async () => {
+    logger.error.mockClear();
     bqMock = {
       query: jest.fn(),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BigQueryHealthIndicator,
+        {
+          provide: getLoggerToken(BigQueryHealthIndicator.name),
+          useValue: logger,
+        },
         { provide: BigQueryService, useValue: bqMock },
       ],
     }).compile();
@@ -31,6 +39,10 @@ describe('BigQueryHealthIndicator', () => {
     bqMock.query.mockRejectedValue(new Error('Query failed'));
     await expect(indicator.isHealthy('bigquery', bqMock)).rejects.toThrow(
       HealthCheckError,
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown },
+      expect.any(String),
     );
   });
 

@@ -17,7 +17,8 @@ export class GetPermissionUseCase {
   async execute(id: string): Promise<PermissionResponseDto> {
     const permission = await this.permissionRepository.findById(id);
     if (!permission) {
-      throw new EntityNotFoundError('Permission not found', this.logger);
+      this.logger.error({ permissionId: id }, 'Permission not found');
+      throw new EntityNotFoundError('Permission not found');
     }
     return new PermissionResponseDto(permission);
   }

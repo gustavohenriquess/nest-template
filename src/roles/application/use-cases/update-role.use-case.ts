@@ -17,13 +17,18 @@ export class UpdateRoleUseCase {
   async execute(id: string, dto: UpdateRoleDto): Promise<RoleResponseDto> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
-      throw new EntityNotFoundError('Role not found', this.logger);
+      this.logger.error({ roleId: id }, 'Role not found');
+      throw new EntityNotFoundError('Role not found');
     }
 
     if (dto.name && dto.name !== role.name) {
       const existing = await this.roleRepository.findByName(dto.name);
       if (existing) {
-        throw new ConflictError('Role already exists', this.logger);
+        this.logger.error(
+          { roleId: id, roleName: dto.name },
+          'Role already exists',
+        );
+        throw new ConflictError('Role already exists');
       }
     }
 

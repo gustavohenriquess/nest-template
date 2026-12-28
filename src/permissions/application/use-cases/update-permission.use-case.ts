@@ -23,13 +23,18 @@ export class UpdatePermissionUseCase {
   ): Promise<PermissionResponseDto> {
     const permission = await this.permissionRepository.findById(id);
     if (!permission) {
-      throw new EntityNotFoundError('Permission not found', this.logger);
+      this.logger.error({ permissionId: id }, 'Permission not found');
+      throw new EntityNotFoundError('Permission not found');
     }
 
     if (dto.name && dto.name !== permission.name) {
       const existing = await this.permissionRepository.findByName(dto.name);
       if (existing) {
-        throw new ConflictError('Permission already exists', this.logger);
+        this.logger.error(
+          { permissionId: id, permissionName: dto.name },
+          'Permission already exists',
+        );
+        throw new ConflictError('Permission already exists');
       }
     }
 

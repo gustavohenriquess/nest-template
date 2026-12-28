@@ -61,7 +61,8 @@ export class RefreshTokenUseCase {
       await this.refreshTokenRepository.findByToken(tokenHash);
 
     if (!storedToken) {
-      throw new UnauthorizedError('Invalid refresh token', this.logger);
+      this.logger.error('Invalid refresh token');
+      throw new UnauthorizedError('Invalid refresh token');
     }
 
     if (storedToken.isRevoked) {
@@ -93,14 +94,19 @@ export class RefreshTokenUseCase {
         },
         'Refresh token reuse detected — revoking all active sessions and tokens for user',
       );
-      throw new UnauthorizedError(
+      this.logger.error(
+        { userId: storedToken.userId, tokenId: storedToken.id.toString() },
         'Refresh token has been revoked',
-        this.logger,
       );
+      throw new UnauthorizedError('Refresh token has been revoked');
     }
 
     if (!storedToken.isValid) {
-      throw new UnauthorizedError('Refresh token expired', this.logger);
+      this.logger.error(
+        { userId: storedToken.userId, tokenId: storedToken.id.toString() },
+        'Refresh token expired',
+      );
+      throw new UnauthorizedError('Refresh token expired');
     }
 
     const user = await this.userRepository.findWithRolesAndPermissions({
@@ -108,11 +114,16 @@ export class RefreshTokenUseCase {
     });
 
     if (!user) {
-      throw new UnauthorizedError('User not found', this.logger);
+      this.logger.error({ userId: storedToken.userId }, 'User not found');
+      throw new UnauthorizedError('User not found');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenError('Inactive or pending user', this.logger);
+      this.logger.error(
+        { userId: user.id, status: user.status },
+        'Inactive or pending user',
+      );
+      throw new ForbiddenError('Inactive or pending user');
     }
 
     const newJti = randomUUID();
@@ -121,10 +132,11 @@ export class RefreshTokenUseCase {
       : null;
 
     if (storedToken.sessionId && !existingSession?.isActive) {
-      throw new UnauthorizedError(
+      this.logger.error(
+        { userId: user.id, sessionId: storedToken.sessionId },
         'Session has been revoked or expired',
-        this.logger,
       );
+      throw new UnauthorizedError('Session has been revoked or expired');
     }
 
     const sessionId = existingSession
@@ -165,10 +177,11 @@ export class RefreshTokenUseCase {
             },
             'Concurrent refresh token rotation rejected',
           );
-          throw new UnauthorizedError(
+          this.logger.error(
+            { userId: storedToken.userId, tokenId: storedToken.id.toString() },
             'Refresh token has been revoked',
-            this.logger,
           );
+          throw new UnauthorizedError('Refresh token has been revoked');
         }
       },
     });

@@ -18,7 +18,8 @@ export class DeleteUserUseCase {
   async execute(id: string): Promise<void> {
     const user = await this.userRepository.findById(id);
     if (!user) {
-      throw new EntityNotFoundError('User not found', this.logger);
+      this.logger.error({ userId: id }, 'User not found');
+      throw new EntityNotFoundError('User not found');
     }
 
     await this.userRepository.delete(id);

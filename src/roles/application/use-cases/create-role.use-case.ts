@@ -18,7 +18,8 @@ export class CreateRoleUseCase {
   async execute(dto: CreateRoleDto): Promise<RoleResponseDto> {
     const existing = await this.roleRepository.findByName(dto.name);
     if (existing) {
-      throw new ConflictError('Role already exists', this.logger);
+      this.logger.error({ roleName: dto.name }, 'Role already exists');
+      throw new ConflictError('Role already exists');
     }
     const role = new Role(dto);
     const created = await this.roleRepository.create(role, dto.permissionIds);

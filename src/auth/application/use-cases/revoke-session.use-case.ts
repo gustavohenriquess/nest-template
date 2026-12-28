@@ -31,7 +31,8 @@ export class RevokeSessionUseCase {
     const session = await this.sessionRepository.findById(sessionId);
 
     if (!session || !session.isActive || session.userId !== userId) {
-      throw new EntityNotFoundError('Session not found', this.logger);
+      this.logger.error({ userId, sessionId }, 'Session not found');
+      throw new EntityNotFoundError('Session not found');
     }
 
     await this.blacklistRepository.revoke(

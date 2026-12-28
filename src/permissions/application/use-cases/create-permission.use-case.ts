@@ -21,7 +21,11 @@ export class CreatePermissionUseCase {
   async execute(dto: CreatePermissionDto): Promise<PermissionResponseDto> {
     const existing = await this.permissionRepository.findByName(dto.name);
     if (existing) {
-      throw new ConflictError('Permission already exists', this.logger);
+      this.logger.error(
+        { permissionName: dto.name },
+        'Permission already exists',
+      );
+      throw new ConflictError('Permission already exists');
     }
     const permission = new Permission(dto);
     const created = await this.permissionRepository.create(permission);

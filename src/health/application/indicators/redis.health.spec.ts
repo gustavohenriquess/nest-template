@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
 import { HealthCheckError } from '@nestjs/terminus';
 import { RedisHealthIndicator } from './redis.health';
 import { CacheService } from '@/core/cache/cache.service';
@@ -8,7 +9,10 @@ describe('RedisHealthIndicator', () => {
   let mockCacheService: Partial<CacheService>;
   let mockClient: { ping: jest.Mock };
 
+  const logger = { error: jest.fn() };
+
   beforeEach(async () => {
+    logger.error.mockClear();
     mockClient = {
       ping: jest.fn(),
     };
@@ -20,19 +24,15 @@ describe('RedisHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RedisHealthIndicator,
+        {
+          provide: getLoggerToken(RedisHealthIndicator.name),
+          useValue: logger,
+        },
         { provide: CacheService, useValue: mockCacheService },
       ],
     }).compile();
 
     indicator = module.get<RedisHealthIndicator>(RedisHealthIndicator);
-  });
-
-  it('should be defined and constructable', () => {
-    const directInstance = new RedisHealthIndicator(
-      mockCacheService as CacheService,
-    );
-    expect(directInstance).toBeDefined();
-    expect(indicator).toBeDefined();
   });
 
   it('should throw HealthCheckError if client is undefined', async () => {
@@ -59,7 +59,20 @@ describe('RedisHealthIndicator', () => {
   });
 
   it('should throw HealthCheckError if ping rejects', async () => {
-    mockClient.ping.mockRejectedValue(new Error('Connection lost'));
+    const cause = new Error('Connection lost');
+    mockClient.ping.mockRejectedValue(cause);
+
+    await expect(indicator.isHealthy('redis')).rejects.toMatchObject({
+      causes: { redis: { status: 'down', message: 'Connection lost' } },
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: cause },
+      'Redis check failed',
+    );
+  });
+
+  it('should handle non-error rejections', async () => {
+    mockClient.ping.mockRejectedValue('String error');
 
     await expect(indicator.isHealthy('redis')).rejects.toThrow(
       HealthCheckError,

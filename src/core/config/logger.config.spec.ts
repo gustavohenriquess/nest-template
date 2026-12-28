@@ -172,6 +172,11 @@ describe('loggerConfig', () => {
           t.target.includes('pino-pretty'),
         );
         expect(prettyTarget).toBeUndefined();
+        expect(targets).toContainEqual({
+          target: 'pino/file',
+          level: 'info',
+          options: { destination: 1 },
+        });
       });
 
       it('should always include the otlp-http transport', () => {

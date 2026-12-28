@@ -16,7 +16,8 @@ export class GetRoleUseCase {
   async execute(id: string): Promise<RoleResponseDto> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
-      throw new EntityNotFoundError('Role not found', this.logger);
+      this.logger.error({ roleId: id }, 'Role not found');
+      throw new EntityNotFoundError('Role not found');
     }
     return new RoleResponseDto(role);
   }

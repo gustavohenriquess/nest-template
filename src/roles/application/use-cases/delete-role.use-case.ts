@@ -16,7 +16,8 @@ export class DeleteRoleUseCase {
   async execute(id: string): Promise<void> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
-      throw new EntityNotFoundError('Role not found', this.logger);
+      this.logger.error({ roleId: id }, 'Role not found');
+      throw new EntityNotFoundError('Role not found');
     }
     await this.roleRepository.delete(id);
   }

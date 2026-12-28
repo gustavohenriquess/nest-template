@@ -109,10 +109,11 @@ export class LogoutUseCase {
     }
 
     if (!jwtClaims && !effectiveToken) {
-      throw new UnauthorizedError(
+      this.logger.error(
+        { hasAccessToken: Boolean(input.accessToken) },
         'No valid session or refresh token provided',
-        this.logger,
       );
+      throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
     const fallbackExpiresAt = new Date(

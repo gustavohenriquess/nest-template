@@ -86,19 +86,25 @@ export class LoginUseCase {
 
     if (!user) {
       this.emitAuditEvent('FAILED', null, null, metadata);
-      throw new UnauthorizedError('Incorrect email or password', this.logger);
+      this.logger.error('Incorrect email or password');
+      throw new UnauthorizedError('Incorrect email or password');
     }
 
     const isPasswordValid = await argon2.verify(user.password!, dto.password);
 
     if (!isPasswordValid) {
       this.emitAuditEvent('FAILED', user.id, null, metadata);
-      throw new UnauthorizedError('Incorrect email or password', this.logger);
+      this.logger.error({ userId: user.id }, 'Incorrect email or password');
+      throw new UnauthorizedError('Incorrect email or password');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
       this.emitAuditEvent('FAILED', user.id, null, metadata);
-      throw new ForbiddenError('Inactive or pending user', this.logger);
+      this.logger.error(
+        { userId: user.id, status: user.status },
+        'Inactive or pending user',
+      );
+      throw new ForbiddenError('Inactive or pending user');
     }
 
     const maxActiveSessions =

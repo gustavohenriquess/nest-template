@@ -12,6 +12,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
@@ -38,6 +39,8 @@ export class AuthController {
     private readonly getSessionsUseCase: GetSessionsUseCase,
     private readonly revokeSessionUseCase: RevokeSessionUseCase,
     private readonly logoutAllUseCase: LogoutAllUseCase,
+    @InjectPinoLogger(AuthController.name)
+    private readonly logger: PinoLogger,
   ) {}
 
   private getBaseCookieOptions() {
@@ -145,6 +148,7 @@ export class AuthController {
     const refreshToken = this.resolveRefreshToken(dto, req);
 
     if (!refreshToken) {
+      this.logger.error('Refresh token is required');
       throw new UnauthorizedException('Refresh token is required');
     }
 
