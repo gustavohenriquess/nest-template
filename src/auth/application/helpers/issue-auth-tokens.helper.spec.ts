@@ -161,4 +161,46 @@ describe('issueAuthTokens', () => {
       expectedMax,
     );
   });
+
+  it('uses the given jti and persistToken instead of creating the token directly', async () => {
+    const { jwtService, configService, refreshTokenRepository, createMock } =
+      createMocks();
+    const persistToken = jest.fn().mockResolvedValue(undefined);
+
+    const result = await issueAuthTokens({
+      user: buildUser(),
+      sessionId: 'session-4',
+      jti: 'given-jti',
+      jwtService,
+      configService,
+      refreshTokenRepository,
+      persistToken,
+    });
+
+    expect(result.jti).toBe('given-jti');
+    expect(createMock).not.toHaveBeenCalled();
+    expect(persistToken).toHaveBeenCalledWith({
+      tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/) as unknown,
+      userId: 'user-1',
+      sessionId: 'session-4',
+      jti: 'given-jti',
+      expiresAt: result.refreshTokenExpiresAt,
+    });
+  });
+
+  it('propagates a persistence failure', async () => {
+    const { jwtService, configService, refreshTokenRepository, createMock } =
+      createMocks();
+    createMock.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      issueAuthTokens({
+        user: buildUser(),
+        sessionId: 'session-5',
+        jwtService,
+        configService,
+        refreshTokenRepository,
+      }),
+    ).rejects.toThrow('db down');
+  });
 });
