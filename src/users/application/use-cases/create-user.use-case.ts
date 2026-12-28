@@ -14,6 +14,7 @@ export interface CreateUserInput {
   name: string;
   email: string;
   password: string;
+  avatarUrl?: string | null;
 }
 
 @Injectable()
@@ -36,6 +37,7 @@ export class CreateUserUseCase {
       name: input.name,
       email: input.email,
       password: hashedPassword,
+      avatarUrl: input.avatarUrl ?? null,
       status: UserStatus.PENDING,
     });
 

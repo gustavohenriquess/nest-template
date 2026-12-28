@@ -17,8 +17,20 @@ describe('UserDTO Schemas', () => {
       password: 'password123',
     });
     expect(result.success).toBe(true);
+  });
+
+  it('should accept avatarUrl and strip status in CreateUserSchema', () => {
+    const result = CreateUserSchema.safeParse({
+      name: 'John Doe',
+      email: 'test@test.com',
+      password: 'password123',
+      avatarUrl: 'https://example.com/a.png',
+      status: 'ACTIVE',
+    });
+    expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.status).toBe('PENDING');
+      expect(result.data.avatarUrl).toBe('https://example.com/a.png');
+      expect(result.data).not.toHaveProperty('status');
     }
   });
 

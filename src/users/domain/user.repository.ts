@@ -1,11 +1,22 @@
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import { User } from './user.entity';
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 
+/** Fields a user list may be sorted by; the first is the default. */
+export const USER_SORT_FIELDS = ['createdAt', 'name', 'email'] as const;
+export type UserSortField = (typeof USER_SORT_FIELDS)[number];
+
 export interface UserRepository {
   create(user: User): Promise<User>;
-  findAll(page: number, limit: number): Promise<PaginatedResult<User>>;
+  findAll(
+    page: number,
+    limit: number,
+    sort?: ListSort<UserSortField>,
+  ): Promise<PaginatedResult<User>>;
   findById(id: string): Promise<User | null>;
   findWithRolesAndPermissions(
     where: { id: string } | { email: string },

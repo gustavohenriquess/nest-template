@@ -7,6 +7,8 @@ import {
   Param,
   Delete,
   Query,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -16,10 +18,19 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { ErrorResponseDto } from '@/core/dto/api-response.dto';
+import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
-import { CreateRoleDto, RoleResponseDto, UpdateRoleDto } from '../dto/role.dto';
+import { Cache } from '@/core/cache/decorators/cache.decorator';
+import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
+import {
+  CreateRoleDto,
+  RoleResponseDto,
+  RolesQueryDto,
+  UpdateRoleDto,
+} from '../dto/role.dto';
 import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
 import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
 import { GetRoleUseCase } from '../../application/use-cases/get-role.use-case';
@@ -29,8 +40,21 @@ import { DeleteRoleUseCase } from '../../application/use-cases/delete-role.use-c
 @ApiTags('Roles')
 @ApiBearerAuth()
 @ApiCookieAuth()
-@ApiResponse({ status: 401, description: 'Unauthorized' })
-@ApiResponse({ status: 403, description: 'Requires the ADMIN role' })
+@ApiResponse({
+  status: 400,
+  description: 'Validation failed',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 401,
+  description: 'Unauthorized',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 403,
+  description: 'Requires the ADMIN role',
+  type: ErrorResponseDto,
+})
 @Roles('ADMIN')
 @Controller({
   path: 'roles',
@@ -46,10 +70,19 @@ export class RolesController {
   ) {}
 
   @Post()
+  @InvalidateCache('roles')
   @ApiOperation({ summary: 'Create a role' })
-  @ApiResponse({ status: 201, type: RoleResponseDto })
-  @ApiResponse({ status: 404, description: 'Permission not found' })
-  @ApiResponse({ status: 409, description: 'Role already exists' })
+  @ApiEnvelopedResponse(RoleResponseDto, HttpStatus.CREATED)
+  @ApiResponse({
+    status: 404,
+    description: 'Permission not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Role already exists',
+    type: ErrorResponseDto,
+  })
   async create(@Body() createRoleDto: CreateRoleDto) {
     return new RoleResponseDto(
       await this.createRoleUseCase.execute(createRoleDto),
@@ -57,12 +90,14 @@ export class RolesController {
   }
 
   @Get()
+  @Cache('roles')
   @ApiOperation({ summary: 'Get paginated list of roles' })
-  @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  @ApiPaginatedResponse(RoleResponseDto)
+  async findAll(@Query() query: RolesQueryDto) {
     const { items, total } = await this.getRolesUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new RoleResponseDto(item)),
@@ -73,18 +108,32 @@ export class RolesController {
   }
 
   @Get(':id')
+  @Cache('roles')
   @ApiOperation({ summary: 'Get a role by ID' })
-  @ApiResponse({ status: 200, type: RoleResponseDto })
-  @ApiResponse({ status: 404, description: 'Role not found' })
+  @ApiEnvelopedResponse(RoleResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'Role not found',
+    type: ErrorResponseDto,
+  })
   async findOne(@Param() { id }: UuidParamDto) {
     return new RoleResponseDto(await this.getRoleUseCase.execute(id));
   }
 
   @Patch(':id')
+  @InvalidateCache('roles')
   @ApiOperation({ summary: 'Update a role' })
-  @ApiResponse({ status: 200, type: RoleResponseDto })
-  @ApiResponse({ status: 404, description: 'Role or permission not found' })
-  @ApiResponse({ status: 409, description: 'Role already exists' })
+  @ApiEnvelopedResponse(RoleResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'Role or permission not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Role already exists',
+    type: ErrorResponseDto,
+  })
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updateRoleDto: UpdateRoleDto,
@@ -95,12 +144,26 @@ export class RolesController {
   }
 
   @Delete(':id')
+  @InvalidateCache('roles')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a role' })
-  @ApiResponse({ status: 200, description: 'Role deleted' })
-  @ApiResponse({ status: 400, description: 'ADMIN role cannot be deleted' })
-  @ApiResponse({ status: 404, description: 'Role not found' })
-  @ApiResponse({ status: 409, description: 'Role is in use' })
-  remove(@Param() { id }: UuidParamDto) {
-    return this.deleteRoleUseCase.execute(id);
+  @ApiResponse({ status: 204, description: 'Role deleted' })
+  @ApiResponse({
+    status: 400,
+    description: 'ADMIN role cannot be deleted',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Role not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Role is in use',
+    type: ErrorResponseDto,
+  })
+  async remove(@Param() { id }: UuidParamDto) {
+    await this.deleteRoleUseCase.execute(id);
   }
 }

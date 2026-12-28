@@ -39,8 +39,7 @@ describe('TransformInterceptor', () => {
     reflector = {
       getAllAndOverride: jest.fn(),
     } as unknown as Reflector;
-    interceptor = new TransformInterceptor();
-    (interceptor as unknown as { reflector: Reflector }).reflector = reflector;
+    interceptor = new TransformInterceptor(reflector);
     executionContext = {
       getType: jest.fn().mockReturnValue('http'),
       switchToHttp: jest.fn().mockReturnThis(),
@@ -76,6 +75,32 @@ describe('TransformInterceptor', () => {
           filters: { search: 'term' },
         },
       });
+      done();
+    });
+  });
+
+  it('should read the status code after the handler runs', (done) => {
+    const response = { statusCode: 200 };
+    (executionContext.switchToHttp().getResponse as jest.Mock).mockReturnValue(
+      response,
+    );
+    callHandler.handle = jest.fn().mockImplementation(() => {
+      response.statusCode = 201;
+      return of('created');
+    });
+    interceptor.intercept(executionContext, callHandler).subscribe((result) => {
+      expect(result?.meta.statusCode).toBe(201);
+      done();
+    });
+  });
+
+  it('should not wrap a 204 response', (done) => {
+    (executionContext.switchToHttp().getResponse as jest.Mock).mockReturnValue({
+      statusCode: 204,
+    });
+    callHandler.handle = jest.fn().mockReturnValue(of(undefined));
+    interceptor.intercept(executionContext, callHandler).subscribe((result) => {
+      expect(result).toBeUndefined();
       done();
     });
   });

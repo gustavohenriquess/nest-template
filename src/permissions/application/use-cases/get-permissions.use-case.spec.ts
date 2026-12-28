@@ -15,6 +15,6 @@ describe('GetPermissionsUseCase', () => {
     permissionRepository.findAll.mockResolvedValue(page);
 
     await expect(useCase.execute(2, 10)).resolves.toEqual(page);
-    expect(permissionRepository.findAll).toHaveBeenCalledWith(2, 10);
+    expect(permissionRepository.findAll).toHaveBeenCalledWith(2, 10, undefined);
   });
 });

@@ -7,6 +7,8 @@ import {
   Param,
   Delete,
   Query,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -16,13 +18,18 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { ErrorResponseDto } from '@/core/dto/api-response.dto';
+import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
+import { Cache } from '@/core/cache/decorators/cache.decorator';
+import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
   PermissionResponseDto,
+  PermissionsQueryDto,
 } from '../dto/permission.dto';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -33,8 +40,21 @@ import { DeletePermissionUseCase } from '../../application/use-cases/delete-perm
 @ApiTags('Permissions')
 @ApiBearerAuth()
 @ApiCookieAuth()
-@ApiResponse({ status: 401, description: 'Unauthorized' })
-@ApiResponse({ status: 403, description: 'Requires the ADMIN role' })
+@ApiResponse({
+  status: 400,
+  description: 'Validation failed',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 401,
+  description: 'Unauthorized',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 403,
+  description: 'Requires the ADMIN role',
+  type: ErrorResponseDto,
+})
 @Roles('ADMIN')
 @Controller({
   path: 'permissions',
@@ -50,9 +70,14 @@ export class PermissionsController {
   ) {}
 
   @Post()
+  @InvalidateCache('permissions')
   @ApiOperation({ summary: 'Create a permission' })
-  @ApiResponse({ status: 201, type: PermissionResponseDto })
-  @ApiResponse({ status: 409, description: 'Permission already exists' })
+  @ApiEnvelopedResponse(PermissionResponseDto, HttpStatus.CREATED)
+  @ApiResponse({
+    status: 409,
+    description: 'Permission already exists',
+    type: ErrorResponseDto,
+  })
   async create(@Body() createPermissionDto: CreatePermissionDto) {
     return new PermissionResponseDto(
       await this.createPermissionUseCase.execute(createPermissionDto),
@@ -60,12 +85,14 @@ export class PermissionsController {
   }
 
   @Get()
+  @Cache('permissions')
   @ApiOperation({ summary: 'Get paginated list of permissions' })
-  @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  @ApiPaginatedResponse(PermissionResponseDto)
+  async findAll(@Query() query: PermissionsQueryDto) {
     const { items, total } = await this.getPermissionsUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new PermissionResponseDto(item)),
@@ -76,9 +103,14 @@ export class PermissionsController {
   }
 
   @Get(':id')
+  @Cache('permissions')
   @ApiOperation({ summary: 'Get a permission by ID' })
-  @ApiResponse({ status: 200, type: PermissionResponseDto })
-  @ApiResponse({ status: 404, description: 'Permission not found' })
+  @ApiEnvelopedResponse(PermissionResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'Permission not found',
+    type: ErrorResponseDto,
+  })
   async findOne(@Param() { id }: UuidParamDto) {
     return new PermissionResponseDto(
       await this.getPermissionUseCase.execute(id),
@@ -86,10 +118,19 @@ export class PermissionsController {
   }
 
   @Patch(':id')
+  @InvalidateCache('permissions', 'roles')
   @ApiOperation({ summary: 'Update a permission' })
-  @ApiResponse({ status: 200, type: PermissionResponseDto })
-  @ApiResponse({ status: 404, description: 'Permission not found' })
-  @ApiResponse({ status: 409, description: 'Permission already exists' })
+  @ApiEnvelopedResponse(PermissionResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'Permission not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Permission already exists',
+    type: ErrorResponseDto,
+  })
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
@@ -100,11 +141,21 @@ export class PermissionsController {
   }
 
   @Delete(':id')
+  @InvalidateCache('permissions', 'roles')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a permission' })
-  @ApiResponse({ status: 200, description: 'Permission deleted' })
-  @ApiResponse({ status: 404, description: 'Permission not found' })
-  @ApiResponse({ status: 409, description: 'Permission is in use' })
-  remove(@Param() { id }: UuidParamDto) {
-    return this.deletePermissionUseCase.execute(id);
+  @ApiResponse({ status: 204, description: 'Permission deleted' })
+  @ApiResponse({
+    status: 404,
+    description: 'Permission not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Permission is in use',
+    type: ErrorResponseDto,
+  })
+  async remove(@Param() { id }: UuidParamDto) {
+    await this.deletePermissionUseCase.execute(id);
   }
 }

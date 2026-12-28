@@ -17,10 +17,17 @@ import {
   ApiOperation,
   ApiResponse,
 } from '@nestjs/swagger';
-import { CreateUserDto, UpdateUserDto, UserResponseDto } from '../dto/user.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import {
+  CreateUserDto,
+  UpdateUserDto,
+  UserResponseDto,
+  UsersQueryDto,
+} from '../dto/user.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
+import { ErrorResponseDto } from '@/core/dto/api-response.dto';
+import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
 import { GetUserUseCase } from '../../application/use-cases/get-user.use-case';
@@ -33,6 +40,21 @@ import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decora
 @ApiTags('Users')
 @ApiBearerAuth()
 @ApiCookieAuth()
+@ApiResponse({
+  status: 400,
+  description: 'Validation failed',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 401,
+  description: 'Unauthorized',
+  type: ErrorResponseDto,
+})
+@ApiResponse({
+  status: 403,
+  description: 'Requires the ADMIN role',
+  type: ErrorResponseDto,
+})
 @Roles('ADMIN')
 @Controller({
   path: 'users',
@@ -48,9 +70,14 @@ export class UsersController {
   ) {}
 
   @Post()
-  @InvalidateCache()
+  @InvalidateCache('users')
   @ApiOperation({ summary: 'Create a new user' })
-  @ApiResponse({ status: 201, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto, HttpStatus.CREATED)
+  @ApiResponse({
+    status: 409,
+    description: 'Email is already in use',
+    type: ErrorResponseDto,
+  })
   async create(@Body() createUserDto: CreateUserDto) {
     return new UserResponseDto(
       await this.createUserUseCase.execute(createUserDto),
@@ -58,13 +85,14 @@ export class UsersController {
   }
 
   @Get()
-  @Cache()
+  @Cache('users')
   @ApiOperation({ summary: 'Get paginated list of users' })
-  @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  @ApiPaginatedResponse(UserResponseDto)
+  async findAll(@Query() query: UsersQueryDto) {
     const { items, total } = await this.getUsersUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new UserResponseDto(item)),
@@ -75,17 +103,32 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Cache()
+  @Cache('users')
   @ApiOperation({ summary: 'Get a user by ID' })
-  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'User not found',
+    type: ErrorResponseDto,
+  })
   async findOne(@Param() { id }: UuidParamDto) {
     return new UserResponseDto(await this.getUserUseCase.execute(id));
   }
 
   @Patch(':id')
-  @InvalidateCache()
+  @InvalidateCache('users')
   @ApiOperation({ summary: 'Update a user' })
-  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto)
+  @ApiResponse({
+    status: 404,
+    description: 'User not found',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Email is already in use',
+    type: ErrorResponseDto,
+  })
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updateUserDto: UpdateUserDto,
@@ -96,10 +139,15 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @InvalidateCache()
+  @InvalidateCache('users')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Soft delete a user' })
   @ApiResponse({ status: 204, description: 'User deleted successfully' })
+  @ApiResponse({
+    status: 404,
+    description: 'User not found',
+    type: ErrorResponseDto,
+  })
   async remove(@Param() { id }: UuidParamDto) {
     await this.deleteUserUseCase.execute(id);
   }

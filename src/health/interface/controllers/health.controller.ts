@@ -1,4 +1,5 @@
 import { Controller, Get, Inject } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiKey } from '@/core/auth/decorators/api-key.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
@@ -33,15 +34,23 @@ export class HealthController {
   private readonly health: HealthCheckService;
   private readonly memory: MemoryHealthIndicator;
   private readonly integrations: HealthIntegrations;
+  private readonly heapLimitBytes: number;
+  private readonly rssLimitBytes: number;
 
   constructor(
     health: HealthCheckService,
     memory: MemoryHealthIndicator,
     @Inject(HEALTH_INTEGRATIONS) integrations: HealthIntegrations,
+    configService: ConfigService,
   ) {
     this.health = health;
     this.memory = memory;
     this.integrations = integrations;
+    const MB = 1024 * 1024;
+    this.heapLimitBytes =
+      (configService.get<number>('HEALTH_MEMORY_HEAP_MB') ?? 512) * MB;
+    this.rssLimitBytes =
+      (configService.get<number>('HEALTH_MEMORY_RSS_MB') ?? 1024) * MB;
   }
 
   @Public()
@@ -61,8 +70,8 @@ export class HealthController {
   @ResponseMeta({ module: 'health', severity: 'low' })
   handle() {
     return this.health.check([
-      () => this.memory.checkHeap('memory_heap', 8000 * 1024 * 1024),
-      () => this.memory.checkRSS('memory_rss', 8000 * 1024 * 1024),
+      () => this.memory.checkHeap('memory_heap', this.heapLimitBytes),
+      () => this.memory.checkRSS('memory_rss', this.rssLimitBytes),
     ]);
   }
 

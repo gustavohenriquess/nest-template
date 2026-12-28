@@ -129,7 +129,7 @@ describe('CacheInterceptor', () => {
       (mockReflector.get as jest.Mock).mockImplementation(
         (metadataKey: string) => {
           if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
-            return { key: 'custom_key' };
+            return { keys: ['custom_key', 'other_key'] };
           }
           return undefined;
         },
@@ -145,13 +145,16 @@ describe('CacheInterceptor', () => {
       expect(mockCacheService.incrementNamespaceVersion).toHaveBeenCalledWith(
         'custom_key',
       );
+      expect(mockCacheService.incrementNamespaceVersion).toHaveBeenCalledWith(
+        'other_key',
+      );
     });
 
     it('should invalidate auto key', async () => {
       (mockReflector.get as jest.Mock).mockImplementation(
         (metadataKey: string) => {
           if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
-            return {}; // no explicit key
+            return { keys: [] }; // no explicit key
           }
           return undefined;
         },
@@ -227,7 +230,7 @@ describe('CacheInterceptor', () => {
       (mockReflector.get as jest.Mock).mockImplementation(
         (metadataKey: string) => {
           if (metadataKey === CACHE_METADATA_KEY) {
-            return {}; // no explicit key or ttl
+            return { keys: [] }; // no explicit key or ttl
           }
           return undefined;
         },

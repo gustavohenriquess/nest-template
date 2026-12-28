@@ -15,6 +15,6 @@ describe('GetUsersUseCase', () => {
     userRepository.findAll.mockResolvedValue(page);
 
     await expect(useCase.execute(2, 10)).resolves.toEqual(page);
-    expect(userRepository.findAll).toHaveBeenCalledWith(2, 10);
+    expect(userRepository.findAll).toHaveBeenCalledWith(2, 10, undefined);
   });
 });

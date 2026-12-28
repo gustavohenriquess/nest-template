@@ -1,7 +1,11 @@
 import {
   PaginationQuerySchema,
   PaginationQueryDto,
+  createPaginationQuerySchema,
+  createPaginationQueryDto,
 } from './pagination-query.dto';
+import { ZOD_SCHEMA_KEY } from '../decorators/zod.decorator';
+import type { ZodType } from 'zod';
 
 describe('PaginationQueryDto', () => {
   it('should instantiate the class correctly', () => {
@@ -15,6 +19,7 @@ describe('PaginationQueryDto', () => {
       expect(result).toEqual({
         page: 1,
         limit: 10,
+        sortBy: 'createdAt',
         sortOrder: 'desc',
       });
     });
@@ -27,6 +32,7 @@ describe('PaginationQueryDto', () => {
       expect(result).toEqual({
         page: 5,
         limit: 50,
+        sortBy: 'createdAt',
         sortOrder: 'desc',
       });
     });
@@ -58,11 +64,40 @@ describe('PaginationQueryDto', () => {
       });
     });
 
+    it('should reject a sortBy outside the whitelist', () => {
+      const schema = createPaginationQuerySchema(['createdAt', 'name']);
+      expect(schema.parse({ sortBy: 'name' }).sortBy).toBe('name');
+      expect(schema.safeParse({ sortBy: 'password' }).success).toBe(false);
+    });
+
     it('should fail if sortOrder is invalid', () => {
       const result = PaginationQuerySchema.safeParse({
         sortOrder: 'invalid_order',
       });
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe('createPaginationQueryDto', () => {
+    it('should validate with the shared pagination and the given whitelist', () => {
+      class ItemsQueryDto extends createPaginationQueryDto([
+        'createdAt',
+        'name',
+      ]) {}
+      const schema = Reflect.getMetadata(
+        ZOD_SCHEMA_KEY,
+        ItemsQueryDto,
+      ) as ZodType;
+
+      expect(schema.parse({})).toEqual({
+        page: 1,
+        limit: 10,
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      });
+      expect(schema.safeParse({ sortBy: 'name' }).success).toBe(true);
+      expect(schema.safeParse({ sortBy: 'email' }).success).toBe(false);
+      expect(schema.safeParse({ limit: 101 }).success).toBe(false);
     });
   });
 });

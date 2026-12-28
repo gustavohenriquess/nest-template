@@ -145,7 +145,20 @@ describe('PrismaUserRepository', () => {
         skip: 0,
         take: 10,
         where: { deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         omit: { password: true },
+      }),
+    );
+  });
+
+  it('should sort users by the requested field, with id as tiebreaker', async () => {
+    prismaService.user.findMany.mockResolvedValue([]);
+    prismaService.user.count.mockResolvedValue(0);
+
+    await repository.findAll(1, 10, { sortBy: 'email', sortOrder: 'asc' });
+    expect(prismaService.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ email: 'asc' }, { id: 'asc' }],
       }),
     );
   });

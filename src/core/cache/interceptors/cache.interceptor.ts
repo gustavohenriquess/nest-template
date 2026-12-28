@@ -59,10 +59,16 @@ export class CacheInterceptor implements NestInterceptor {
     if (invalidateMetadata) {
       // Invalidate before responding, so a read right after the write
       // cannot get the stale cached response
-      const namespace = invalidateMetadata.key || controller.name;
+      const namespaces = invalidateMetadata.keys?.length
+        ? invalidateMetadata.keys
+        : [controller.name];
       return next.handle().pipe(
         mergeMap(async (response: unknown) => {
-          await this.cacheService.incrementNamespaceVersion(namespace);
+          await Promise.all(
+            namespaces.map((namespace) =>
+              this.cacheService.incrementNamespaceVersion(namespace),
+            ),
+          );
           return response;
         }),
       );

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
+import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { PERMISSION_SORT_FIELDS } from '../../domain/permission.repository';
 import { Permission } from '../../domain/permission.entity';
 
 export const createPermissionSchema = z.object({
@@ -15,8 +17,8 @@ export class CreatePermissionDto {
   @ApiProperty()
   name!: string;
 
-  @ApiPropertyOptional()
-  description?: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description?: string | null;
 }
 
 @UseZodSchema(updatePermissionSchema)
@@ -24,8 +26,8 @@ export class UpdatePermissionDto {
   @ApiPropertyOptional()
   name?: string;
 
-  @ApiPropertyOptional()
-  description?: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description?: string | null;
 }
 
 export class PermissionResponseDto {
@@ -35,8 +37,8 @@ export class PermissionResponseDto {
   @ApiProperty()
   name!: string;
 
-  @ApiPropertyOptional()
-  description?: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  description!: string | null;
 
   @ApiProperty()
   createdAt!: Date;
@@ -47,8 +49,12 @@ export class PermissionResponseDto {
   constructor(permission: Permission) {
     this.id = permission.id;
     this.name = permission.name;
-    this.description = permission.description;
+    this.description = permission.description ?? null;
     this.createdAt = permission.createdAt!;
     this.updatedAt = permission.updatedAt!;
   }
 }
+
+export class PermissionsQueryDto extends createPaginationQueryDto(
+  PERMISSION_SORT_FIELDS,
+) {}

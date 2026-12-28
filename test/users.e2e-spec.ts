@@ -79,6 +79,23 @@ describe('UsersController (e2e)', () => {
     expect(res.body.data.status).toBe('PENDING');
   });
 
+  it('/api/v1/users (POST) - should save avatarUrl and ignore status (always PENDING)', async () => {
+    const res = await request(app.getHttpServer() as never)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        password: 'Password123!',
+        avatarUrl: 'https://example.com/jane.png',
+        status: 'ACTIVE',
+      })
+      .expect(201);
+
+    expect(res.body.data.avatarUrl).toBe('https://example.com/jane.png');
+    expect(res.body.data.status).toBe('PENDING');
+  });
+
   it('/api/v1/users (GET) - should return paginated users', async () => {
     await prismaService.user.create({
       data: {
@@ -97,6 +114,29 @@ describe('UsersController (e2e)', () => {
     expect(res.body.data.length).toBeGreaterThanOrEqual(1);
     expect(res.body.meta.pagination.total).toBeGreaterThanOrEqual(1);
     expect(res.body.meta.pagination.page).toBe(1);
+  });
+
+  it('/api/v1/users (GET) - should sort by a whitelisted field and reject others', async () => {
+    await prismaService.user.createMany({
+      data: [
+        { name: 'Zed', email: 'zed@example.com', password: 'hashed' },
+        { name: 'Amy', email: 'amy@example.com', password: 'hashed' },
+      ],
+    });
+
+    const asc = await request(app.getHttpServer() as never)
+      .get('/api/v1/users?sortBy=name&sortOrder=asc')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const names = (asc.body.data as { name: string }[]).map(
+      (user) => user.name,
+    );
+    expect(names.indexOf('Amy')).toBeLessThan(names.indexOf('Zed'));
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users?sortBy=password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
   });
 
   it('/api/v1/users/:id (PATCH) - should update user', async () => {

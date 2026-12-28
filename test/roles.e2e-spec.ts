@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { CacheInterceptor } from '@/core/cache/interceptors/cache.interceptor';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import * as argon2 from 'argon2';
@@ -142,7 +143,7 @@ describe('RolesController (e2e)', () => {
     await request(app.getHttpServer() as never)
       .delete(`/api/v1/roles/${role.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+      .expect(204);
 
     const deleted = await prismaService.role.findUnique({
       where: { id: role.id },
@@ -181,6 +182,25 @@ describe('RolesController (e2e)', () => {
       .delete(`/api/v1/roles/${role.id}`)
       .set('Authorization', `Bearer ${basicToken}`)
       .expect(403);
+  });
+
+  it('should authorize before the cache interceptor runs', async () => {
+    const intercept = jest.spyOn(CacheInterceptor.prototype, 'intercept');
+    try {
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/roles')
+        .set('Authorization', `Bearer ${basicToken}`)
+        .expect(403);
+      expect(intercept).not.toHaveBeenCalled();
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/roles')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(intercept).toHaveBeenCalledTimes(1);
+    } finally {
+      intercept.mockRestore();
+    }
   });
 
   it('should return 404 when permissionIds do not exist', async () => {
@@ -235,5 +255,29 @@ describe('RolesController (e2e)', () => {
       .get('/api/v1/roles?page=0')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(400);
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/roles?sortBy=description')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
+  it('/api/v1/roles (GET) - should sort by name', async () => {
+    await prismaService.role.createMany({
+      data: [{ name: 'SORT_B_ROLE' }, { name: 'SORT_A_ROLE' }],
+    });
+    const names = async (sortOrder: string) => {
+      const res = await request(app.getHttpServer() as never)
+        .get(`/api/v1/roles?sortBy=name&sortOrder=${sortOrder}&limit=100`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      return (res.body.data as { name: string }[]).map((item) => item.name);
+    };
+
+    const asc = await names('asc');
+    expect(asc.indexOf('SORT_A_ROLE')).toBeLessThan(asc.indexOf('SORT_B_ROLE'));
+    const desc = await names('desc');
+    expect(desc.indexOf('SORT_B_ROLE')).toBeLessThan(
+      desc.indexOf('SORT_A_ROLE'),
+    );
   });
 });

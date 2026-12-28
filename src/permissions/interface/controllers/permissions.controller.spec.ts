@@ -62,10 +62,18 @@ describe('PermissionsController', () => {
       items: [{ id: '1', name: 'Test' }],
       total: 11,
     });
-    const result = await controller.findAll({ page: 1, limit: 10 });
+    const result = await controller.findAll({
+      page: 1,
+      limit: 10,
+      sortBy: 'name',
+      sortOrder: 'asc',
+    });
     expect(result.data[0]).toBeInstanceOf(PermissionResponseDto);
     expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
-    expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10);
+    expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10, {
+      sortBy: 'name',
+      sortOrder: 'asc',
+    });
   });
 
   it('should get one permission', async () => {

@@ -35,7 +35,12 @@ describe('UsersController', () => {
   });
 
   it('should call get users use case', async () => {
-    const dto = { page: 1, limit: 10 };
+    const dto = {
+      page: 1,
+      limit: 10,
+      sortBy: 'email' as const,
+      sortOrder: 'asc' as const,
+    };
     getUsersUseCase.execute.mockResolvedValue({
       items: [{ id: '1', name: 'Test', password: 'hash' }],
       total: 11,
@@ -45,7 +50,10 @@ describe('UsersController', () => {
     expect(result.data[0]).toBeInstanceOf(UserResponseDto);
     expect(result.data[0]).not.toHaveProperty('password');
     expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
-    expect(getUsersUseCase.execute).toHaveBeenCalledWith(1, 10);
+    expect(getUsersUseCase.execute).toHaveBeenCalledWith(1, 10, {
+      sortBy: 'email',
+      sortOrder: 'asc',
+    });
   });
 
   it('should call get user use case', async () => {

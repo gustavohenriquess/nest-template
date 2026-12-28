@@ -1,9 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { EntityNotFoundError } from '@/core/errors/domain.error';
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { UserRepository } from '../../../domain/user.repository';
+import type {
+  UserRepository,
+  UserSortField,
+} from '../../../domain/user.repository';
 import { User, UserStatus } from '../../../domain/user.entity';
 
 @Injectable()
@@ -24,7 +30,14 @@ export class PrismaUserRepository implements UserRepository {
     return this.mapToDomain(created);
   }
 
-  async findAll(page: number, limit: number): Promise<PaginatedResult<User>> {
+  async findAll(
+    page: number,
+    limit: number,
+    { sortBy, sortOrder }: ListSort<UserSortField> = {
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    },
+  ): Promise<PaginatedResult<User>> {
     const where = { deletedAt: null };
     const [total, users] = await Promise.all([
       this.prisma.user.count({ where }),
@@ -32,7 +45,8 @@ export class PrismaUserRepository implements UserRepository {
         where,
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        // id breaks ties, so pages never overlap or skip rows
+        orderBy: [{ [sortBy]: sortOrder }, { id: 'asc' }],
         omit: { password: true },
       }),
     ]);
