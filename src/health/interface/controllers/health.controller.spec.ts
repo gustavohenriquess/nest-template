@@ -61,6 +61,29 @@ describe('HealthController', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(health.check).toHaveBeenCalled();
     });
+
+    it('should check memory against the configured limits', async () => {
+      const memory = { checkHeap: jest.fn(), checkRSS: jest.fn() };
+      const config = {
+        get: (key: string) => ({ HEALTH_MEMORY_HEAP_MB: 256 })[key],
+      } as unknown as ConfigService;
+      const configured = new HealthController(
+        health,
+        memory as unknown as MemoryHealthIndicator,
+        integrations,
+        config,
+      );
+      health.check.mockImplementation(async (fns: Array<() => unknown>) => {
+        for (const fn of fns) await fn();
+        return { status: 'ok', details: {} } as HealthCheckResult;
+      });
+
+      await configured.handle();
+
+      const MB = 1024 * 1024;
+      expect(memory.checkHeap).toHaveBeenCalledWith('memory_heap', 256 * MB);
+      expect(memory.checkRSS).toHaveBeenCalledWith('memory_rss', 1024 * MB);
+    });
   });
 
   describe('handleIntegrations', () => {

@@ -15,6 +15,9 @@ export const envSchema = z.object({
   AUTH_MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).default(5),
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
+  // GET /health fails when the process goes over these limits (MB)
+  HEALTH_MEMORY_HEAP_MB: z.coerce.number().int().positive().default(512),
+  HEALTH_MEMORY_RSS_MB: z.coerce.number().int().positive().default(1024),
 
   // OTEL & Monitoring (Throttler)
   THROTTLE_TTL: z.coerce.number().default(60000), // ms
