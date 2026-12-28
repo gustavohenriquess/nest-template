@@ -19,13 +19,16 @@ async function bootstrap() {
     bufferLogs: true,
   });
   const logger = app.get(Logger);
-  // Register global error handlers using the injected logger
-  process.on('unhandledRejection', (reason, promise) => {
-    logger.error('Unhandled Rejection', { promise, reason });
+  // Process state is unknown after these errors, so log and exit; the
+  // orchestrator restarts the container. Last argument is the log context.
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ err: reason }, 'Unhandled rejection', 'Process');
+    process.exit(1);
   });
 
   process.on('uncaughtException', (err, origin) => {
-    logger.error('Caught exception', { err, origin });
+    logger.error({ err, origin }, 'Uncaught exception', 'Process');
+    process.exit(1);
   });
 
   // Use the injected logger for NestJS logging
