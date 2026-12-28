@@ -374,5 +374,21 @@ describe('AuthController', () => {
       });
       expect(mockResponse.clearCookie).not.toHaveBeenCalled();
     });
+
+    it('should treat a missing body on logoutAll as exceptCurrent false', async () => {
+      logoutAllUseCase.execute.mockResolvedValue(undefined);
+      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+
+      await controller.logoutAll(
+        userSession,
+        undefined as unknown as { exceptCurrent: boolean },
+        mockResponse,
+      );
+
+      expect(logoutAllUseCase.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ exceptCurrent: false }),
+      );
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(3);
+    });
   });
 });
