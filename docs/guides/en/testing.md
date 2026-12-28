@@ -17,7 +17,7 @@ E2E tests simulate real HTTP requests against the fully compiled NestJS applicat
 
 ### Database Isolation
 E2E tests should NEVER run against the development database.
-1. The `.env.test` (or dynamic setup) overrides the database URL to point to a test database.
+1. `test/.env.e2e` points the suite at the disposable `postgres-test` service (port 5433, database `nest_test`); CI runs the same service.
 2. We clean the tables before every suite to prevent state leakage between tests.
 
 ### Mocking External Providers (GCP)
@@ -26,6 +26,7 @@ Check `test/utils/e2e-helper.ts`. The `E2EHelper` intercepts the dependency inje
 
 **Run E2E Tests:**
 ```bash
+npm run test:e2e:db   # starts postgres-test and applies migrations
 npm run test:e2e
 ```
 
