@@ -159,6 +159,7 @@ describe('PrismaUserRepository', () => {
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
         data: { name: 'New' },
+        omit: { password: true },
       }),
     );
   });

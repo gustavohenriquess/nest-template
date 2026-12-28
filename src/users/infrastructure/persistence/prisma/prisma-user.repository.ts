@@ -88,6 +88,7 @@ export class PrismaUserRepository implements UserRepository {
           avatarUrl: user.avatarUrl,
           status: user.status,
         },
+        omit: { password: true },
       })
       .catch(rethrowNotFound);
     return this.mapToDomain(updated);

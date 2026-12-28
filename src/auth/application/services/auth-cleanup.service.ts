@@ -8,7 +8,9 @@ import {
 import { CacheService } from '@/core/cache/cache.service';
 
 const LOCK_KEY = 'lock:auth-token-cleanup';
-// Longer than a normal run; if a replica dies holding it, it frees itself
+// Longer than a normal run; if a replica dies holding it, it frees itself.
+// No renewal: cleanup is idempotent (it only deletes expired rows), so a run
+// that outlives the TTL can at most overlap another one and cause contention
 const LOCK_TTL_MS = 10 * 60 * 1000;
 // Deletes the lock only if this run still owns it
 const RELEASE_LOCK_SCRIPT =
