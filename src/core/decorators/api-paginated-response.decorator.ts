@@ -1,21 +1,34 @@
 import { applyDecorators, Type } from '@nestjs/common';
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from '@nestjs/swagger';
-import { PaginatedResponseDto } from '../dto/paginated-response.dto';
+import { MetaDto } from '../dto/api-response.dto';
+import { PaginationMeta } from '../dto/paginated-response.dto';
 
-/** Documents a 200 paginated list whose `data` items are `model`. */
+/**
+ * Documents a 200 paginated list the way TransformInterceptor sends it:
+ * `{ meta: MetaDto + pagination, data: model[] }`.
+ */
 export const ApiPaginatedResponse = (model: Type) =>
   applyDecorators(
-    ApiExtraModels(PaginatedResponseDto, model),
+    ApiExtraModels(MetaDto, PaginationMeta, model),
     ApiOkResponse({
       schema: {
-        allOf: [
-          { $ref: getSchemaPath(PaginatedResponseDto) },
-          {
-            properties: {
-              data: { type: 'array', items: { $ref: getSchemaPath(model) } },
-            },
+        type: 'object',
+        required: ['meta', 'data'],
+        properties: {
+          meta: {
+            allOf: [
+              { $ref: getSchemaPath(MetaDto) },
+              {
+                type: 'object',
+                required: ['pagination'],
+                properties: {
+                  pagination: { $ref: getSchemaPath(PaginationMeta) },
+                },
+              },
+            ],
           },
-        ],
+          data: { type: 'array', items: { $ref: getSchemaPath(model) } },
+        },
       },
     }),
   );

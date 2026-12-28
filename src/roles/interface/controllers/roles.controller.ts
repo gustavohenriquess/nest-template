@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
@@ -58,7 +59,7 @@ export class RolesController {
   @Post()
   @InvalidateCache('roles')
   @ApiOperation({ summary: 'Create a role' })
-  @ApiResponse({ status: 201, type: RoleResponseDto })
+  @ApiEnvelopedResponse(RoleResponseDto, HttpStatus.CREATED)
   @ApiResponse({ status: 404, description: 'Permission not found' })
   @ApiResponse({ status: 409, description: 'Role already exists' })
   async create(@Body() createRoleDto: CreateRoleDto) {
@@ -88,7 +89,7 @@ export class RolesController {
   @Get(':id')
   @Cache('roles')
   @ApiOperation({ summary: 'Get a role by ID' })
-  @ApiResponse({ status: 200, type: RoleResponseDto })
+  @ApiEnvelopedResponse(RoleResponseDto)
   @ApiResponse({ status: 404, description: 'Role not found' })
   async findOne(@Param() { id }: UuidParamDto) {
     return new RoleResponseDto(await this.getRoleUseCase.execute(id));
@@ -97,7 +98,7 @@ export class RolesController {
   @Patch(':id')
   @InvalidateCache('roles')
   @ApiOperation({ summary: 'Update a role' })
-  @ApiResponse({ status: 200, type: RoleResponseDto })
+  @ApiEnvelopedResponse(RoleResponseDto)
   @ApiResponse({ status: 404, description: 'Role or permission not found' })
   @ApiResponse({ status: 409, description: 'Role already exists' })
   async update(

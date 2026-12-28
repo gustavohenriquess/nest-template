@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
@@ -58,7 +59,7 @@ export class PermissionsController {
   @Post()
   @InvalidateCache('permissions')
   @ApiOperation({ summary: 'Create a permission' })
-  @ApiResponse({ status: 201, type: PermissionResponseDto })
+  @ApiEnvelopedResponse(PermissionResponseDto, HttpStatus.CREATED)
   @ApiResponse({ status: 409, description: 'Permission already exists' })
   async create(@Body() createPermissionDto: CreatePermissionDto) {
     return new PermissionResponseDto(
@@ -87,7 +88,7 @@ export class PermissionsController {
   @Get(':id')
   @Cache('permissions')
   @ApiOperation({ summary: 'Get a permission by ID' })
-  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiEnvelopedResponse(PermissionResponseDto)
   @ApiResponse({ status: 404, description: 'Permission not found' })
   async findOne(@Param() { id }: UuidParamDto) {
     return new PermissionResponseDto(
@@ -98,7 +99,7 @@ export class PermissionsController {
   @Patch(':id')
   @InvalidateCache('permissions', 'roles')
   @ApiOperation({ summary: 'Update a permission' })
-  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiEnvelopedResponse(PermissionResponseDto)
   @ApiResponse({ status: 404, description: 'Permission not found' })
   @ApiResponse({ status: 409, description: 'Permission already exists' })
   async update(

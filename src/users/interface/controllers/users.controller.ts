@@ -27,6 +27,7 @@ import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { ErrorResponseDto } from '@/core/dto/api-response.dto';
 import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
 import { GetUserUseCase } from '../../application/use-cases/get-user.use-case';
@@ -71,7 +72,7 @@ export class UsersController {
   @Post()
   @InvalidateCache('users')
   @ApiOperation({ summary: 'Create a new user' })
-  @ApiResponse({ status: 201, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto, HttpStatus.CREATED)
   @ApiResponse({
     status: 409,
     description: 'Email is already in use',
@@ -104,7 +105,7 @@ export class UsersController {
   @Get(':id')
   @Cache('users')
   @ApiOperation({ summary: 'Get a user by ID' })
-  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto)
   @ApiResponse({
     status: 404,
     description: 'User not found',
@@ -117,7 +118,7 @@ export class UsersController {
   @Patch(':id')
   @InvalidateCache('users')
   @ApiOperation({ summary: 'Update a user' })
-  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiEnvelopedResponse(UserResponseDto)
   @ApiResponse({
     status: 404,
     description: 'User not found',
