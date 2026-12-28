@@ -3,7 +3,7 @@ import { CacheInterceptor } from './cache.interceptor';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache.service';
-import { ExecutionContext, CallHandler } from '@nestjs/common';
+import { ExecutionContext, CallHandler, Logger } from '@nestjs/common';
 import { of, firstValueFrom } from 'rxjs';
 import { CACHE_METADATA_KEY } from '../decorators/cache.decorator';
 import { INVALIDATE_CACHE_METADATA_KEY } from '../decorators/invalidate-cache.decorator';
@@ -24,10 +24,10 @@ describe('CacheInterceptor', () => {
 
     mockCacheService = {
       get: jest.fn(),
-      set: jest.fn(),
+      set: jest.fn().mockResolvedValue(undefined),
       del: jest.fn(),
       getNamespaceVersion: jest.fn().mockResolvedValue(1),
-      incrementNamespaceVersion: jest.fn(),
+      incrementNamespaceVersion: jest.fn().mockResolvedValue(undefined),
     };
 
     mockConfigService = {
@@ -166,6 +166,33 @@ describe('CacheInterceptor', () => {
         'TestController',
       );
     });
+
+    it('should only respond after the invalidation finishes', async () => {
+      (mockReflector.get as jest.Mock).mockImplementation(
+        (metadataKey: string) =>
+          metadataKey === INVALIDATE_CACHE_METADATA_KEY ? {} : undefined,
+      );
+      let finishInvalidation!: () => void;
+      (mockCacheService.incrementNamespaceVersion as jest.Mock).mockReturnValue(
+        new Promise<void>((resolve) => (finishInvalidation = resolve)),
+      );
+
+      const result = await interceptor.intercept(
+        mockExecutionContext as ExecutionContext,
+        mockCallHandler as CallHandler,
+      );
+      let responded = false;
+      const response = firstValueFrom(result).then((value: unknown) => {
+        responded = true;
+        return value;
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(responded).toBe(false);
+
+      finishInvalidation();
+      await expect(response).resolves.toBe('new_response');
+    });
   });
 
   describe('Cache', () => {
@@ -248,6 +275,32 @@ describe('CacheInterceptor', () => {
         'new_response',
         60, // hardcoded fallback in the code ?? 60
       );
+    });
+
+    it('should respond without waiting for the cache write and log a failed write as a warning', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      (mockReflector.get as jest.Mock).mockImplementation(
+        (metadataKey: string) =>
+          metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+      );
+      (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+      let failWrite!: (err: Error) => void;
+      (mockCacheService.set as jest.Mock).mockReturnValue(
+        new Promise<void>((_resolve, reject) => (failWrite = reject)),
+      );
+
+      const result = await interceptor.intercept(
+        mockExecutionContext as ExecutionContext,
+        mockCallHandler as CallHandler,
+      );
+
+      // The write is still pending, yet the response is already out
+      await expect(firstValueFrom(result)).resolves.toBe('new_response');
+
+      failWrite(new Error('redis down'));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('redis down'));
+      warn.mockRestore();
     });
   });
 });

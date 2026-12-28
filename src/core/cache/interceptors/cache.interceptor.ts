@@ -2,13 +2,14 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
+  Logger,
   NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { Observable, of } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { mergeMap, tap } from 'rxjs/operators';
 import { CacheService } from '../cache.service';
 import {
   CACHE_METADATA_KEY,
@@ -28,6 +29,8 @@ interface RequestWithCache extends Request {
 /* istanbul ignore next */
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
+  private readonly logger = new Logger(CacheInterceptor.name);
+
   /* istanbul ignore next */
   constructor(
     private reflector: Reflector,
@@ -59,12 +62,13 @@ export class CacheInterceptor implements NestInterceptor {
     >(INVALIDATE_CACHE_METADATA_KEY, handler);
 
     if (invalidateMetadata) {
+      // Invalidate before responding, so a read right after the write
+      // cannot get the stale cached response
+      const namespace = invalidateMetadata.key || controller.name;
       return next.handle().pipe(
-        tap(() => {
-          void (async () => {
-            const namespace = invalidateMetadata.key || controller.name;
-            await this.cacheService.incrementNamespaceVersion(namespace);
-          })();
+        mergeMap(async (response: unknown) => {
+          await this.cacheService.incrementNamespaceVersion(namespace);
+          return response;
         }),
       );
     }
@@ -88,9 +92,10 @@ export class CacheInterceptor implements NestInterceptor {
 
       return next.handle().pipe(
         tap((response: unknown) => {
-          void (async () => {
-            await this.cacheService.set(key, response, ttl);
-          })();
+          // Not awaited: storing the response must not delay it
+          this.cacheService.set(key, response, ttl).catch((err: unknown) => {
+            this.logger.warn(`Failed to cache ${key}: ${String(err)}`);
+          });
         }),
       );
     }
