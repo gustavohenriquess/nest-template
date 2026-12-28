@@ -1,5 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
-import { AuthFeatureModule } from '@/auth/auth.module';
+import { Module } from '@nestjs/common';
 import { USER_REPOSITORY } from './domain/user.repository';
 import { PrismaUserRepository } from './infrastructure/persistence/prisma/prisma-user.repository';
 import { PASSWORD_HASHER } from './domain/password-hasher';
@@ -12,8 +11,6 @@ import { UpdateUserUseCase } from './application/use-cases/update-user.use-case'
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
 
 @Module({
-  // DeleteUserUseCase revokes sessions through LogoutAllUseCase
-  imports: [forwardRef(() => AuthFeatureModule)],
   controllers: [UsersController],
   providers: [
     {

@@ -1,4 +1,4 @@
-import { forwardRef, Global, Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { UsersModule } from '@/users/users.module';
 import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
 import {
@@ -15,6 +15,7 @@ import { AuthModule } from '@/core/auth/auth.module';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
+import { UserDeletedListener } from '@/auth/infrastructure/listeners/user-deleted.listener';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
@@ -26,7 +27,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
 
 @Global()
 @Module({
-  imports: [AuthModule, forwardRef(() => UsersModule)],
+  imports: [AuthModule, UsersModule],
   controllers: [AuthController, AuthCleanupController],
   providers: [
     LoginUseCase,
@@ -36,6 +37,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
     RevokeSessionUseCase,
     LogoutAllUseCase,
     LoginAuditListener,
+    UserDeletedListener,
     PrismaBlacklistRepository,
     {
       provide: BLACKLIST_REPOSITORY,
@@ -71,6 +73,6 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
     AuthCleanupService,
     AuthCleanupScheduler,
   ],
-  exports: [BLACKLIST_REPOSITORY, LogoutAllUseCase],
+  exports: [BLACKLIST_REPOSITORY],
 })
 export class AuthFeatureModule {}

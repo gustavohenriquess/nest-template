@@ -31,7 +31,7 @@ Ao analisar e estruturar o arquivo `src/auth/auth.module.ts`, as seguintes decis
 1. **Uso de JWT (JSON Web Tokens)**: Optou-se por utilizar JWT para prover uma autenticação *stateless*. O token tem uma expiração padrão configurada para `1d` (1 dia).
 2. **Registro Assíncrono do JwtModule**: Foi utilizado o `JwtModule.registerAsync` em conjunto com o `ConfigModule` e `ConfigService`. Essa abordagem garante que os segredos (como o `JWT_SECRET`) sejam carregados de forma segura pelas variáveis de ambiente, prevenindo *hardcoding* e vulnerabilidades de segurança.
 3. **Isolamento de Casos de Uso (DDD)**: A lógica de validação de credenciais e geração do token não fica no controller. Foi extraída para o `LoginUseCase`, aderindo ao padrão arquitetural de Use Cases do projeto.
-4. **Acoplamento Intencional via UsersModule**: O `AuthModule` importa o `UsersModule` para ter acesso à base de dados de usuários. Isso mantém as fronteiras claras, onde `AuthModule` cuida apenas da segurança e delega a consulta ao módulo dono da entidade `User`.
+4. **Acoplamento Intencional via UsersModule**: O `AuthModule` importa o `UsersModule` para ter acesso à base de dados de usuários. Isso mantém as fronteiras claras, onde `AuthModule` cuida apenas da segurança e delega a consulta ao módulo dono da entidade `User`. A dependência vai num sentido só: quando o `UsersModule` precisa de uma ação do Auth (revogar sessões ao remover um usuário), ele emite o evento `users.user.deleted` e o Auth escuta.
 
 ## Consequências
 

@@ -25,7 +25,7 @@ related:
 
 # Fluxo: Logout All Use Case
 
-Este arquivo documenta a revogação de todas as sessões do usuário. O fluxo também é usado por `DeleteUserUseCase`.
+Este arquivo documenta a revogação de todas as sessões do usuário. O fluxo também roda quando um usuário é removido: `DeleteUserUseCase` emite `users.user.deleted` e o `UserDeletedListener` do Auth chama este use case.
 
 ```mermaid
 flowchart TD
