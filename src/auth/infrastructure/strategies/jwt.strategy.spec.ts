@@ -6,7 +6,7 @@ import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '../interfaces/blacklist.repository';
+} from '@/auth/domain/repositories';
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;

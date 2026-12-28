@@ -11,10 +11,11 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
 | `JwtStrategy` | Configura a estratégia `passport-jwt`, extrai o token do cabeçalho e valida a assinatura. Extrai dinamicamente **Roles** e **Permissões** usando caminhos definidos em variáveis de ambiente. |
 | `JwtAuthGuard` | Guarda global (`APP_GUARD`) que delega a autenticação para a `JwtStrategy`. Rejeita requisições sem um token válido (401). |
 | `PolicyGuard` | Guarda global (`APP_GUARD`) que implementa **Autorização Híbrida (lógica OR)**. Garante acesso se o usuário tiver a Role **OU** as Permissões exigidas. |
+| `ApiKeyGuard` | Guarda global (`APP_GUARD`) que confere o header `x-api-key` nas rotas marcadas com `@ApiKey(envVar)`. Ignora as demais rotas. |
 | `RolesGuard` | Guarda local para uso manual. Verifica as **roles** exigidas. Útil para forçar lógica **AND** estrita. |
 | `PermissionsGuard`| Guarda local para uso manual. Verifica **permissões/scopes** granulares. Útil para forçar lógica **AND** estrita. |
 | Decorators | `@Public()` – marca uma rota como pública. `@Roles(...roles)` – declara roles exigidas. `@Permissions(...perms)` – declara permissões exigidas. `@CurrentUser()` – injeta a sessão do usuário. |
-| `AuthModule` | Registra a estratégia e as guardas, expondo-as globalmente. |
+| `AuthModule` | Fica em `src/auth`. Registra a estratégia e as guardas globais, então os outros módulos não o importam: usam só os decorators de `src/core/auth/decorators`. |
 
 ## Configuração
 
@@ -25,14 +26,20 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_ROLES_CLAIM_PATH=roles
    AUTH_PERMISSIONS_CLAIM_PATH=permissions
    ```
-2. **Módulo de Autenticação** (`src/core/auth/auth.module.ts`):
+2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
    @Module({
-     providers: [JwtStrategy, JwtAuthGuard, RolesGuard],
+     providers: [
+       { provide: APP_GUARD, useClass: JwtAuthGuard },
+       { provide: APP_GUARD, useClass: PolicyGuard },
+       { provide: APP_GUARD, useClass: ApiKeyGuard },
+       JwtStrategy,
+       // …
+     ],
    })
    export class AuthModule {}
    ```
-   As guardas são anexadas globalmente via `APP_GUARD`, portanto você não precisa adicioná-las manualmente em cada controller.
+   As guardas são anexadas globalmente via `APP_GUARD`, portanto você não precisa adicioná-las manualmente em cada controller. Elas rodam nesta ordem: `CustomThrottlerGuard` (registrada em `src/app.module.ts`), `JwtAuthGuard`, `PolicyGuard`, `ApiKeyGuard`.
 3. **Protegendo Rotas** – por padrão, todas as rotas exigem autenticação.
    ```typescript
    @Get('auth/sessions')
@@ -116,9 +123,9 @@ O módulo Swagger já está configurado com `@ApiBearerAuth()` para endpoints pr
 ## Testando a Camada de Autenticação
 
 ### Testes Unitários
-- `src/core/auth/strategies/jwt.strategy.spec.ts` – valida o tratamento do payload e o uso da secret.
-- `src/core/auth/guards/jwt-auth.guard.spec.ts` – garante que a guarda retorna 401 quando o token está ausente ou inválido.
-- `src/core/auth/guards/roles.guard.spec.ts` – cobre as verificações de role, incluindo cenários com arrays de roles vazios.
+- `src/auth/infrastructure/strategies/jwt.strategy.spec.ts` – valida o tratamento do payload e o uso da secret.
+- `src/auth/interface/guards/jwt-auth.guard.spec.ts` – garante que a guarda retorna 401 quando o token está ausente ou inválido.
+- `src/auth/interface/guards/roles.guard.spec.ts` – cobre as verificações de role, incluindo cenários com arrays de roles vazios.
 
 ### Teste End-to-End (E2E)
 Localizado em `test/users.e2e-spec.ts`:

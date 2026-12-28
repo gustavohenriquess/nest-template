@@ -5,8 +5,8 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
-import { UserSession } from '../interfaces/user-session.interface';
+import { PERMISSIONS_KEY } from '@/core/auth/decorators/permissions.decorator';
+import { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 /* istanbul ignore next */
 @Injectable()

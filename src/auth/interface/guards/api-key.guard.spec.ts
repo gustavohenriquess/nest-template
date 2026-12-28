@@ -41,11 +41,16 @@ describe('ApiKeyGuard', () => {
     expect(configService.get).toHaveBeenCalledWith('CLEANUP_API_KEY');
   });
 
-  it('should throw UnauthorizedException when API_KEY_ENV_KEY metadata is missing', () => {
+  it('should skip routes without @ApiKey()', () => {
     reflector.getAllAndOverride.mockReturnValue(undefined);
-    const context = createMockContext({
-      'x-api-key': 'valid-cleanup-api-key-1234',
-    });
+
+    expect(guard.canActivate(createMockContext({}))).toBe(true);
+    expect(configService.get).not.toHaveBeenCalled();
+  });
+
+  it('should throw UnauthorizedException when the env var name is empty', () => {
+    reflector.getAllAndOverride.mockReturnValue('');
+    const context = createMockContext({ 'x-api-key': 'any-key' });
 
     expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
   });

@@ -23,7 +23,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 

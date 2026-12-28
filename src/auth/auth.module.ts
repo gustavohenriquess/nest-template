@@ -1,7 +1,11 @@
-import { Global, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
-import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
 import {
+  BLACKLIST_REPOSITORY,
   CLEANABLE_TOKEN_REPOSITORIES,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
@@ -11,7 +15,7 @@ import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/pri
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
-import { AuthModule } from '@/core/auth/auth.module';
+import { JwtStrategy } from '@/auth/infrastructure/strategies/jwt.strategy';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
@@ -24,12 +28,30 @@ import { RevokeSessionUseCase } from '@/auth/application/use-cases/revoke-sessio
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
 import { AuthController } from '@/auth/interface/controllers/auth.controller';
 import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup.controller';
+import { ApiKeyGuard } from '@/auth/interface/guards/api-key.guard';
+import { JwtAuthGuard } from '@/auth/interface/guards/jwt-auth.guard';
+import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
 
-@Global()
 @Module({
-  imports: [AuthModule, UsersModule],
+  imports: [
+    UsersModule,
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+    JwtModule.registerAsync({
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: '15m' },
+      }),
+      inject: [ConfigService],
+    }),
+  ],
   controllers: [AuthController, AuthCleanupController],
   providers: [
+    // Global guards protect every route by default, so other modules do not
+    // import AuthModule. They run in this order, after the AppModule throttler
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PolicyGuard },
+    { provide: APP_GUARD, useClass: ApiKeyGuard },
+    JwtStrategy,
     LoginUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
@@ -73,6 +95,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
     AuthCleanupService,
     AuthCleanupScheduler,
   ],
-  exports: [BLACKLIST_REPOSITORY],
+  // The throttler in AppModule reads the token to rate limit by user
+  exports: [JwtModule],
 })
-export class AuthFeatureModule {}
+export class AuthModule {}

@@ -2,7 +2,7 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PermissionsGuard } from './permissions.guard';
-import { UserSession } from '../interfaces/user-session.interface';
+import { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 describe('PermissionsGuard', () => {
   let guard: PermissionsGuard;

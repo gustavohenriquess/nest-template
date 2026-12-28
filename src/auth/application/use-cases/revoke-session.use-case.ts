@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,

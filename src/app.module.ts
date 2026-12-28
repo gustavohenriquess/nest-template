@@ -7,7 +7,6 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { LoggerModule } from 'nestjs-pino';
 import { validate } from './core/config/env.schema';
 import { HealthModule } from './health/health.module';
-import { AuthModule } from './core/auth/auth.module';
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { GlobalExceptionFilter } from './core/filters/global-exception.filter';
 import { CorrelationIdMiddleware } from './core/infrastructure/middleware/correlation-id.middleware';
@@ -17,10 +16,10 @@ import { LifecycleService } from './core/infrastructure/lifecycle.service';
 import { ZodValidationPipe } from './core/pipes/zod-validation.pipe';
 import { CacheModule } from './core/cache/cache.module';
 import { CacheInterceptor } from './core/cache/interceptors/cache.interceptor';
-import { CustomThrottlerGuard } from './core/auth/guards/custom-throttler.guard';
+import { CustomThrottlerGuard } from './core/guards/custom-throttler.guard';
 import { PrismaModule } from './core/infrastructure/persistence/prisma/prisma.module';
 import { UsersModule } from './users/users.module';
-import { AuthFeatureModule } from './auth/auth.module';
+import { AuthModule } from './auth/auth.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RolesModule } from './roles/roles.module';
 
@@ -51,10 +50,9 @@ import { RolesModule } from './roles/roles.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     UsersModule,
-    AuthFeatureModule,
+    AuthModule,
     PermissionsModule,
     RolesModule,
-    AuthModule,
     CacheModule,
     HealthModule,
   ],

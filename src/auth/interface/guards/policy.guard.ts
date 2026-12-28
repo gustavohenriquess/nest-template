@@ -5,9 +5,9 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../decorators/roles.decorator';
-import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
-import { UserSession } from '../interfaces/user-session.interface';
+import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
+import { PERMISSIONS_KEY } from '@/core/auth/decorators/permissions.decorator';
+import { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 /**
  * PolicyGuard - Flexible Hybrid Authorization

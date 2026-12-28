@@ -24,7 +24,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';

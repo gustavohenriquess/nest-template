@@ -5,8 +5,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
-import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { UserSession } from '../interfaces/user-session.interface';
+import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
+import { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 /* istanbul ignore next */
 @Injectable()

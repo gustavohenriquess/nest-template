@@ -30,7 +30,7 @@ consumer.apply(ContextMiddleware).forRoutes('*');
 A alimentação do contexto acontece na `JwtStrategy`. Assim que o Passport valida o JWT, o usuário é injetado no `RequestContext`:
 
 ```typescript
-// src/core/auth/strategies/jwt.strategy.ts
+// src/auth/infrastructure/strategies/jwt.strategy.ts
 validate(payload: any) {
   const user = { ... };
   RequestContext.user = user; // Contexto alimentado aqui!

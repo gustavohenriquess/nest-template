@@ -1,20 +1,15 @@
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
-import {
-  Inject,
-  Injectable,
-  Optional,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
 import { ConfigService } from '@nestjs/config';
-import { UserSession } from '../interfaces/user-session.interface';
-import { getByPath } from '../../utils/get-by-path.helper';
-import { RequestContext } from '../../infrastructure/context/request-context';
+import { UserSession } from '@/core/auth/interfaces/user-session.interface';
+import { getByPath } from '@/core/utils/get-by-path.helper';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '../interfaces/blacklist.repository';
+} from '@/auth/domain/repositories';
 
 /* istanbul ignore next */
 @Injectable()
@@ -23,9 +18,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   constructor(
     configService: ConfigService,
-    @Optional()
     @Inject(BLACKLIST_REPOSITORY)
-    private readonly blacklistRepository?: BlacklistRepository,
+    private readonly blacklistRepository: BlacklistRepository,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
@@ -46,7 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid token payload');
     }
 
-    if (typeof payload.jti === 'string' && this.blacklistRepository) {
+    if (typeof payload.jti === 'string') {
       const isRevoked = await this.blacklistRepository.isRevoked(payload.jti);
       if (isRevoked) {
         throw new UnauthorizedException('Token has been revoked');
