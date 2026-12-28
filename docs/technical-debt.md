@@ -44,7 +44,7 @@ related:
 # Auditoria de Padrões e Dependências Técnicas (Technical Debt)
 
 > **Data da Auditoria:** 2026-12-09  
-> **Última atualização de status:** 2026-12-28 (68 de 102 resolvidos: todos os P0 e P1, mais #40 a #51, #53 a #60, #72 a #77, #81, #87 e #91; #52 e #90 parciais; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
+> **Última atualização de status:** 2026-12-28 (69 de 103 resolvidos: todos os P0 e P1, mais #40 a #51, #53 a #60, #72 a #77, #81, #87, #91 e #103; #52 e #90 parciais; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
 > **Escopo:** Auditoria completa do repositório (`src/`, `prisma/`, `test/`, `docs/`, `.agents/`, `.specs/`, `.github/workflows/` e arquivos de configuração na raiz).
 
 ---
@@ -61,9 +61,9 @@ O projeto possui uma base sólida e moderna (NestJS 11, TypeScript, Prisma 7 com
 | :--- | :---: | :--- |
 | **Crítica (P0)** | **9** | RBAC ausente em `Roles`/`Permissions`; log de senha em texto puro; `GET /health/cleancache` público mutando estado; `ZodValidationPipe` descartando erros de campo; `issueAuthTokens` quebrando claim paths aninhados; race condition TOCTOU no refresh; `RefreshTokenSchema` rejeitando cookie-only sem body; `Entity.equals` comparando por referência; vazamento de erro interno 500. |
 | **Alta (P1)** | **30** | Paginação sem limite/validação em `Roles`/`Permissions`; ausência de Swagger em `Auth`/`Roles`/`Permissions` e falta de `addBearerAuth()` no `main.ts`; `:id` sem validação UUID; `HealthController` com `@Cache()` e sem `@SkipThrottle()`; `DomainError` com `PinoLogger` invertido e acoplado ao domínio; `application/` acoplada a `interface/dto`; inversão `core/auth` → `auth/infrastructure`; `postgres/` vs `prisma/`; `logger.config.ts` sem stdout em produção; `SimpleSpanProcessor` no OTel; `PostgresBlacklistRepository.revoke` não-idempotente; colisão de email em soft-delete; `db-helper.ts` quebrado no Prisma 7; falso positivo em E2E; CI/C4/`docs/flow/` quebrados ou desatualizados. |
-| **Média (P2)** | **47** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
+| **Média (P2)** | **48** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
 | **Baixa (P3)** | **16** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
-| **Total** | **102** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
+| **Total** | **103** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
 
 ---
 
@@ -441,7 +441,7 @@ Os padrões abaixo estão estabelecidos em `.agents/rules/` e nas configuraçõe
 
 <!-- ai:section id="project-overview.technical-debt.matrix" category="architecture" tags="matrix,table,issues,prioritized" -->
 
-Tabela consolidada com todos os **102** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa**.
+Tabela consolidada com todos os **103** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
 
 | number | Severidade | Concern | Location (file:line) | Impact | Mitigation | resolved |
 | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -547,5 +547,6 @@ Tabela consolidada com todos os **102** achados identificados nesta auditoria, o
 | 100 | Média | Suítes E2E dependem de `--runInBand` por compartilharem o banco `nest_test` | `package.json` (`test:e2e`); `test/*.e2e-spec.ts`; `test/.env.e2e` | Todas as suítes limpam e populam o mesmo banco; rodar em paralelo gera interferência entre suítes e falhas intermitentes, e a suíte fica serial e lenta | Isolar o banco por worker (schema ou database por `JEST_WORKER_ID`) ou usar transação com rollback por teste, e então remover o `--runInBand` | [ ] |
 | 101 | Baixa | Margem de cobertura de branches perto do limite de 87% | `package.json` (`jest.coverageThreshold.global.branches: 87`) | A cobertura de branches fica logo acima do limite; qualquer mudança com poucos testes de branch quebra o `test:cov` no CI | Subir a cobertura de branches com testes nos caminhos de erro, ou revisar o limite e os `/* istanbul ignore next */` (#98) | [ ] |
 | 102 | Baixa | `RolesGuard` e `PermissionsGuard` opt-in ainda sem uso | `src/auth/interface/guards/roles.guard.ts`; `src/auth/interface/guards/permissions.guard.ts`; `src/auth/interface/guards/policy.guard.ts:23` | Os guards existem e têm testes, mas nenhuma rota os usa (o `PolicyGuard` global cobre `@Roles`/`@Permissions`); código mantido sem consumidor | Documentar um caso de uso real com `@UseGuards()` ou remover os dois guards | [ ] |
+| 103 | Média | Refresh concorrente (duas abas) dispara a detecção de reuso e desloga o usuário | `src/auth/application/use-cases/refresh-token.use-case.ts:67-94` | A aba que perde a corrida lê o token já rotacionado e revoga a família inteira, deslogando sem ataque | Janela de reuso (`AUTH_REFRESH_REUSE_INTERVAL_SECONDS`, padrão 20 s) contada de `rotatedAt`: dentro dela o token rotacionado ganha um par novo na mesma sessão (checado de forma atômica, com a sessão ainda ativa); fora dela, ou sem `rotatedAt` (revogado por logout), revoga a família como antes. _Registrado e resolvido na Onda C._ | [x] |
 
 <!-- ai:doc-end id="project-overview.technical-debt" -->
