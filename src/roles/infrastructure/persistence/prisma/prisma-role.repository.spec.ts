@@ -133,6 +133,18 @@ describe('PrismaRoleRepository', () => {
     );
   });
 
+  it('should sort roles by the requested field', async () => {
+    prisma.role.findMany.mockResolvedValue([]);
+    prisma.role.count.mockResolvedValue(0);
+
+    await repository.findAll(1, 10, { sortBy: 'name', sortOrder: 'asc' });
+    expect(prisma.role.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    );
+  });
+
   it('should update role', async () => {
     prisma.role.update.mockResolvedValue({
       id: '1',

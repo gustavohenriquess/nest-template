@@ -1,9 +1,13 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import type { Role } from '../../domain/role.entity';
 import {
   ROLE_REPOSITORY,
   type RoleRepository,
+  type RoleSortField,
 } from '../../domain/role.repository';
 
 @Injectable()
@@ -13,7 +17,11 @@ export class GetRolesUseCase {
     private readonly roleRepository: RoleRepository,
   ) {}
 
-  execute(page: number, limit: number): Promise<PaginatedResult<Role>> {
-    return this.roleRepository.findAll(page, limit);
+  execute(
+    page: number,
+    limit: number,
+    sort?: ListSort<RoleSortField>,
+  ): Promise<PaginatedResult<Role>> {
+    return this.roleRepository.findAll(page, limit, sort);
   }
 }

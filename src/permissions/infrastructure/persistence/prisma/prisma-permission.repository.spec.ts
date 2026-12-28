@@ -102,6 +102,18 @@ describe('PrismaPermissionRepository', () => {
     );
   });
 
+  it('should sort permissions by the requested field', async () => {
+    prisma.permission.findMany.mockResolvedValue([]);
+    prisma.permission.count.mockResolvedValue(0);
+
+    await repository.findAll(1, 10, { sortBy: 'name', sortOrder: 'asc' });
+    expect(prisma.permission.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    );
+  });
+
   it('should update permission', async () => {
     prisma.permission.update.mockResolvedValue({
       id: '1',

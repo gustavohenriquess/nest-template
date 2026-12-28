@@ -99,6 +99,29 @@ describe('UsersController (e2e)', () => {
     expect(res.body.meta.pagination.page).toBe(1);
   });
 
+  it('/api/v1/users (GET) - should sort by a whitelisted field and reject others', async () => {
+    await prismaService.user.createMany({
+      data: [
+        { name: 'Zed', email: 'zed@example.com', password: 'hashed' },
+        { name: 'Amy', email: 'amy@example.com', password: 'hashed' },
+      ],
+    });
+
+    const asc = await request(app.getHttpServer() as never)
+      .get('/api/v1/users?sortBy=name&sortOrder=asc')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const names = (asc.body.data as { name: string }[]).map(
+      (user) => user.name,
+    );
+    expect(names.indexOf('Amy')).toBeLessThan(names.indexOf('Zed'));
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users?sortBy=password')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
   it('/api/v1/users/:id (PATCH) - should update user', async () => {
     const user = await prismaService.user.create({
       data: {

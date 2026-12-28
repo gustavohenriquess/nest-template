@@ -18,10 +18,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
-import { CreateRoleDto, RoleResponseDto, UpdateRoleDto } from '../dto/role.dto';
+import {
+  CreateRoleDto,
+  RoleResponseDto,
+  RolesQueryDto,
+  UpdateRoleDto,
+} from '../dto/role.dto';
 import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
 import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
 import { GetRoleUseCase } from '../../application/use-cases/get-role.use-case';
@@ -61,10 +65,11 @@ export class RolesController {
   @Get()
   @ApiOperation({ summary: 'Get paginated list of roles' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  async findAll(@Query() query: RolesQueryDto) {
     const { items, total } = await this.getRolesUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new RoleResponseDto(item)),

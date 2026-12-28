@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import type { RoleRepository } from '../../../domain/role.repository';
+import type {
+  RoleRepository,
+  RoleSortField,
+} from '../../../domain/role.repository';
 import { Role } from '../../../domain/role.entity';
 import { Permission } from '@/permissions/domain/permission.entity';
 
@@ -48,14 +54,21 @@ export class PrismaRoleRepository implements RoleRepository {
     return data ? this.mapToDomain(data) : null;
   }
 
-  async findAll(page: number, limit: number): Promise<PaginatedResult<Role>> {
+  async findAll(
+    page: number,
+    limit: number,
+    { sortBy, sortOrder }: ListSort<RoleSortField> = {
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    },
+  ): Promise<PaginatedResult<Role>> {
     const skip = (page - 1) * limit;
     const [roles, total] = await Promise.all([
       this.prisma.role.findMany({
         skip,
         take: limit,
-        // id breaks createdAt ties, so pages never overlap or skip rows
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        // id breaks ties, so pages never overlap or skip rows
+        orderBy: [{ [sortBy]: sortOrder }, { id: 'asc' }],
         include: { permissions: true },
       }),
       this.prisma.role.count(),

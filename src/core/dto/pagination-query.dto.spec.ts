@@ -1,6 +1,7 @@
 import {
   PaginationQuerySchema,
   PaginationQueryDto,
+  paginationQuerySchema,
 } from './pagination-query.dto';
 
 describe('PaginationQueryDto', () => {
@@ -15,6 +16,7 @@ describe('PaginationQueryDto', () => {
       expect(result).toEqual({
         page: 1,
         limit: 10,
+        sortBy: 'createdAt',
         sortOrder: 'desc',
       });
     });
@@ -27,6 +29,7 @@ describe('PaginationQueryDto', () => {
       expect(result).toEqual({
         page: 5,
         limit: 50,
+        sortBy: 'createdAt',
         sortOrder: 'desc',
       });
     });
@@ -56,6 +59,12 @@ describe('PaginationQueryDto', () => {
         sortBy: 'createdAt',
         sortOrder: 'asc',
       });
+    });
+
+    it('should reject a sortBy outside the whitelist', () => {
+      const schema = paginationQuerySchema(['createdAt', 'name']);
+      expect(schema.parse({ sortBy: 'name' }).sortBy).toBe('name');
+      expect(schema.safeParse({ sortBy: 'password' }).success).toBe(false);
     });
 
     it('should fail if sortOrder is invalid', () => {

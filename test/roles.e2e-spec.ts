@@ -235,5 +235,29 @@ describe('RolesController (e2e)', () => {
       .get('/api/v1/roles?page=0')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(400);
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/roles?sortBy=description')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
+  it('/api/v1/roles (GET) - should sort by name', async () => {
+    await prismaService.role.createMany({
+      data: [{ name: 'SORT_B_ROLE' }, { name: 'SORT_A_ROLE' }],
+    });
+    const names = async (sortOrder: string) => {
+      const res = await request(app.getHttpServer() as never)
+        .get(`/api/v1/roles?sortBy=name&sortOrder=${sortOrder}&limit=100`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      return (res.body.data as { name: string }[]).map((item) => item.name);
+    };
+
+    const asc = await names('asc');
+    expect(asc.indexOf('SORT_A_ROLE')).toBeLessThan(asc.indexOf('SORT_B_ROLE'));
+    const desc = await names('desc');
+    expect(desc.indexOf('SORT_B_ROLE')).toBeLessThan(
+      desc.indexOf('SORT_A_ROLE'),
+    );
   });
 });

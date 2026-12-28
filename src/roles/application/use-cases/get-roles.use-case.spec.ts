@@ -15,6 +15,6 @@ describe('GetRolesUseCase', () => {
     roleRepository.findAll.mockResolvedValue(page);
 
     await expect(useCase.execute(2, 10)).resolves.toEqual(page);
-    expect(roleRepository.findAll).toHaveBeenCalledWith(2, 10);
+    expect(roleRepository.findAll).toHaveBeenCalledWith(2, 10, undefined);
   });
 });

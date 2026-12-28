@@ -199,5 +199,27 @@ describe('PermissionsController (e2e)', () => {
       .get('/api/v1/permissions?page=0')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(400);
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/permissions?sortBy=description')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
+
+  it('/api/v1/permissions (GET) - should sort by name', async () => {
+    await prismaService.permission.createMany({
+      data: [{ name: 'sort:b' }, { name: 'sort:a' }],
+    });
+    const names = async (sortOrder: string) => {
+      const res = await request(app.getHttpServer() as never)
+        .get(`/api/v1/permissions?sortBy=name&sortOrder=${sortOrder}&limit=100`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      return (res.body.data as { name: string }[]).map((item) => item.name);
+    };
+
+    const asc = await names('asc');
+    expect(asc.indexOf('sort:a')).toBeLessThan(asc.indexOf('sort:b'));
+    const desc = await names('desc');
+    expect(desc.indexOf('sort:b')).toBeLessThan(desc.indexOf('sort:a'));
   });
 });

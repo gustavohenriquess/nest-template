@@ -17,8 +17,12 @@ import {
   ApiOperation,
   ApiResponse,
 } from '@nestjs/swagger';
-import { CreateUserDto, UpdateUserDto, UserResponseDto } from '../dto/user.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import {
+  CreateUserDto,
+  UpdateUserDto,
+  UserResponseDto,
+  UsersQueryDto,
+} from '../dto/user.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
@@ -61,10 +65,11 @@ export class UsersController {
   @Cache()
   @ApiOperation({ summary: 'Get paginated list of users' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  async findAll(@Query() query: UsersQueryDto) {
     const { items, total } = await this.getUsersUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new UserResponseDto(item)),

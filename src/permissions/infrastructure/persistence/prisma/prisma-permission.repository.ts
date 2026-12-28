@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import type { PermissionRepository } from '../../../domain/permission.repository';
+import type {
+  PermissionRepository,
+  PermissionSortField,
+} from '../../../domain/permission.repository';
 import { Permission } from '../../../domain/permission.entity';
 
 @Injectable()
@@ -42,14 +48,18 @@ export class PrismaPermissionRepository implements PermissionRepository {
   async findAll(
     page: number,
     limit: number,
+    { sortBy, sortOrder }: ListSort<PermissionSortField> = {
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    },
   ): Promise<PaginatedResult<Permission>> {
     const skip = (page - 1) * limit;
     const [permissions, total] = await Promise.all([
       this.prisma.permission.findMany({
         skip,
         take: limit,
-        // id breaks createdAt ties, so pages never overlap or skip rows
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        // id breaks ties, so pages never overlap or skip rows
+        orderBy: [{ [sortBy]: sortOrder }, { id: 'asc' }],
       }),
       this.prisma.permission.count(),
     ]);

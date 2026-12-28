@@ -1,13 +1,24 @@
-import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
+import type {
+  ListSort,
+  PaginatedResult,
+} from '@/core/interfaces/paginated-result.interface';
 import type { Role } from './role.entity';
 
 export const ROLE_REPOSITORY = Symbol('ROLE_REPOSITORY');
+
+/** Fields a role list may be sorted by; the first is the default. */
+export const ROLE_SORT_FIELDS = ['createdAt', 'name'] as const;
+export type RoleSortField = (typeof ROLE_SORT_FIELDS)[number];
 
 export interface RoleRepository {
   create(role: Role): Promise<Role>;
   findById(id: string): Promise<Role | null>;
   findByName(name: string): Promise<Role | null>;
-  findAll(page: number, limit: number): Promise<PaginatedResult<Role>>;
+  findAll(
+    page: number,
+    limit: number,
+    sort?: ListSort<RoleSortField>,
+  ): Promise<PaginatedResult<Role>>;
   update(id: string, role: Partial<Role>): Promise<Role>;
   /**
    * Deletes it unless any user (soft-deleted included) still holds the role.

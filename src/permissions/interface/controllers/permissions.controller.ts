@@ -18,13 +18,13 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
-import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
   PermissionResponseDto,
+  PermissionsQueryDto,
 } from '../dto/permission.dto';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -64,10 +64,11 @@ export class PermissionsController {
   @Get()
   @ApiOperation({ summary: 'Get paginated list of permissions' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
-  async findAll(@Query() query: PaginationQueryDto) {
+  async findAll(@Query() query: PermissionsQueryDto) {
     const { items, total } = await this.getPermissionsUseCase.execute(
       query.page,
       query.limit,
+      { sortBy: query.sortBy, sortOrder: query.sortOrder },
     );
     return PaginatedResponseDto.create(
       items.map((item) => new PermissionResponseDto(item)),
