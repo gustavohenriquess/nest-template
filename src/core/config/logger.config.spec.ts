@@ -27,7 +27,6 @@ interface PinoHttpOptions {
   customSuccessMessage?: (req: any, res: any, time: number) => string;
   customErrorMessage?: (req: any, res: any, err: Error) => string;
   transport?: PinoTransportOptions;
-  serializers?: Record<string, (val: any) => any>;
   redact?: {
     paths: string[];
     censor: string;
@@ -67,15 +66,6 @@ describe('loggerConfig', () => {
             'client_secret',
           ]),
         );
-      });
-    });
-
-    describe('serializers', () => {
-      it('should partially mask values using maskValue logic', () => {
-        const mask = pinoHttp.serializers?.serialized;
-        expect(mask).toBeDefined();
-        expect(mask!('123456')).toBe('****56****');
-        expect(mask!(123)).toBe(123);
       });
     });
 

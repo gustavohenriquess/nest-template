@@ -3,9 +3,6 @@ import { Params } from 'nestjs-pino';
 import { RequestContext } from '../infrastructure/context/request-context';
 import { isOtelEnabled } from './otel.config';
 
-const maskValue = (val: unknown) =>
-  typeof val === 'string' ? `****${val.slice(-2)}****` : val;
-
 const redactFields = [
   'password',
   'password_confirmation',
@@ -32,9 +29,6 @@ export const loggerConfig: Params = {
     mixin: () => ({
       correlationId: RequestContext.correlationId,
     }),
-    serializers: {
-      serialized: maskValue,
-    },
     redact: {
       paths: [
         'req.headers.authorization',
