@@ -1,13 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { UpdateUserUseCase } from './update-user.use-case';
 import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
-import * as argon2 from 'argon2';
-
-jest.mock('argon2');
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
   let userRepository: any;
+  let passwordHasher: any;
   let logger: any;
 
   beforeEach(() => {
@@ -16,12 +14,12 @@ describe('UpdateUserUseCase', () => {
       existsByEmail: jest.fn(),
       update: jest.fn(),
     };
+    passwordHasher = { hash: jest.fn().mockResolvedValue('hashed_password') };
     logger = {
       info: jest.fn(),
       error: jest.fn(),
     };
-    useCase = new UpdateUserUseCase(userRepository, logger);
-    (argon2.hash as jest.Mock).mockResolvedValue('hashed_password');
+    useCase = new UpdateUserUseCase(userRepository, passwordHasher, logger);
   });
 
   it('should throw EntityNotFoundError if user not found', async () => {
@@ -70,7 +68,7 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { password: 'newpassword' });
 
-    expect(argon2.hash).toHaveBeenCalledWith('newpassword');
+    expect(passwordHasher.hash).toHaveBeenCalledWith('newpassword');
     expect(logger.info).toHaveBeenCalledWith(
       { userId: '1', updatedFields: ['password'] },
       'Updating user with ID: 1',

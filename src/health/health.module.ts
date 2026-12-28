@@ -2,16 +2,17 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TerminusModule } from '@nestjs/terminus';
 import { HealthController } from './interface/controllers/health.controller';
-import { PrismaHealthIndicator } from './application/indicators/prisma.health';
-import { PubSubHealthIndicator } from './application/indicators/pubsub.health';
-import { BigQueryHealthIndicator } from './application/indicators/bigquery.health';
-import { StorageHealthIndicator } from './application/indicators/storage.health';
-import { RedisHealthIndicator } from './application/indicators/redis.health';
+import { PrismaHealthIndicator } from './infrastructure/indicators/prisma.health';
+import { PubSubHealthIndicator } from './infrastructure/indicators/pubsub.health';
+import { BigQueryHealthIndicator } from './infrastructure/indicators/bigquery.health';
+import { StorageHealthIndicator } from './infrastructure/indicators/storage.health';
+import { RedisHealthIndicator } from './infrastructure/indicators/redis.health';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 // import { PubSubListenerExample } from './application/listeners/pubsub-listener.example';
-import { HealthIntegrationsService } from './application/services/health-integrations.service';
+import { HEALTH_INTEGRATIONS } from './application/ports/health-integrations.port';
+import { HealthIntegrationsService } from './infrastructure/services/health-integrations.service';
 
 @Module({
   imports: [TerminusModule],
@@ -23,7 +24,10 @@ import { HealthIntegrationsService } from './application/services/health-integra
     StorageHealthIndicator,
     RedisHealthIndicator,
     // PubSubListenerExample,
-    HealthIntegrationsService,
+    {
+      provide: HEALTH_INTEGRATIONS,
+      useClass: HealthIntegrationsService,
+    },
 
     {
       provide: BigQueryService,

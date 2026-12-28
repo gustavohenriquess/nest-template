@@ -1,7 +1,10 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
-import * as argon2 from 'argon2';
 import { UpdateUserDto, UserResponseDto } from '../../interface/dto/user.dto';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '../../domain/password-hasher';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -14,6 +17,8 @@ export class UpdateUserUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher: PasswordHasher,
     @InjectPinoLogger(UpdateUserUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -39,7 +44,7 @@ export class UpdateUserUseCase {
 
     let hashedPassword = user.password;
     if (dto.password) {
-      hashedPassword = await argon2.hash(dto.password);
+      hashedPassword = await this.passwordHasher.hash(dto.password);
     }
 
     const updatedUser = await this.userRepository.update(id, {

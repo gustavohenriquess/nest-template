@@ -26,7 +26,7 @@ Este é um endpoint mais pesado projetado para "readiness probes" em Load Balanc
 
 Se você adicionar uma nova integração externa (ex: Redis), você deve criar um indicador customizado.
 
-1. Crie `redis.health.ts` em `src/health/application/indicators/`.
+1. Crie `redis.health.ts` em `src/health/infrastructure/indicators/`.
 2. Estenda a classe `HealthIndicator`.
 3. Adicione-o no construtor do `health-integrations.service.ts`.
 

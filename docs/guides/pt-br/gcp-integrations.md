@@ -54,4 +54,4 @@ async uploadProfilePicture(userId: string, buffer: Buffer) {
 ```
 
 ## Health Checks
-Todos esses serviços possuem indicadores dedicados em `src/health/application/indicators/` que monitoram continuamente se a API possui credenciais válidas e conectividade com os projetos do GCP.
+Todos esses serviços possuem indicadores dedicados em `src/health/infrastructure/indicators/` que monitoram continuamente se a API possui credenciais válidas e conectividade com os projetos do GCP.

@@ -1,5 +1,4 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   CLEANABLE_TOKEN_REPOSITORIES,
@@ -16,7 +15,6 @@ export class AuthCleanupService {
     private readonly cleanableRepositories: CleanableRepository[] = [],
   ) {}
 
-  @Cron(CronExpression.EVERY_HOUR, { name: 'auth-token-cleanup' })
   async runCleanup(): Promise<number> {
     try {
       let deletedCount = 0;

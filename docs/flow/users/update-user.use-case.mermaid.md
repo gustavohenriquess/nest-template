@@ -38,7 +38,7 @@ flowchart TD
     
     CheckEmailChange -- "Não" --> CheckPassword{A senha foi enviada no DTO?}
     
-    CheckPassword -- "Sim" --> HashPassword[Faz hash com argon2] --> UpdateDB
+    CheckPassword -- "Sim" --> HashPassword[Faz hash via PasswordHasher] --> UpdateDB
     CheckPassword -- "Não" --> UpdateDB[Atualiza entidade via UserRepository.update]
     
     UpdateDB --> MapResponse[Mapeia para UserResponseDto]

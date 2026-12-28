@@ -1,6 +1,9 @@
 import { Injectable, Inject } from '@nestjs/common';
-import * as argon2 from 'argon2';
 import { CreateUserDto, UserResponseDto } from '../../interface/dto/user.dto';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '../../domain/password-hasher';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -14,6 +17,8 @@ export class CreateUserUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher: PasswordHasher,
     @InjectPinoLogger(CreateUserUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -24,7 +29,7 @@ export class CreateUserUseCase {
       throw new ConflictError('Email is already in use');
     }
 
-    const hashedPassword = await argon2.hash(dto.password);
+    const hashedPassword = await this.passwordHasher.hash(dto.password);
 
     const user = new User({
       name: dto.name,

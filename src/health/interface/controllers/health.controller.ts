@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Inject } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiKey } from '@/core/auth/decorators/api-key.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
@@ -13,7 +13,10 @@ import {
   HealthCheck,
   MemoryHealthIndicator,
 } from '@nestjs/terminus';
-import { HealthIntegrationsService } from '../../application/services/health-integrations.service';
+import {
+  HEALTH_INTEGRATIONS,
+  type HealthIntegrations,
+} from '../../application/ports/health-integrations.port';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 
@@ -29,12 +32,12 @@ import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 export class HealthController {
   private readonly health: HealthCheckService;
   private readonly memory: MemoryHealthIndicator;
-  private readonly integrations: HealthIntegrationsService;
+  private readonly integrations: HealthIntegrations;
 
   constructor(
     health: HealthCheckService,
     memory: MemoryHealthIndicator,
-    integrations: HealthIntegrationsService,
+    @Inject(HEALTH_INTEGRATIONS) integrations: HealthIntegrations,
   ) {
     this.health = health;
     this.memory = memory;

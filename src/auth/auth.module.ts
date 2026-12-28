@@ -13,7 +13,8 @@ import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prism
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { AuthModule } from '@/core/auth/auth.module';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
-import { LoginAuditListener } from '@/auth/application/listeners/login-audit.listener';
+import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
+import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
@@ -68,6 +69,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
       ],
     },
     AuthCleanupService,
+    AuthCleanupScheduler,
   ],
   exports: [BLACKLIST_REPOSITORY, LogoutAllUseCase],
 })

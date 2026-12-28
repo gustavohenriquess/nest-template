@@ -9,10 +9,11 @@ import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
+import type { HealthIntegrations } from '../../application/ports/health-integrations.port';
 
 /* istanbul ignore next */
 @Injectable()
-export class HealthIntegrationsService {
+export class HealthIntegrationsService implements HealthIntegrations {
   @Inject(PrismaService)
   private readonly defaultPrisma!: PrismaService;
 
