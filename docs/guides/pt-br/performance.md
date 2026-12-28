@@ -43,10 +43,10 @@ O `CustomThrottlerGuard` detecta dinamicamente o status de autenticação da req
    - **Rastreabilidade**: Controlado através do endereço de IP do cliente.
 
 2. **Limite para Clientes Autenticados (`authenticated`)**
-   - Aplica-se quando a requisição inclui um token JWT `Bearer` válido.
+   - Aplica-se quando a requisição inclui um JWT válido e não revogado (cabeçalho `Bearer` ou cookie `accessToken`).
    - **Limite**: Definido por `THROTTLE_LIMIT_AUTHENTICATED` (padrão: 500 requisições / min).
    - **Rastreabilidade**: Controlado pelo identificador único do usuário (campo `sub` do payload do JWT). O guard substitui o rastreador por `user:${sub}` para garantir que os limites sejam aplicados por usuário e não por IP (protegendo usuários que compartilham o mesmo IP/NAT).
-   - **Pré-processamento do JWT**: Se a carga `user` na requisição do NestJS ainda não tiver sido populada (devido à ordem de execução dos guards no ciclo do NestJS), o guard extrai e decodifica manualmente o token do cabeçalho `Authorization` para identificar a autenticação.
+   - **Identificação do chamador**: O throttler roda antes dos guards de auth, então consulta a porta `AccessTokenVerifier` do core (`ACCESS_TOKEN_VERIFIER`). O Auth a implementa com a mesma extração de token (cookie ou cabeçalho) e a mesma checagem de blacklist do `JwtStrategy`, então o core não importa o Auth.
 
 ### 🛑 Resposta de Limite Excedido (Headers HTTP)
 

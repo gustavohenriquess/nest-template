@@ -17,6 +17,8 @@ import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { JwtStrategy } from '@/auth/infrastructure/strategies/jwt.strategy';
+import { JwtAccessTokenVerifier } from '@/auth/infrastructure/strategies/jwt-access-token.verifier';
+import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verifier.interface';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
@@ -53,6 +55,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     { provide: APP_GUARD, useClass: PolicyGuard },
     { provide: APP_GUARD, useClass: ApiKeyGuard },
     JwtStrategy,
+    { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
     LoginUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
@@ -96,7 +99,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     AuthCleanupService,
     AuthCleanupScheduler,
   ],
-  // The throttler in AppModule reads the token to rate limit by user
-  exports: [JwtModule],
+  // The throttler in AppModule identifies the caller to rate limit by user
+  exports: [ACCESS_TOKEN_VERIFIER],
 })
 export class AuthModule {}

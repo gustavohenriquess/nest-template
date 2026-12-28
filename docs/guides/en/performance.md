@@ -43,10 +43,10 @@ The `CustomThrottlerGuard` dynamically detects the authentication status of the 
    - **Tracking**: Tracked by the client's IP address.
 
 2. **Authenticated Client Limit (`authenticated`)**
-   - Applies when the request includes a valid `Bearer` JWT token.
+   - Applies when the request includes a valid, non-revoked JWT (`Bearer` header or `accessToken` cookie).
    - **Limit**: Defined by `THROTTLE_LIMIT_AUTHENTICATED` (default: 500 requests / min).
    - **Tracking**: Tracked by the user's unique identity claim (`sub` field from the JWT). The guard overrides the tracker to `user:${sub}` to ensure limits are applied per-user rather than per-IP (protecting users sharing an IP or NAT).
-   - **JWT Pre-parsing**: If the NestJS request's `user` payload is not yet populated (due to guard execution ordering), the guard manually extracts and decodes the JWT bearer token from the `Authorization` header to determine authentication status.
+   - **Caller identification**: The throttler runs before the auth guards, so it asks the core `AccessTokenVerifier` port (`ACCESS_TOKEN_VERIFIER`). Auth implements it with the same token extraction (cookie or header) and blacklist check as `JwtStrategy`, so core never imports Auth.
 
 ### 🛑 Throttling Response & HTTP Headers
 

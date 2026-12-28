@@ -5,26 +5,20 @@ import {
   ThrottlerStorage,
   ThrottlerLimitDetail,
   ThrottlerException,
+  getOptionsToken,
 } from '@nestjs/throttler';
 import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 import { Reflector } from '@nestjs/core';
-import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
+import {
+  ACCESS_TOKEN_VERIFIER,
+  type AccessTokenVerifier,
+} from '@/core/auth/interfaces/access-token-verifier.interface';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
-interface RequestWithUser {
-  user?: {
-    sub: string;
-    [key: string]: unknown;
-  };
+interface RequestWithUser extends Request {
   ip: string;
-  headers?: {
-    authorization?: string;
-    [key: string]: unknown;
-  };
-}
-
-interface JwtPayload {
-  sub: string;
-  [key: string]: unknown;
+  user?: UserSession;
 }
 
 interface ResponseWithHeader {
@@ -36,13 +30,14 @@ interface ResponseWithHeader {
 export class CustomThrottlerGuard extends ThrottlerGuard {
   constructor(
     /* istanbul ignore next */
-    @Inject('THROTTLER:MODULE_OPTIONS') options: ThrottlerModuleOptions,
+    @Inject(getOptionsToken()) options: ThrottlerModuleOptions,
     /* istanbul ignore next */
     storageService: ThrottlerStorage,
     /* istanbul ignore next */
     reflector: Reflector,
     /* istanbul ignore next */
-    private readonly jwtService: JwtService,
+    @Inject(ACCESS_TOKEN_VERIFIER)
+    private readonly accessTokenVerifier: AccessTokenVerifier,
   ) {
     super(options, storageService, reflector);
   }
@@ -76,18 +71,13 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
 
     let user = req.user;
 
-    // Manually parse JWT if req.user is not yet populated (due to guard execution order)
-    if (!user && req.headers?.authorization?.startsWith('Bearer ')) {
-      try {
-        const token = req.headers.authorization.split(' ')[1];
-        const payload = this.jwtService.verify(token) as unknown as JwtPayload;
-        if (payload && typeof payload.sub === 'string') {
-          const userPayload = { ...payload };
-          req.user = userPayload;
-          user = userPayload;
-        }
-      } catch {
-        // Invalid or expired token
+    // Identify the caller (cookie or Bearer, blacklist checked) because the
+    // auth guards have not populated req.user yet
+    if (!user) {
+      const session = await this.accessTokenVerifier.verify(req);
+      if (session) {
+        req.user = session;
+        user = session;
       }
     }
 

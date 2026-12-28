@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/unbound-method */
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -6,29 +7,32 @@ import {
   ThrottlerStorage,
   ThrottlerRequest,
   ThrottlerLimitDetail,
+  getOptionsToken,
 } from '@nestjs/throttler';
-import { JwtService } from '@nestjs/jwt';
+import {
+  ACCESS_TOKEN_VERIFIER,
+  type AccessTokenVerifier,
+} from '@/core/auth/interfaces/access-token-verifier.interface';
 
 interface MockRequest {
   ip: string;
   user?: {
     sub: string;
   };
-  headers?: {
-    authorization?: string;
-  };
 }
 
 describe('CustomThrottlerGuard', () => {
   let guard: CustomThrottlerGuard;
   let moduleRef: TestingModule;
+  let accessTokenVerifier: jest.Mocked<AccessTokenVerifier>;
 
   beforeEach(async () => {
+    accessTokenVerifier = { verify: jest.fn().mockResolvedValue(null) };
     moduleRef = await Test.createTestingModule({
       providers: [
         CustomThrottlerGuard,
         {
-          provide: 'THROTTLER:MODULE_OPTIONS',
+          provide: getOptionsToken(),
           useValue: {
             throttlers: [],
           },
@@ -46,10 +50,8 @@ describe('CustomThrottlerGuard', () => {
           },
         },
         {
-          provide: JwtService,
-          useValue: {
-            verify: jest.fn(),
-          },
+          provide: ACCESS_TOKEN_VERIFIER,
+          useValue: accessTokenVerifier,
         },
       ],
     }).compile();
@@ -248,10 +250,13 @@ describe('CustomThrottlerGuard', () => {
       expect(superHandleRequestSpy).not.toHaveBeenCalled();
     });
 
-    it('should manually parse bearer token if user is not yet populated', async () => {
-      mockRequest.headers = { authorization: 'Bearer valid-token' };
-      const jwtService = moduleRef.get<JwtService>(JwtService);
-      jest.spyOn(jwtService, 'verify').mockReturnValue({ sub: 'user-789' });
+    it('should identify the caller through the AccessTokenVerifier if user is not yet populated', async () => {
+      accessTokenVerifier.verify.mockResolvedValue({
+        sub: 'user-789',
+        email: 'user@example.com',
+        roles: [],
+        permissions: [],
+      });
 
       const requestProps: ThrottlerRequest = {
         context: mockContext,
@@ -280,6 +285,10 @@ describe('CustomThrottlerGuard', () => {
       expect(requestProps.getTracker).toBeDefined();
       const tracker = await requestProps.getTracker(mockRequest, mockContext);
       expect(tracker).toBe('user:user-789');
+      expect(accessTokenVerifier.verify).toHaveBeenCalledWith(mockRequest);
+      expect(mockRequest.user).toEqual(
+        expect.objectContaining({ sub: 'user-789' }),
+      );
       expect(superHandleRequestSpy).toHaveBeenCalledWith(requestProps);
     });
 
@@ -314,12 +323,8 @@ describe('CustomThrottlerGuard', () => {
       expect(superHandleRequestSpy).toHaveBeenCalledWith(requestProps);
     });
 
-    it('should not authenticate if token payload does not have a string sub', async () => {
-      mockRequest.headers = { authorization: 'Bearer invalid-payload' };
-      const jwtService = moduleRef.get<JwtService>(JwtService);
-      jest
-        .spyOn(jwtService, 'verify')
-        .mockReturnValue({ email: 'test@example.com' });
+    it('should stay anonymous when the verifier rejects the token (invalid, revoked or missing)', async () => {
+      accessTokenVerifier.verify.mockResolvedValue(null);
 
       const requestProps: ThrottlerRequest = {
         context: mockContext,
@@ -334,14 +339,11 @@ describe('CustomThrottlerGuard', () => {
       const result = await guard['handleRequest'](requestProps);
       expect(result).toBe(true);
       expect(mockRequest.user).toBeUndefined();
+      expect(superHandleRequestSpy).not.toHaveBeenCalled();
     });
 
-    it('should ignore and catch token verification errors', async () => {
-      mockRequest.headers = { authorization: 'Bearer invalid-token' };
-      const jwtService = moduleRef.get<JwtService>(JwtService);
-      jest.spyOn(jwtService, 'verify').mockImplementation(() => {
-        throw new Error('JWT expired');
-      });
+    it('should not verify the token again when req.user is already set', async () => {
+      mockRequest.user = { sub: 'user-123' };
 
       const requestProps: ThrottlerRequest = {
         context: mockContext,
@@ -353,9 +355,8 @@ describe('CustomThrottlerGuard', () => {
         generateKey: jest.fn(),
       };
 
-      const result = await guard['handleRequest'](requestProps);
-      expect(result).toBe(true);
-      expect(mockRequest.user).toBeUndefined();
+      await guard['handleRequest'](requestProps);
+      expect(accessTokenVerifier.verify).not.toHaveBeenCalled();
     });
   });
 });
