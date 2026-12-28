@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { EntityNotFoundError } from '@/core/errors/domain.error';
 import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { UserRepository } from '../../../domain/user.repository';
@@ -73,27 +75,31 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async update(id: string, user: Partial<User>): Promise<User> {
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        name: user.name,
-        email: user.email,
-        password: user.password,
-        avatarUrl: user.avatarUrl,
-        status: user.status,
-      },
-    });
+    const updated = await this.prisma.user
+      .update({
+        where: { id, deletedAt: null },
+        data: {
+          name: user.name,
+          email: user.email,
+          password: user.password,
+          avatarUrl: user.avatarUrl,
+          status: user.status,
+        },
+      })
+      .catch(rethrowNotFound);
     return this.mapToDomain(updated);
   }
 
   async delete(id: string): Promise<void> {
-    await this.prisma.user.update({
-      where: { id },
-      data: {
-        status: 'INACTIVE',
-        deletedAt: new Date(),
-      },
-    });
+    await this.prisma.user
+      .update({
+        where: { id, deletedAt: null },
+        data: {
+          status: 'INACTIVE',
+          deletedAt: new Date(),
+        },
+      })
+      .catch(rethrowNotFound);
   }
 
   /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
@@ -112,4 +118,15 @@ export class PrismaUserRepository implements UserRepository {
       deletedAt: prismaUser.deletedAt,
     });
   }
+}
+
+// The user was soft-deleted between the use case's read and this write
+function rethrowNotFound(error: unknown): never {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2025'
+  ) {
+    throw new EntityNotFoundError('User not found');
+  }
+  throw error;
 }
