@@ -23,6 +23,13 @@ export interface RefreshTokenRepository {
     oldTokenId: string,
     newToken: RefreshTokenRotationInput,
   ): Promise<boolean>;
+  // Issues a new token in the same session for a token rotated at or after
+  // rotatedSince, if that session is still active. Never revokes the family.
+  issueWithinReuseInterval(
+    rotatedTokenId: string,
+    newToken: RefreshTokenRotationInput & { sessionId: string },
+    rotatedSince: Date,
+  ): Promise<boolean>;
   revoke(tokenId: string): Promise<void>;
   revokeByJti(jti: string): Promise<void>;
   revokeBySessionId(sessionId: string): Promise<void>;

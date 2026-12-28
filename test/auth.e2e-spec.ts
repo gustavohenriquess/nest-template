@@ -44,6 +44,7 @@ describe('AuthController (e2e)', () => {
             'blacklist-test@example.com',
             'refresh-test@example.com',
             'refresh-concurrent@example.com',
+            'refresh-after-logout@example.com',
             'logout-test@example.com',
             'logout-concurrent@example.com',
             'multidevice@example.com',
@@ -237,7 +238,7 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('/api/v1/auth/refresh (POST)', () => {
-    it('should rotate refresh token, set new cookies, and detect reuse of revoked token', async () => {
+    it('should rotate refresh token, tolerate reuse inside the reuse interval, and revoke the family outside it', async () => {
       const password = 'StrongPassword123!';
       const hashedPassword = await argon2.hash(password);
 
@@ -298,7 +299,25 @@ describe('AuthController (e2e)', () => {
       expect(oldStored?.isRevoked).toBe(true);
       expect(newStored?.isRevoked).toBe(false);
 
-      // Reuse detection: replaying the already-rotated token returns 401 and revokes all user tokens
+      // Inside the reuse interval (parallel tabs): a new pair, nothing revoked
+      const toleratedResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(200);
+      expect(toleratedResponse.body.data.refreshToken).not.toBe(
+        newRefreshToken,
+      );
+      const newStoredAfterTolerance = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(newRefreshToken) },
+      });
+      expect(newStoredAfterTolerance?.isRevoked).toBe(false);
+
+      // Outside the window (rotation moved back past the interval): reuse
+      // detection returns 401 and revokes all user tokens
+      await prisma.refreshToken.update({
+        where: { token: hashOpaqueToken(initialRefreshToken) },
+        data: { rotatedAt: new Date(Date.now() - 60_000) },
+      });
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
         .send({ refreshToken: initialRefreshToken })
@@ -310,7 +329,7 @@ describe('AuthController (e2e)', () => {
       expect(newStoredAfterReuse?.isRevoked).toBe(true);
     });
 
-    it('should allow only one success (200) and one 401 for concurrent refreshes with the same token', async () => {
+    it('should keep both tabs logged in when they refresh the same token concurrently', async () => {
       const password = 'StrongPassword123!';
       const hashedPassword = await argon2.hash(password);
 
@@ -344,22 +363,63 @@ describe('AuthController (e2e)', () => {
           .send({ refreshToken: initialRefreshToken }),
       ]);
 
-      const statuses = [first.status, second.status].sort((a, b) => a - b);
-      expect(statuses).toEqual([200, 401]);
+      // Reuse interval: the loser gets a new pair in the same session
+      expect([first.status, second.status]).toEqual([200, 200]);
 
-      // Never two valid pairs. If the loser reads the token after the winner
-      // revoked it, it takes the reuse path and revokes the whole family, so
-      // the winner's token may be revoked too; both outcomes are valid.
-      const winner = first.status === 200 ? first : second;
       const activeTokens = await prisma.refreshToken.findMany({
         where: { userId: user.id, isRevoked: false },
       });
-      expect(activeTokens.length).toBeLessThanOrEqual(1);
-      for (const token of activeTokens) {
-        expect(token.token).toBe(
-          hashOpaqueToken(winner.body.data.refreshToken as string),
-        );
+      expect(activeTokens).toHaveLength(2);
+      expect(new Set(activeTokens.map((t) => t.sessionId)).size).toBe(1);
+
+      // Neither tab was logged out: both new refresh tokens still work
+      for (const response of [first, second]) {
+        await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: response.body.data.refreshToken as string })
+          .expect(200);
       }
+    });
+
+    it('should return 401 for a rotated token reused inside the window after logout', async () => {
+      const password = 'StrongPassword123!';
+      await prisma.user.create({
+        data: {
+          email: 'refresh-after-logout@example.com',
+          name: 'Refresh After Logout User',
+          password: await argon2.hash(password),
+          status: 'ACTIVE',
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({ email: 'refresh-after-logout@example.com', password })
+        .expect(200);
+      const initialRefreshToken = loginResponse.body.data
+        .refreshToken as string;
+
+      const refreshResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(200);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .set(
+          'Authorization',
+          `Bearer ${refreshResponse.body.data.accessToken as string}`,
+        )
+        .send({
+          refreshToken: refreshResponse.body.data.refreshToken as string,
+        })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(401);
     });
 
     it('should return 401 when refresh token is missing', async () => {

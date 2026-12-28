@@ -13,6 +13,14 @@ export const envSchema = z.object({
   AUTH_ROLES_CLAIM_PATH: z.string().default('roles'),
   AUTH_PERMISSIONS_CLAIM_PATH: z.string().default('permissions'),
   AUTH_MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).default(5),
+  // A refresh token rotated less than this many seconds ago is still accepted
+  // (parallel tabs) instead of revoking the whole family; 0 turns it off
+  AUTH_REFRESH_REUSE_INTERVAL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(300)
+    .default(20),
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)

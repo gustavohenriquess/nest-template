@@ -23,6 +23,7 @@ export class PrismaRefreshTokenRepository
         sessionId: record.sessionId,
         jti: record.jti,
         isRevoked: record.isRevoked,
+        rotatedAt: record.rotatedAt,
         expiresAt: record.expiresAt,
         createdAt: record.createdAt,
       },
@@ -63,7 +64,7 @@ export class PrismaRefreshTokenRepository
     return this.prisma.$transaction(async (tx) => {
       const revoked = await tx.refreshToken.updateMany({
         where: { id: oldTokenId, isRevoked: false },
-        data: { isRevoked: true },
+        data: { isRevoked: true, rotatedAt: new Date() },
       });
 
       if (revoked.count !== 1) {
@@ -75,6 +76,54 @@ export class PrismaRefreshTokenRepository
           token: newToken.tokenHash,
           userId: newToken.userId,
           sessionId: newToken.sessionId ?? null,
+          jti: newToken.jti,
+          expiresAt: newToken.expiresAt,
+        },
+      });
+
+      return true;
+    });
+  }
+
+  async issueWithinReuseInterval(
+    rotatedTokenId: string,
+    newToken: RefreshTokenRotationInput & { sessionId: string },
+    rotatedSince: Date,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      // Row-locks the session, so a concurrent logout either commits first
+      // (and this fails) or waits for this transaction
+      const session = await tx.session.updateMany({
+        where: {
+          id: newToken.sessionId,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { lastUsedAt: now },
+      });
+      if (session.count !== 1) {
+        return false;
+      }
+
+      const rotated = await tx.refreshToken.count({
+        where: {
+          id: rotatedTokenId,
+          sessionId: newToken.sessionId,
+          isRevoked: true,
+          rotatedAt: { gte: rotatedSince },
+          expiresAt: { gt: now },
+        },
+      });
+      if (rotated !== 1) {
+        return false;
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          token: newToken.tokenHash,
+          userId: newToken.userId,
+          sessionId: newToken.sessionId,
           jti: newToken.jti,
           expiresAt: newToken.expiresAt,
         },

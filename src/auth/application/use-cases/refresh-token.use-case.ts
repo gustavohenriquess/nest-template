@@ -64,7 +64,22 @@ export class RefreshTokenUseCase {
       throw new UnauthorizedError('Invalid refresh token');
     }
 
-    if (storedToken.isRevoked) {
+    // Reuse interval (parallel tabs): a token revoked by rotation less than
+    // AUTH_REFRESH_REUSE_INTERVAL_SECONDS ago gets a new pair in the same
+    // session instead of revoking the family. The window counts from the
+    // rotation; tokens revoked by logout have no rotatedAt.
+    const reuseIntervalMs =
+      (this.configService.get<number>('AUTH_REFRESH_REUSE_INTERVAL_SECONDS') ??
+        20) * 1000;
+    const rotatedSince = new Date(Date.now() - reuseIntervalMs);
+    const reuseSessionId = reuseIntervalMs > 0 ? storedToken.sessionId : null;
+    const withinReuseInterval =
+      storedToken.isRevoked &&
+      reuseSessionId !== null &&
+      storedToken.rotatedAt !== null &&
+      storedToken.rotatedAt >= rotatedSince;
+
+    if (storedToken.isRevoked && !withinReuseInterval) {
       const activeSessions = await this.sessionRepository.findActiveByUserId(
         storedToken.userId,
       );
@@ -94,7 +109,7 @@ export class RefreshTokenUseCase {
       throw new UnauthorizedError('Refresh token has been revoked');
     }
 
-    if (!storedToken.isValid) {
+    if (storedToken.expiresAt <= new Date()) {
       throw new UnauthorizedError('Refresh token expired');
     }
 
@@ -144,11 +159,32 @@ export class RefreshTokenUseCase {
       configService: this.configService,
       refreshTokenRepository: this.refreshTokenRepository,
       persistToken: async (newToken) => {
-        const rotated = await this.refreshTokenRepository.rotate(
-          storedToken.id.toString(),
-          newToken,
-        );
-        if (!rotated) {
+        const tokenId = storedToken.id.toString();
+        // rotate() also fails when a parallel request rotated this token
+        // after we read it: that case gets the reuse interval too
+        let persisted =
+          !storedToken.isRevoked &&
+          (await this.refreshTokenRepository.rotate(tokenId, newToken));
+        if (!persisted && reuseSessionId !== null) {
+          // Rechecks the window and the session atomically
+          persisted =
+            await this.refreshTokenRepository.issueWithinReuseInterval(
+              tokenId,
+              { ...newToken, sessionId: reuseSessionId },
+              rotatedSince,
+            );
+          if (persisted) {
+            this.logger.info(
+              {
+                userId: storedToken.userId,
+                tokenId,
+                sessionId: reuseSessionId,
+              },
+              'Refresh token reused within the reuse interval; issued a new pair for the same session',
+            );
+          }
+        }
+        if (!persisted) {
           this.logger.warn(
             {
               userId: storedToken.userId,

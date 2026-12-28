@@ -64,6 +64,7 @@ describe('LogoutUseCase', () => {
       create: jest.fn(),
       findByToken: findByTokenMock,
       rotate: jest.fn(),
+      issueWithinReuseInterval: jest.fn(),
       revoke: refreshRevokeMock,
       revokeByJti: refreshRevokeByJtiMock,
       revokeBySessionId: refreshRevokeBySessionIdMock,
