@@ -8,7 +8,6 @@ import {
   PASSWORD_HASHER,
   type PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -114,7 +113,7 @@ export class LoginUseCase {
       throw new UnauthorizedError('Incorrect email or password');
     }
 
-    if (user.status !== UserStatus.ACTIVE) {
+    if (!user.isActive) {
       this.emitAuditEvent('FAILED', user.id, null, metadata);
       throw new ForbiddenError('Inactive or pending user');
     }

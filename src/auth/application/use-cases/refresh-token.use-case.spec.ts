@@ -413,4 +413,21 @@ describe('RefreshTokenUseCase', () => {
     expect(revokeMock).not.toHaveBeenCalled();
     expect(createTokenMock).not.toHaveBeenCalled();
   });
+
+  it('should throw ForbiddenError when associated user is soft-deleted', async () => {
+    const deletedUser = new User({
+      id: 'user-123',
+      email: 'deleted@example.com',
+      name: 'Deleted User',
+      status: UserStatus.ACTIVE,
+      deletedAt: new Date(),
+    });
+    findByTokenMock.mockResolvedValue(validStoredToken);
+    findWithRolesAndPermissionsMock.mockResolvedValue(deletedUser);
+
+    await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(createTokenMock).not.toHaveBeenCalled();
+  });
 });

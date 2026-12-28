@@ -13,7 +13,7 @@ import {
   PASSWORD_HASHER,
   PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { UserStatus } from '@/users/domain/user.entity';
+import { User, UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
   UserRepository,
@@ -169,7 +169,7 @@ describe('LoginUseCase', () => {
     jest.clearAllMocks();
   });
 
-  const mockUser = {
+  const mockUser = new User({
     id: 'user-id-1',
     email: 'test@example.com',
     password: 'hashed-password',
@@ -181,7 +181,7 @@ describe('LoginUseCase', () => {
       },
     ],
     permissions: [{ name: 'posts:read' }],
-  };
+  } as unknown as Partial<User>);
 
   const loginDto = {
     email: 'test@example.com',
@@ -357,8 +357,21 @@ describe('LoginUseCase', () => {
     );
   });
 
+  it('should throw ForbiddenError for a soft-deleted user even with ACTIVE status', async () => {
+    const deletedUser = new User({ ...mockUser, deletedAt: new Date() });
+    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
+      deletedUser,
+    );
+    passwordHasher.verify.mockResolvedValue(true);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+
   it('should emit FAILED event and throw ForbiddenError if user status is not ACTIVE', async () => {
-    const inactiveUser = { ...mockUser, status: UserStatus.INACTIVE };
+    const inactiveUser = new User({ ...mockUser, status: UserStatus.INACTIVE });
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       inactiveUser,
     );
@@ -382,12 +395,12 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle undefined roles, permissions, metadata and custom claim paths', async () => {
-    const userWithoutRolesAndPermissions = {
+    const userWithoutRolesAndPermissions = new User({
       id: 'user-id-2',
       email: 'test2@example.com',
       password: 'hashed-password',
       status: UserStatus.ACTIVE,
-    };
+    });
 
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       userWithoutRolesAndPermissions,
@@ -432,13 +445,13 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle roles with undefined permissions', async () => {
-    const userWithRolesWithoutPermissions = {
+    const userWithRolesWithoutPermissions = new User({
       id: 'user-id-3',
       email: 'test3@example.com',
       password: 'hashed-password',
       status: UserStatus.ACTIVE,
       roles: [{ id: 'role-1', name: 'USER' }],
-    };
+    });
 
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       userWithRolesWithoutPermissions,
