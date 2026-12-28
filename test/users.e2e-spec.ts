@@ -179,6 +179,13 @@ describe('UsersController (e2e)', () => {
 
     expect(statuses.filter((status) => status === 201)).toHaveLength(1);
     expect(statuses.filter((status) => status === 409)).toHaveLength(2);
+    // A 409 comes from the use case check or from the P2002 race, and never
+    // leaks the table or constraint name
+    for (const res of responses.filter(({ status }) => status === 409)) {
+      expect(
+        (res.body as { error: { message: string } }).error.message,
+      ).toMatch(/^(Email is already in use|email already exists)$/);
+    }
   });
 
   it('/api/v1/users/:id (DELETE) - should revoke sessions, refresh tokens and access tokens', async () => {

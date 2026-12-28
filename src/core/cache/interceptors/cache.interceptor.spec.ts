@@ -3,7 +3,7 @@ import { CacheInterceptor } from './cache.interceptor';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache.service';
-import { ExecutionContext, CallHandler, Logger } from '@nestjs/common';
+import { ExecutionContext, CallHandler } from '@nestjs/common';
 import { of, firstValueFrom } from 'rxjs';
 import { CACHE_METADATA_KEY } from '../decorators/cache.decorator';
 import { INVALIDATE_CACHE_METADATA_KEY } from '../decorators/invalidate-cache.decorator';
@@ -279,16 +279,15 @@ describe('CacheInterceptor', () => {
       );
     });
 
-    it('should respond without waiting for the cache write and log a failed write as a warning', async () => {
-      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    it('should respond without waiting for the cache write', async () => {
       (mockReflector.get as jest.Mock).mockImplementation(
         (metadataKey: string) =>
           metadataKey === CACHE_METADATA_KEY ? {} : undefined,
       );
       (mockCacheService.get as jest.Mock).mockResolvedValue(null);
-      let failWrite!: (err: Error) => void;
+      // A write that never finishes
       (mockCacheService.set as jest.Mock).mockReturnValue(
-        new Promise<void>((_resolve, reject) => (failWrite = reject)),
+        new Promise<void>(() => undefined),
       );
 
       const result = await interceptor.intercept(
@@ -296,13 +295,7 @@ describe('CacheInterceptor', () => {
         mockCallHandler as CallHandler,
       );
 
-      // The write is still pending, yet the response is already out
       await expect(firstValueFrom(result)).resolves.toBe('new_response');
-
-      failWrite(new Error('redis down'));
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('redis down'));
-      warn.mockRestore();
     });
 
     describe('key and scope', () => {

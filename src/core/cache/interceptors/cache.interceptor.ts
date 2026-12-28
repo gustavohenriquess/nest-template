@@ -2,7 +2,6 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
-  Logger,
   NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -27,8 +26,6 @@ interface RequestWithCache extends Request {
 /* istanbul ignore next */
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
-  private readonly logger = new Logger(CacheInterceptor.name);
-
   /* istanbul ignore next */
   constructor(
     private reflector: Reflector,
@@ -100,10 +97,9 @@ export class CacheInterceptor implements NestInterceptor {
 
       return next.handle().pipe(
         tap((response: unknown) => {
-          // Not awaited: storing the response must not delay it
-          this.cacheService.set(key, response, ttl).catch((err: unknown) => {
-            this.logger.warn(`Failed to cache ${key}: ${String(err)}`);
-          });
+          // Not awaited: storing the response must not delay it.
+          // CacheService.set catches and logs its own errors
+          void this.cacheService.set(key, response, ttl);
         }),
       );
     }

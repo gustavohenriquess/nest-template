@@ -70,7 +70,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       // use case check passed, but another row won the insert
       status = HttpStatus.CONFLICT;
       code = ErrorCode.CONFLICT;
-      message = 'Resource already exists';
+      message = this.uniqueViolationMessage(exception);
       logMessage = exception.message;
     } else if (exception instanceof Error) {
       logMessage = exception.message;
@@ -107,6 +107,31 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         details,
       },
     });
+  }
+
+  // Names only the violated fields (never the table or constraint). The PG
+  // driver adapter reports them under driverAdapterError; the classic
+  // engine uses meta.target
+  private uniqueViolationMessage(
+    error: Prisma.PrismaClientKnownRequestError,
+  ): string {
+    const meta = error.meta as
+      | {
+          target?: unknown;
+          driverAdapterError?: {
+            cause?: { constraint?: { fields?: unknown } };
+          };
+        }
+      | undefined;
+    const fields =
+      meta?.driverAdapterError?.cause?.constraint?.fields ?? meta?.target;
+    const isFieldList =
+      Array.isArray(fields) &&
+      fields.length > 0 &&
+      fields.every((field) => typeof field === 'string');
+    return isFieldList
+      ? `${fields.join(', ')} already exists`
+      : 'Resource already exists';
   }
 
   private mapDomainErrorToStatus(error: DomainError): number {
