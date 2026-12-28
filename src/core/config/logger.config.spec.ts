@@ -180,19 +180,52 @@ describe('loggerConfig', () => {
         });
       });
 
-      it('should always include the otlp-http transport', () => {
+      it('should leave out the otlp transport outside production by default', () => {
         const targets = (
           (loggerConfig.pinoHttp as PinoHttpOptions)
             .transport as PinoTransportOptions
         ).targets;
-        const otlpTarget = targets.find((t) =>
+        expect(
+          targets.find((t) =>
+            t.target.includes('pino-opentelemetry-transport'),
+          ),
+        ).toBeUndefined();
+      });
+
+      it('should keep only stdout in production when OTEL_ENABLED=false', () => {
+        process.env.NODE_ENV = 'production';
+        process.env.OTEL_ENABLED = 'false';
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { loggerConfig: config } = require('./logger.config') as {
+            loggerConfig: Params;
+          };
+          const targets = (config.pinoHttp as PinoHttpOptions).transport!
+            .targets;
+          expect(targets).toEqual([
+            {
+              target: 'pino/file',
+              level: 'info',
+              options: { destination: 1 },
+            },
+          ]);
+        } finally {
+          delete process.env.OTEL_ENABLED;
+        }
+      });
+
+      it('should include the otlp transport in production by default', () => {
+        process.env.NODE_ENV = 'production';
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { loggerConfig: config } = require('./logger.config') as {
+          loggerConfig: Params;
+        };
+        const otlpTarget = (
+          config.pinoHttp as PinoHttpOptions
+        ).transport!.targets.find((t) =>
           t.target.includes('pino-opentelemetry-transport'),
         );
-        if (!otlpTarget) {
-          throw new Error('OTLP transport not found');
-        }
-        expect(otlpTarget).toBeDefined();
-        expect(otlpTarget.level).toBe('info');
+        expect(otlpTarget?.level).toBe('info');
       });
 
       describe('OTLP transport options branches', () => {
@@ -200,6 +233,7 @@ describe('loggerConfig', () => {
 
         beforeEach(() => {
           jest.resetModules();
+          process.env.OTEL_ENABLED = 'true';
         });
 
         afterEach(() => {

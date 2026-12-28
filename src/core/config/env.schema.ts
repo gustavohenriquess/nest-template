@@ -59,6 +59,12 @@ export const envSchema = z.object({
   DATABASE_URL_SECONDARY: z.string().url().optional(),
 
   // OpenTelemetry Configuration
+  // Read from process.env by src/core/config/otel.config.ts before this
+  // schema runs; unset means on only when NODE_ENV=production
+  OTEL_ENABLED: z.preprocess((val) => {
+    if (typeof val !== 'string') return val;
+    return val === '' ? undefined : val.toLowerCase() === 'true';
+  }, z.boolean().optional()),
   OTEL_SERVICE_NAME: z.string().default('nest-template'),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
 

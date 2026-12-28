@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { otelSDK } from '../../tracing';
+import { shutdownOtel } from '../../tracing';
 
 @Injectable()
 export class LifecycleService implements OnApplicationShutdown {
@@ -16,7 +16,7 @@ export class LifecycleService implements OnApplicationShutdown {
 
     try {
       this.logger.info('Shutting down OpenTelemetry SDK');
-      await otelSDK.shutdown();
+      await shutdownOtel();
       this.logger.info('OpenTelemetry SDK shut down successfully');
     } catch (error) {
       this.logger.error(

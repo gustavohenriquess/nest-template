@@ -1,12 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { LifecycleService } from './lifecycle.service';
-import { otelSDK } from '../../tracing';
+import { shutdownOtel } from '../../tracing';
 import { getLoggerToken } from 'nestjs-pino';
 
 jest.mock('../../tracing', () => ({
-  otelSDK: {
-    shutdown: jest.fn(),
-  },
+  shutdownOtel: jest.fn(),
 }));
 
 describe('LifecycleService', () => {
@@ -40,12 +38,11 @@ describe('LifecycleService', () => {
 
   describe('onApplicationShutdown', () => {
     it('should shutdown otelSDK successfully', async () => {
-      (otelSDK.shutdown as jest.Mock).mockResolvedValue(undefined);
+      (shutdownOtel as jest.Mock).mockResolvedValue(undefined);
 
       await service.onApplicationShutdown('SIGTERM');
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(otelSDK.shutdown).toHaveBeenCalled();
+      expect(shutdownOtel).toHaveBeenCalled();
       expect(loggerLogSpy).toHaveBeenCalledWith(
         { signal: 'SIGTERM' },
         'Received shutdown signal',
@@ -57,12 +54,11 @@ describe('LifecycleService', () => {
 
     it('should log error when otelSDK shutdown fails', async () => {
       const error = new Error('Shutdown failed');
-      (otelSDK.shutdown as jest.Mock).mockRejectedValue(error);
+      (shutdownOtel as jest.Mock).mockRejectedValue(error);
 
       await service.onApplicationShutdown();
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(otelSDK.shutdown).toHaveBeenCalled();
+      expect(shutdownOtel).toHaveBeenCalled();
       expect(loggerErrorSpy).toHaveBeenCalledWith(
         { err: error },
         'Error shutting down OpenTelemetry SDK',
@@ -70,12 +66,11 @@ describe('LifecycleService', () => {
     });
 
     it('should skip signal logging if not provided', async () => {
-      (otelSDK.shutdown as jest.Mock).mockResolvedValue(undefined);
+      (shutdownOtel as jest.Mock).mockResolvedValue(undefined);
 
       await service.onApplicationShutdown();
 
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(otelSDK.shutdown).toHaveBeenCalled();
+      expect(shutdownOtel).toHaveBeenCalled();
       expect(loggerLogSpy).not.toHaveBeenCalledWith(
         expect.anything(),
         'Received shutdown signal',

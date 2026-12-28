@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Params } from 'nestjs-pino';
 import { TraceContext } from '../utils/trace-context';
+import { isOtelEnabled } from './otel.config';
 
 const maskValue = (val: unknown) =>
   typeof val === 'string' ? `****${val.slice(-2)}****` : val;
@@ -73,25 +74,31 @@ export const loggerConfig: Params = {
                 options: { destination: 1 },
               },
             ]),
-        // Todos os ambientes: Envio dos logs via OTLP para o Collector
-        {
-          // require.resolve garante o path absoluto para worker threads
-          target: require.resolve('pino-opentelemetry-transport'),
-          level: 'info',
-          options: {
-            resourceAttributes: {
-              'service.name': process.env.OTEL_SERVICE_NAME || 'nest-template',
-              'service.version': process.env.npm_package_version || '0.0.1',
-            },
-            logRecordProcessorOptions: {
-              recordProcessorType: 'batch',
-              exporterOptions: {
-                protocol: 'http',
-                url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
+        // Com OTEL_ENABLED: envio dos logs via OTLP para o Collector
+        ...(isOtelEnabled()
+          ? [
+              {
+                // require.resolve garante o path absoluto para worker threads
+                target: require.resolve('pino-opentelemetry-transport'),
+                level: 'info',
+                options: {
+                  resourceAttributes: {
+                    'service.name':
+                      process.env.OTEL_SERVICE_NAME || 'nest-template',
+                    'service.version':
+                      process.env.npm_package_version || '0.0.1',
+                  },
+                  logRecordProcessorOptions: {
+                    recordProcessorType: 'batch',
+                    exporterOptions: {
+                      protocol: 'http',
+                      url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
+                    },
+                  },
+                },
               },
-            },
-          },
-        },
+            ]
+          : []),
       ],
     },
   },
