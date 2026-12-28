@@ -128,7 +128,9 @@ describe('PrismaUserRepository', () => {
     };
     const user = await repository.create(new User(data));
     expect(user.id).toBe('1');
-    expect(prismaService.user.create).toHaveBeenCalled();
+    expect(prismaService.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { password: true } }),
+    );
   });
 
   it('should find all paginated', async () => {
@@ -171,6 +173,7 @@ describe('PrismaUserRepository', () => {
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
         data: { status: 'INACTIVE', deletedAt: expect.any(Date) },
+        omit: { password: true },
       }),
     );
   });

@@ -19,6 +19,7 @@ export class PrismaUserRepository implements UserRepository {
         avatarUrl: user.avatarUrl,
         status: user.status,
       },
+      omit: { password: true },
     });
     return this.mapToDomain(created);
   }
@@ -102,6 +103,7 @@ export class PrismaUserRepository implements UserRepository {
           status: 'INACTIVE',
           deletedAt: new Date(),
         },
+        omit: { password: true },
       })
       .catch(rethrowNotFound);
   }
