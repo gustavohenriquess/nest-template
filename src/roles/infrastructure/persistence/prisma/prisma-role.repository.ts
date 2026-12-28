@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type { RoleRepository } from '../../../domain/role.repository';
 import { Role } from '../../../domain/role.entity';
@@ -17,13 +18,13 @@ export class PrismaRoleRepository implements RoleRepository {
   }
   /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 
-  async create(role: Role, permissionIds?: string[]): Promise<Role> {
+  async create(role: Role): Promise<Role> {
     const data = await this.prisma.role.create({
       data: {
         name: role.name,
         description: role.description,
-        permissions: permissionIds
-          ? { connect: permissionIds.map((id) => ({ id })) }
+        permissions: role.permissions
+          ? { connect: role.permissions.map(({ id }) => ({ id })) }
           : undefined,
       },
       include: { permissions: true },
@@ -47,10 +48,7 @@ export class PrismaRoleRepository implements RoleRepository {
     return data ? this.mapToDomain(data) : null;
   }
 
-  async findAll(
-    page: number,
-    limit: number,
-  ): Promise<{ roles: Role[]; total: number }> {
+  async findAll(page: number, limit: number): Promise<PaginatedResult<Role>> {
     const skip = (page - 1) * limit;
     const [roles, total] = await Promise.all([
       this.prisma.role.findMany({
@@ -62,23 +60,19 @@ export class PrismaRoleRepository implements RoleRepository {
     ]);
 
     return {
-      roles: roles.map((item) => this.mapToDomain(item)),
+      items: roles.map((item) => this.mapToDomain(item)),
       total,
     };
   }
 
-  async update(
-    id: string,
-    role: Partial<Role>,
-    permissionIds?: string[],
-  ): Promise<Role> {
+  async update(id: string, role: Partial<Role>): Promise<Role> {
     const data = await this.prisma.role.update({
       where: { id },
       data: {
         name: role.name,
         description: role.description,
-        permissions: permissionIds
-          ? { set: permissionIds.map((pid) => ({ id: pid })) }
+        permissions: role.permissions
+          ? { set: role.permissions.map(({ id }) => ({ id })) }
           : undefined,
       },
       include: { permissions: true },
@@ -86,9 +80,20 @@ export class PrismaRoleRepository implements RoleRepository {
     return this.mapToDomain(data);
   }
 
-  async delete(id: string): Promise<void> {
-    await this.prisma.role.delete({
-      where: { id },
+  async deleteIfUnused(id: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // Row lock: a concurrent assignment needs a key-share lock on this row
+      // (foreign key check), so it waits until the delete commits
+      await tx.$queryRaw`SELECT 1 FROM "auth"."Role" WHERE "id" = ${id} FOR UPDATE`;
+      const inUse = await tx.role.findFirst({
+        where: { id, users: { some: {} } },
+        select: { id: true },
+      });
+      if (inUse) {
+        return false;
+      }
+      await tx.role.delete({ where: { id } });
+      return true;
     });
   }
 }

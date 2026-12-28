@@ -173,4 +173,31 @@ describe('PermissionsController (e2e)', () => {
       .set('Authorization', `Bearer ${basicToken}`)
       .expect(403);
   });
+
+  it('/api/v1/permissions/:id (DELETE) - should return 409 when the permission is in use', async () => {
+    const permission = await prismaService.permission.create({
+      data: { name: 'linked:perm', roles: { connect: { name: 'BASIC' } } },
+    });
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/permissions/${permission.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(409);
+  });
+
+  it('should return 400 for a non-UUID id and out-of-range pagination', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/permissions/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/permissions?limit=101')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/permissions?page=0')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+  });
 });

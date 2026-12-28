@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { BlacklistRepository } from '@/core/auth/interfaces/blacklist.repository';
+import { BlacklistRepository } from '@/auth/domain/repositories/blacklist.repository';
 import { CleanableRepository } from '@/auth/domain/repositories';
 
 @Injectable()

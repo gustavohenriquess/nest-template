@@ -1,18 +1,14 @@
-import { applyDecorators, SetMetadata, UseGuards } from '@nestjs/common';
-import { ApiHeader } from '@nestjs/swagger';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { ApiSecurity } from '@nestjs/swagger';
 import { Public } from './public.decorator';
-import { ApiKeyGuard } from '../guards/api-key.guard';
 
 export const API_KEY_ENV_KEY = 'apiKeyEnvKey';
+export const API_KEY_SECURITY_NAME = 'api-key';
 
+// Metadata only: the global ApiKeyGuard, registered by AuthModule, enforces it
 export const ApiKey = (envVarName: string) =>
   applyDecorators(
     Public(),
     SetMetadata(API_KEY_ENV_KEY, envVarName),
-    UseGuards(ApiKeyGuard),
-    ApiHeader({
-      name: 'x-api-key',
-      description: `Static infrastructure API key configured via ${envVarName}`,
-      required: true,
-    }),
+    ApiSecurity(API_KEY_SECURITY_NAME),
   );

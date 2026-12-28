@@ -11,6 +11,14 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
@@ -21,11 +29,13 @@ import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-ca
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { RefreshTokenDto } from '@/auth/interface/dto/refresh-token.dto';
 import { LogoutAllDto } from '@/auth/interface/dto/logout-all.dto';
-import type { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
+import { AuthTokensResponseDto } from '@/auth/interface/dto/auth-tokens-response.dto';
+import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
 import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
+@ApiTags('Auth')
 @Controller({
   path: 'auth',
   version: '1',
@@ -107,6 +117,10 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log in and open a device session' })
+  @ApiResponse({ status: 200, type: AuthTokensResponseDto })
+  @ApiResponse({ status: 401, description: 'Incorrect email or password' })
+  @ApiResponse({ status: 403, description: 'Inactive or pending user' })
   async login(
     @Body() dto: LoginDto,
     @Req() req: Request,
@@ -137,6 +151,13 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Rotate the refresh token (body or cookie)' })
+  @ApiResponse({ status: 200, type: AuthTokensResponseDto })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing, invalid, expired or reused refresh token',
+  })
+  @ApiResponse({ status: 403, description: 'Inactive or pending user' })
   async refresh(
     @Body() dto: RefreshTokenDto,
     @Req() req: Request,
@@ -165,6 +186,11 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Log out the current device session' })
+  @ApiResponse({ status: 204, description: 'Logged out' })
+  @ApiResponse({ status: 401, description: 'No valid token provided' })
+  @ApiBearerAuth()
+  @ApiCookieAuth()
   async logout(
     @Body() dto: RefreshTokenDto,
     @Req() req: Request,
@@ -183,6 +209,11 @@ export class AuthController {
 
   @Get('sessions')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List active sessions of the current user' })
+  @ApiResponse({ status: 200, type: [SessionResponseDto] })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiBearerAuth()
+  @ApiCookieAuth()
   async getSessions(
     @CurrentUser() user: UserSession,
   ): Promise<SessionResponseDto[]> {
@@ -191,6 +222,13 @@ export class AuthController {
 
   @Delete('sessions/:sessionId')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Revoke one session of the current user' })
+  @ApiParam({ name: 'sessionId', format: 'uuid' })
+  @ApiResponse({ status: 204, description: 'Session revoked' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  @ApiBearerAuth()
+  @ApiCookieAuth()
   async revokeSession(
     @CurrentUser() user: UserSession,
     @Param('sessionId') sessionId: string,
@@ -205,6 +243,11 @@ export class AuthController {
 
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Revoke all sessions of the current user' })
+  @ApiResponse({ status: 204, description: 'Sessions revoked' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiBearerAuth()
+  @ApiCookieAuth()
   async logoutAll(
     @CurrentUser() user: UserSession,
     @Body() dto: LogoutAllDto,

@@ -120,18 +120,12 @@ To allow client applications to easily identify if a response was served from th
 {
   "meta": {
     "timestamp": "2026-06-27T02:00:00.000Z",
-    "path": "/v1/health/integrations",
+    "path": "/api/v1/users",
     "correlationId": "85ef0db0-9b48-4cb9-994f-a94f31c26b31",
     "filters": {},
     "cached": true
   },
-  "data": {
-    "status": "ok",
-    "info": {
-      "prisma_default": { "status": "up" },
-      "redis": { "status": "up" }
-    }
-  }
+  "data": [{ "id": "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "name": "John Doe" }]
 }
 ```
 

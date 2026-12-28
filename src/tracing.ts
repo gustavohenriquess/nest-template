@@ -1,7 +1,7 @@
 import { Context } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
-  SimpleSpanProcessor,
+  BatchSpanProcessor,
   SpanProcessor,
   ReadableSpan,
   Span,
@@ -70,7 +70,7 @@ const metricReader = new PeriodicExportingMetricReader({
 export const otelSDK = new NodeSDK({
   // Using singular spanProcessor with MultiSpanProcessor for maximum compatibility
   spanProcessor: new MultiSpanProcessor([
-    new SimpleSpanProcessor(traceExporter),
+    new BatchSpanProcessor(traceExporter),
     new BaggageSpanProcessor(),
   ]),
   metricReader,

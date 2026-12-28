@@ -29,8 +29,5 @@ flowchart TD
     Start([Início: GetUsersUseCase.execute]) --> ExtractPagination[Extrai page e limit do DTO ou valores default]
     
     ExtractPagination --> FetchDB[Busca usuários paginados via UserRepository.findAll]
-    FetchDB --> MapList[Mapeia cada item para UserResponseDto]
-    MapList --> WrapPagination[Monta resposta no PaginatedResponseDto]
-    
-    WrapPagination --> End(["Fim: Retorna PaginatedResponseDto<UserResponseDto>"])
+    FetchDB --> End(["Fim: Retorna PaginatedResult<User>"])
 ```

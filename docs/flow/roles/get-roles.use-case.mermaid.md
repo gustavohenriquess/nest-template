@@ -28,8 +28,5 @@ Este arquivo documenta o fluxo executado durante a listagem paginada de perfis (
 flowchart TD
     Start([Início: GetRolesUseCase.execute]) --> FetchDB[Busca roles paginadas via RoleRepository.findAll]
     
-    FetchDB --> MapList[Mapeia cada item para RoleResponseDto]
-    MapList --> WrapPagination[Monta resposta no PaginatedResponseDto]
-    
-    WrapPagination --> End(["Fim: Retorna PaginatedResponseDto<RoleResponseDto>"])
+    FetchDB --> End(["Fim: Retorna PaginatedResult<Role>"])
 ```

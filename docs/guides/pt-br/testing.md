@@ -17,7 +17,7 @@ Testes E2E simulam requisições HTTP reais contra a aplicação NestJS totalmen
 
 ### Isolamento de Banco de Dados
 Testes E2E NUNCA devem rodar contra o banco de dados de desenvolvimento.
-1. O `.env.test` (ou setup dinâmico) sobrescreve a URL do banco para apontar para um banco de testes.
+1. O `test/.env.e2e` aponta a suíte para o serviço descartável `postgres-test` (porta 5433, banco `nest_test`); o CI sobe o mesmo serviço.
 2. Limpamos as tabelas antes de cada suíte para evitar vazamento de estado entre os testes.
 
 ### Mockando Provedores Externos (GCP)
@@ -26,6 +26,7 @@ Verifique o `test/utils/e2e-helper.ts`. O `E2EHelper` intercepta a árvore de in
 
 **Rodar Testes E2E:**
 ```bash
+npm run test:e2e:db   # sobe o postgres-test e aplica as migrations
 npm run test:e2e
 ```
 

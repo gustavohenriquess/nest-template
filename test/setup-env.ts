@@ -1,18 +1,9 @@
-// Use existing environment variables if present (e.g., in CI), otherwise fallback to local defaults.
-process.env.DATABASE_URL =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres:postgres@localhost:5432/nest_db';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 
-process.env.DATABASE_URL_PRIMARY =
-  process.env.DATABASE_URL_PRIMARY ||
-  'postgresql://postgres:postgres@localhost:5432/primary_db';
-
-process.env.DATABASE_URL_SECONDARY =
-  process.env.DATABASE_URL_SECONDARY ||
-  'postgresql://postgres:postgres@localhost:5432/secondary_db';
-
-process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
-  process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318';
-
-process.env.CLEANUP_API_KEY =
-  process.env.CLEANUP_API_KEY || 'test-cleanup-api-key-123456';
+// Loads the e2e environment without overriding variables already set (e.g. in CI)
+const testEnv = parseEnv(readFileSync(join(__dirname, '.env.e2e'), 'utf8'));
+for (const [key, value] of Object.entries(testEnv)) {
+  process.env[key] ??= value;
+}

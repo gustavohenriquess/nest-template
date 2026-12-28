@@ -10,9 +10,16 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { CreateUserDto, UpdateUserDto, UserResponseDto } from '../dto/user.dto';
 import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
@@ -24,6 +31,8 @@ import { Cache } from '@/core/cache/decorators/cache.decorator';
 import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 
 @ApiTags('Users')
+@ApiBearerAuth()
+@ApiCookieAuth()
 @Roles('ADMIN')
 @Controller({
   path: 'users',
@@ -43,7 +52,9 @@ export class UsersController {
   @ApiOperation({ summary: 'Create a new user' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   async create(@Body() createUserDto: CreateUserDto) {
-    return this.createUserUseCase.execute(createUserDto);
+    return new UserResponseDto(
+      await this.createUserUseCase.execute(createUserDto),
+    );
   }
 
   @Get()
@@ -51,23 +62,37 @@ export class UsersController {
   @ApiOperation({ summary: 'Get paginated list of users' })
   @ApiResponse({ status: 200, type: PaginatedResponseDto })
   async findAll(@Query() query: PaginationQueryDto) {
-    return this.getUsersUseCase.execute(query);
+    const { items, total } = await this.getUsersUseCase.execute(
+      query.page,
+      query.limit,
+    );
+    return PaginatedResponseDto.create(
+      items.map((item) => new UserResponseDto(item)),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')
   @Cache()
   @ApiOperation({ summary: 'Get a user by ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
-  async findOne(@Param('id') id: string) {
-    return this.getUserUseCase.execute(id);
+  async findOne(@Param() { id }: UuidParamDto) {
+    return new UserResponseDto(await this.getUserUseCase.execute(id));
   }
 
   @Patch(':id')
   @InvalidateCache()
   @ApiOperation({ summary: 'Update a user' })
   @ApiResponse({ status: 200, type: UserResponseDto })
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.updateUserUseCase.execute(id, updateUserDto);
+  async update(
+    @Param() { id }: UuidParamDto,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
+    return new UserResponseDto(
+      await this.updateUserUseCase.execute(id, updateUserDto),
+    );
   }
 
   @Delete(':id')
@@ -75,7 +100,7 @@ export class UsersController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Soft delete a user' })
   @ApiResponse({ status: 204, description: 'User deleted successfully' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param() { id }: UuidParamDto) {
     await this.deleteUserUseCase.execute(id);
   }
 }

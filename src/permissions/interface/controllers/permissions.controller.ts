@@ -7,13 +7,22 @@ import {
   Param,
   Delete,
   Query,
-  DefaultValuePipe,
-  ParseIntPipe,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
+import { PaginationQueryDto } from '@/core/dto/pagination-query.dto';
+import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
+  PermissionResponseDto,
 } from '../dto/permission.dto';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -21,6 +30,11 @@ import { GetPermissionUseCase } from '../../application/use-cases/get-permission
 import { UpdatePermissionUseCase } from '../../application/use-cases/update-permission.use-case';
 import { DeletePermissionUseCase } from '../../application/use-cases/delete-permission.use-case';
 
+@ApiTags('Permissions')
+@ApiBearerAuth()
+@ApiCookieAuth()
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Requires the ADMIN role' })
 @Roles('ADMIN')
 @Controller({
   path: 'permissions',
@@ -36,33 +50,61 @@ export class PermissionsController {
   ) {}
 
   @Post()
-  create(@Body() createPermissionDto: CreatePermissionDto) {
-    return this.createPermissionUseCase.execute(createPermissionDto);
+  @ApiOperation({ summary: 'Create a permission' })
+  @ApiResponse({ status: 201, type: PermissionResponseDto })
+  @ApiResponse({ status: 409, description: 'Permission already exists' })
+  async create(@Body() createPermissionDto: CreatePermissionDto) {
+    return new PermissionResponseDto(
+      await this.createPermissionUseCase.execute(createPermissionDto),
+    );
   }
 
   @Get()
-  findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-  ) {
-    return this.getPermissionsUseCase.execute(page, limit);
+  @ApiOperation({ summary: 'Get paginated list of permissions' })
+  @ApiResponse({ status: 200, type: PaginatedResponseDto })
+  async findAll(@Query() query: PaginationQueryDto) {
+    const { items, total } = await this.getPermissionsUseCase.execute(
+      query.page,
+      query.limit,
+    );
+    return PaginatedResponseDto.create(
+      items.map((item) => new PermissionResponseDto(item)),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.getPermissionUseCase.execute(id);
+  @ApiOperation({ summary: 'Get a permission by ID' })
+  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
+  async findOne(@Param() { id }: UuidParamDto) {
+    return new PermissionResponseDto(
+      await this.getPermissionUseCase.execute(id),
+    );
   }
 
   @Patch(':id')
-  update(
-    @Param('id') id: string,
+  @ApiOperation({ summary: 'Update a permission' })
+  @ApiResponse({ status: 200, type: PermissionResponseDto })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
+  @ApiResponse({ status: 409, description: 'Permission already exists' })
+  async update(
+    @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
   ) {
-    return this.updatePermissionUseCase.execute(id, updatePermissionDto);
+    return new PermissionResponseDto(
+      await this.updatePermissionUseCase.execute(id, updatePermissionDto),
+    );
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  @ApiOperation({ summary: 'Delete a permission' })
+  @ApiResponse({ status: 200, description: 'Permission deleted' })
+  @ApiResponse({ status: 404, description: 'Permission not found' })
+  @ApiResponse({ status: 409, description: 'Permission is in use' })
+  remove(@Param() { id }: UuidParamDto) {
     return this.deletePermissionUseCase.execute(id);
   }
 }

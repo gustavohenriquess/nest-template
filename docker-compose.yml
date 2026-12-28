@@ -80,6 +80,25 @@ services:
           cpus: '0.25'
           memory: 256M
 
+  # Disposable database for e2e tests only (npm run test:e2e:db). Never the dev database.
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: nest-template-db-test
+    profiles: [ "test" ]
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=nest_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d nest_test" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   jaeger:
     image: jaegertracing/all-in-one:latest
     container_name: jaeger

@@ -4,36 +4,17 @@ import { GetRolesUseCase } from './get-roles.use-case';
 describe('GetRolesUseCase', () => {
   let useCase: GetRolesUseCase;
   let roleRepository: any;
-  let logger: any;
 
   beforeEach(() => {
-    roleRepository = {
-      findAll: jest.fn(),
-    };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new GetRolesUseCase(roleRepository, logger);
+    roleRepository = { findAll: jest.fn() };
+    useCase = new GetRolesUseCase(roleRepository);
   });
 
-  it('should return paginated roles', async () => {
-    roleRepository.findAll.mockResolvedValue({
-      roles: [
-        {
-          id: '1',
-          name: 'ADMIN',
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      ],
-      total: 1,
-    });
+  it('should return the requested page of roles', async () => {
+    const page = { items: [{ id: '1', name: 'Test' }], total: 11 };
+    roleRepository.findAll.mockResolvedValue(page);
 
-    const result = await useCase.execute(1, 10);
-    expect(result.data).toHaveLength(1);
-    expect(result.meta.pagination.total).toBe(1);
+    await expect(useCase.execute(2, 10)).resolves.toEqual(page);
+    expect(roleRepository.findAll).toHaveBeenCalledWith(2, 10);
   });
 });

@@ -41,12 +41,13 @@ Avaliar se substituir `@Public()` + `@UseGuards(CleanupApiKeyGuard)` por um deco
 ## Arquivos Analisados
 - `src/auth/interface/controllers/auth-cleanup.controller.ts`
 - `src/core/auth/decorators/roles.decorator.ts`
-- `src/core/auth/guards/policy.guard.ts`
+- `src/auth/interface/guards/policy.guard.ts`
 
 <!-- ai:section id="harness.search.api-key-decorator-evaluation.findings" category="search" tags="findings,applyDecorators" -->
 
 ## Descobertas
 1. **`applyDecorators` é a abordagem idiomática do NestJS:** Um decorator composto `@ApiKey(envVarName: string)` combinando `Public()`, `SetMetadata(API_KEY_ENV_KEY, envVarName)` e `UseGuards(ApiKeyGuard)` (e opcionalmente `@ApiHeader`) reduz verbosidade no controller e elimina o risco de alguém esquecer o `@UseGuards` ao colocar `@Public()`.
+   - **Nota (PR #190):** `@ApiKey()` agora só grava metadados. O `ApiKeyGuard` é global, registrado no `AuthModule` (`AD-006`).
 2. **Genérico por variável de ambiente:** Usando `Reflector` no `ApiKeyGuard`, o mesmo guard e decorator passam a servir para qualquer outra rota de máquina/webhook no projeto apenas passando o nome da env var (`@ApiKey('OUTRA_API_KEY')`).
 3. **Trade-off:** Para apenas 1 endpoint, a implementação atual já é simples e funcional; para reutilização futura e clareza semântica no controller, `@ApiKey('CLEANUP_API_KEY')` é superior.
 

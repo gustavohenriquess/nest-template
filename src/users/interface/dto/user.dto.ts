@@ -41,8 +41,12 @@ export class UpdateUserDto {
   @ApiPropertyOptional({ description: 'Email address' })
   email?: string;
 
-  @ApiPropertyOptional({ description: 'Avatar URL' })
-  avatarUrl?: string;
+  @ApiPropertyOptional({
+    description: 'Avatar URL (null clears it)',
+    type: String,
+    nullable: true,
+  })
+  avatarUrl?: string | null;
 
   @ApiPropertyOptional({
     description: 'User status',

@@ -38,6 +38,7 @@ export const loggerConfig: Params = {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-api-key"]',
         ...redactPaths,
       ],
       censor: '[REDACTED]',
@@ -64,7 +65,14 @@ export const loggerConfig: Params = {
                 },
               },
             ]
-          : []),
+          : [
+              {
+                // Produção: JSON estruturado em stdout, independente do Collector
+                target: 'pino/file',
+                level: 'info',
+                options: { destination: 1 },
+              },
+            ]),
         // Todos os ambientes: Envio dos logs via OTLP para o Collector
         {
           // require.resolve garante o path absoluto para worker threads

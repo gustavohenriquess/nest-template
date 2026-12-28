@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type { PermissionRepository } from '../../../domain/permission.repository';
 import { Permission } from '../../../domain/permission.entity';
@@ -31,10 +32,17 @@ export class PrismaPermissionRepository implements PermissionRepository {
     return data ? new Permission(data) : null;
   }
 
+  async findByIds(ids: string[]): Promise<Permission[]> {
+    const permissions = await this.prisma.permission.findMany({
+      where: { id: { in: ids } },
+    });
+    return permissions.map((item) => new Permission(item));
+  }
+
   async findAll(
     page: number,
     limit: number,
-  ): Promise<{ permissions: Permission[]; total: number }> {
+  ): Promise<PaginatedResult<Permission>> {
     const skip = (page - 1) * limit;
     const [permissions, total] = await Promise.all([
       this.prisma.permission.findMany({ skip, take: limit }),
@@ -42,7 +50,7 @@ export class PrismaPermissionRepository implements PermissionRepository {
     ]);
 
     return {
-      permissions: permissions.map((item) => new Permission(item)),
+      items: permissions.map((item) => new Permission(item)),
       total,
     };
   }
@@ -61,9 +69,20 @@ export class PrismaPermissionRepository implements PermissionRepository {
     return new Permission(data);
   }
 
-  async delete(id: string): Promise<void> {
-    await this.prisma.permission.delete({
-      where: { id },
+  async deleteIfUnused(id: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // Row lock: a concurrent assignment needs a key-share lock on this row
+      // (foreign key check), so it waits until the delete commits
+      await tx.$queryRaw`SELECT 1 FROM "auth"."Permission" WHERE "id" = ${id} FOR UPDATE`;
+      const inUse = await tx.permission.findFirst({
+        where: { id, OR: [{ roles: { some: {} } }, { users: { some: {} } }] },
+        select: { id: true },
+      });
+      if (inUse) {
+        return false;
+      }
+      await tx.permission.delete({ where: { id } });
+      return true;
     });
   }
 }

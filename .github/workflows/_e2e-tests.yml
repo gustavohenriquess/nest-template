@@ -6,28 +6,22 @@ on:
 jobs:
   e2e_tests:
     runs-on: ubuntu-latest
+    # Same disposable database as the local postgres-test service; the rest of
+    # the environment comes from test/.env.e2e
     services:
-      postgres:
-        image: bitnami/postgresql:latest
+      postgres-test:
+        image: postgres:17-alpine
         env:
-          POSTGRESQL_USERNAME: postgres
-          POSTGRESQL_PASSWORD: postgres
-          POSTGRESQL_DATABASE: nest_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nest_test
         options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=10s
+          --health-cmd="pg_isready -U postgres -d nest_test"
+          --health-interval=2s
           --health-timeout=5s
-          --health-retries=5
+          --health-retries=15
         ports:
-          - 5432:5432
-
-    env:
-      JWT_SECRET: ci-secret-key-at-least-thirty-two-bytes
-      GCP_PRIMARY_PROJECT_ID: ci-project
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: nest_db
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nest_db
+          - 5433:5432
 
     steps:
       - uses: actions/checkout@v7
@@ -42,10 +36,10 @@ jobs:
           path: |
             node_modules
             ~/.npm
-          key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema.prisma') }}
+          key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema/**/*.prisma') }}
 
       - name: Prisma Migrate Deploy
-        run: npx prisma migrate deploy
+        run: npm run test:e2e:migrate
 
       - name: Run E2E Tests
         run: npm run test:e2e

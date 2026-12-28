@@ -32,6 +32,5 @@ flowchart TD
     CheckName -- "Permissão não existe" --> CreateEntity[Instancia entidade Permission]
     
     CreateEntity --> SaveDB[Salva no BD via PermissionRepository.create]
-    SaveDB --> MapResponse[Mapeia para PermissionResponseDto]
-    MapResponse --> End(["Fim: Retorna PermissionResponseDto"])
+    SaveDB --> End(["Fim: Retorna entidade Permission"])
 ```

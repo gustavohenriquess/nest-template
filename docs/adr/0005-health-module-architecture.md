@@ -30,7 +30,7 @@ Para lidar com observabilidade e saúde do sistema, as seguintes decisões foram
 
 1. **Uso do @nestjs/terminus**: Foi escolhida a biblioteca oficial do ecossistema NestJS para gerenciar as rotas de *healthcheck*.
 2. **Verificações Específicas por Integração**: O módulo consolida e expõe verificações detalhadas do banco de dados relacional (Prisma), Cache em memória (Redis) e serviços em nuvem (PubSub/Storage/BigQuery).
-3. **Isolamento de Domínio (Indicators)**: Seguindo o princípio de separação de camadas, a saúde de cada infraestrutura é testada em "Indicators" individuais na pasta `application/indicators`, e orquestrada num Controller unificado em `interface/controllers`.
+3. **Isolamento de Domínio (Indicators)**: Seguindo o princípio de separação de camadas, a saúde de cada infraestrutura é testada em "Indicators" individuais na pasta `infrastructure/indicators`, expostos à aplicação pela porta `HealthIntegrations` (`application/ports`), e orquestrada num Controller unificado em `interface/controllers`.
 
 ## Consequências
 

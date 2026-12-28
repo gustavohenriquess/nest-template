@@ -1,16 +1,21 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
   MemoryHealthIndicator,
   HealthCheckResult,
 } from '@nestjs/terminus';
-import { HealthIntegrationsService } from '../../application/services/health-integrations.service';
+import {
+  HEALTH_INTEGRATIONS,
+  type HealthIntegrations,
+} from '../../application/ports/health-integrations.port';
 
 describe('HealthController', () => {
   let controller: HealthController;
   let health: jest.Mocked<HealthCheckService>;
-  let integrations: jest.Mocked<HealthIntegrationsService>;
+  let integrations: jest.Mocked<HealthIntegrations>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -25,15 +30,16 @@ describe('HealthController', () => {
           useValue: { checkHeap: jest.fn(), checkRSS: jest.fn() },
         },
         {
-          provide: HealthIntegrationsService,
+          provide: HEALTH_INTEGRATIONS,
           useValue: { getIndicators: jest.fn().mockReturnValue([]) },
         },
+        { provide: ConfigService, useValue: { get: jest.fn() } },
       ],
     }).compile();
 
     controller = module.get(HealthController);
     health = module.get(HealthCheckService);
-    integrations = module.get(HealthIntegrationsService);
+    integrations = module.get(HEALTH_INTEGRATIONS);
   });
 
   it('should be defined', () => {
@@ -58,6 +64,17 @@ describe('HealthController', () => {
   });
 
   describe('handleIntegrations', () => {
+    it('should be protected by @ApiKey(HEALTH_API_KEY)', () => {
+      const handler = Object.getOwnPropertyDescriptor(
+        HealthController.prototype,
+        'handleIntegrations',
+      )?.value as object;
+
+      expect(Reflect.getMetadata(API_KEY_ENV_KEY, handler)).toBe(
+        'HEALTH_API_KEY',
+      );
+    });
+
     it('should call health.check with integration service indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
       const mockIndicators = [jest.fn()];

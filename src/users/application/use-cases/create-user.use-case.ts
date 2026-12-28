@@ -1,42 +1,46 @@
 import { Injectable, Inject } from '@nestjs/common';
-import * as argon2 from 'argon2';
-import { CreateUserDto, UserResponseDto } from '../../interface/dto/user.dto';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '../../domain/password-hasher';
 import {
   USER_REPOSITORY,
   type UserRepository,
 } from '../../domain/user.repository';
 import { User, UserStatus } from '../../domain/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
-import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
+
+export interface CreateUserInput {
+  name: string;
+  email: string;
+  password: string;
+}
 
 @Injectable()
 export class CreateUserUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
-    @InjectPinoLogger(CreateUserUseCase.name)
-    private readonly logger: PinoLogger,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher: PasswordHasher,
   ) {}
 
-  async execute(dto: CreateUserDto): Promise<UserResponseDto> {
-    const existingUser = await this.userRepository.findWithRolesAndPermissions({
-      email: dto.email,
-    });
-    if (existingUser) {
-      throw new ConflictError('Email is already in use', this.logger);
+  async execute(input: CreateUserInput): Promise<User> {
+    if (await this.userRepository.existsByEmail(input.email)) {
+      throw new ConflictError('Email is already in use');
     }
 
-    const hashedPassword = await argon2.hash(dto.password);
+    const hashedPassword = await this.passwordHasher.hash(input.password);
 
     const user = new User({
-      name: dto.name,
-      email: dto.email,
+      name: input.name,
+      email: input.email,
       password: hashedPassword,
       status: UserStatus.PENDING,
     });
 
     const createdUser = await this.userRepository.create(user);
 
-    return new UserResponseDto(createdUser);
+    return createdUser;
   }
 }

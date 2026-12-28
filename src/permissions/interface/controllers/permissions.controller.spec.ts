@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
+import { PermissionResponseDto } from '../dto/permission.dto';
 import { PermissionsController } from './permissions.controller';
 import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
 import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
@@ -58,24 +59,28 @@ describe('PermissionsController', () => {
 
   it('should get permissions', async () => {
     getListUseCase.execute.mockResolvedValue({
-      data: [],
-      meta: { pagination: { total: 0 } },
+      items: [{ id: '1', name: 'Test' }],
+      total: 11,
     });
-    const result = await controller.findAll(1, 10);
-    expect(result.data).toBeDefined();
+    const result = await controller.findAll({ page: 1, limit: 10 });
+    expect(result.data[0]).toBeInstanceOf(PermissionResponseDto);
+    expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
     expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 
   it('should get one permission', async () => {
     getOneUseCase.execute.mockResolvedValue({ id: '1', name: 'admin' });
-    const result = await controller.findOne('1');
+    const result = await controller.findOne({ id: '1' });
     expect(result.id).toBe('1');
     expect(getOneUseCase.execute).toHaveBeenCalledWith('1');
   });
 
   it('should update a permission', async () => {
     updateUseCase.execute.mockResolvedValue({ id: '1', name: 'admin_updated' });
-    const result = await controller.update('1', { name: 'admin_updated' });
+    const result = await controller.update(
+      { id: '1' },
+      { name: 'admin_updated' },
+    );
     expect(result.name).toBe('admin_updated');
     expect(updateUseCase.execute).toHaveBeenCalledWith('1', {
       name: 'admin_updated',
@@ -84,7 +89,7 @@ describe('PermissionsController', () => {
 
   it('should delete a permission', async () => {
     deleteUseCase.execute.mockResolvedValue(undefined);
-    await controller.remove('1');
+    await controller.remove({ id: '1' });
     expect(deleteUseCase.execute).toHaveBeenCalledWith('1');
   });
 });

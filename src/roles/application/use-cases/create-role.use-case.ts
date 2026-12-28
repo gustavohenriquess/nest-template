@@ -1,27 +1,45 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { CreateRoleDto, RoleResponseDto } from '../../interface/dto/role.dto';
 import { ROLE_REPOSITORY } from '../../domain/role.repository';
 import type { RoleRepository } from '../../domain/role.repository';
 import { Role } from '../../domain/role.entity';
 import { ConflictError } from '@/core/errors/domain.error';
-import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
+import {
+  PERMISSION_REPOSITORY,
+  type PermissionRepository,
+} from '@/permissions/domain/permission.repository';
+import { resolvePermissions } from '../helpers/resolve-permissions.helper';
+
+export interface CreateRoleInput {
+  name: string;
+  description?: string | null;
+  permissionIds?: string[];
+}
 
 @Injectable()
 export class CreateRoleUseCase {
   constructor(
     @Inject(ROLE_REPOSITORY)
     private readonly roleRepository: RoleRepository,
-    @InjectPinoLogger(CreateRoleUseCase.name)
-    private readonly logger: PinoLogger,
+    @Inject(PERMISSION_REPOSITORY)
+    private readonly permissionRepository: PermissionRepository,
   ) {}
 
-  async execute(dto: CreateRoleDto): Promise<RoleResponseDto> {
-    const existing = await this.roleRepository.findByName(dto.name);
+  async execute(input: CreateRoleInput): Promise<Role> {
+    const existing = await this.roleRepository.findByName(input.name);
     if (existing) {
-      throw new ConflictError('Role already exists', this.logger);
+      throw new ConflictError('Role already exists');
     }
-    const role = new Role(dto);
-    const created = await this.roleRepository.create(role, dto.permissionIds);
-    return new RoleResponseDto(created);
+    const permissions = await resolvePermissions(
+      this.permissionRepository,
+      input.permissionIds,
+    );
+    const created = await this.roleRepository.create(
+      new Role({
+        name: input.name,
+        description: input.description,
+        permissions,
+      }),
+    );
+    return created;
   }
 }

@@ -1,5 +1,7 @@
 # Auth Refresh Token and Blacklist Tasks
 
+> **Nota (PR #190):** caminhos e nomes atualizados. A `JwtStrategy`, os guards e a porta `BlacklistRepository` saíram de `src/core/auth`, e o `AuthFeatureModule` virou o único `AuthModule`, em `src/auth/auth.module.ts`, sem `@Global()` (`AD-006`).
+
 ## Execution Protocol (MANDATORY -- do not skip)
 
 Implement these tasks with the `tlc-spec-driven` skill: **activate it by name and follow its Execute flow and Critical Rules.** Do not search for skill files by filesystem path. The skill is the source of truth for the full flow (per-task cycle, sub-agent delegation, adequacy review, Verifier, discrimination sensor).
@@ -284,7 +286,7 @@ Phase 4:  T8 ──→ T9 ──→ T10 ──→ T11 ──→ T12 ──→ T1
 
 ### T11: Update JwtStrategy for Blacklist
 **What**: Intercept JWT validation to check against the Blacklist.
-**Where**: `src/core/auth/strategies/jwt.strategy.ts`
+**Where**: `src/auth/infrastructure/strategies/jwt.strategy.ts`
 **Depends on**: T3
 **Reuses**: `IBlacklistRepository`
 **Requirement**: AUTH-SEC-01

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
-import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
+import { BLACKLIST_REPOSITORY } from '@/auth/domain/repositories/blacklist.repository';
 import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
 import {
   CLEANABLE_TOKEN_REPOSITORIES,

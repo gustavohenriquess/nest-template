@@ -13,7 +13,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { ForbiddenError, UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { UserStatus } from '@/users/domain/user.entity';
@@ -61,7 +61,7 @@ export class RefreshTokenUseCase {
       await this.refreshTokenRepository.findByToken(tokenHash);
 
     if (!storedToken) {
-      throw new UnauthorizedError('Invalid refresh token', this.logger);
+      throw new UnauthorizedError('Invalid refresh token');
     }
 
     if (storedToken.isRevoked) {
@@ -93,14 +93,11 @@ export class RefreshTokenUseCase {
         },
         'Refresh token reuse detected — revoking all active sessions and tokens for user',
       );
-      throw new UnauthorizedError(
-        'Refresh token has been revoked',
-        this.logger,
-      );
+      throw new UnauthorizedError('Refresh token has been revoked');
     }
 
     if (!storedToken.isValid) {
-      throw new UnauthorizedError('Refresh token expired', this.logger);
+      throw new UnauthorizedError('Refresh token expired');
     }
 
     const user = await this.userRepository.findWithRolesAndPermissions({
@@ -108,11 +105,11 @@ export class RefreshTokenUseCase {
     });
 
     if (!user) {
-      throw new UnauthorizedError('User not found', this.logger);
+      throw new UnauthorizedError('User not found');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenError('Inactive or pending user', this.logger);
+      throw new ForbiddenError('Inactive or pending user');
     }
 
     const newJti = randomUUID();
@@ -121,10 +118,7 @@ export class RefreshTokenUseCase {
       : null;
 
     if (storedToken.sessionId && !existingSession?.isActive) {
-      throw new UnauthorizedError(
-        'Session has been revoked or expired',
-        this.logger,
-      );
+      throw new UnauthorizedError('Session has been revoked or expired');
     }
 
     const sessionId = existingSession
@@ -165,10 +159,7 @@ export class RefreshTokenUseCase {
             },
             'Concurrent refresh token rotation rejected',
           );
-          throw new UnauthorizedError(
-            'Refresh token has been revoked',
-            this.logger,
-          );
+          throw new UnauthorizedError('Refresh token has been revoked');
         }
       },
     });

@@ -28,10 +28,22 @@ O sistema necessita de um mecanismo robusto, seguro e escalável para autenticar
 ## Decisões Arquiteturais
 Ao analisar e estruturar o arquivo `src/auth/auth.module.ts`, as seguintes decisões foram tomadas:
 
-1. **Uso de JWT (JSON Web Tokens)**: Optou-se por utilizar JWT para prover uma autenticação *stateless*. O token tem uma expiração padrão configurada para `1d` (1 dia).
+1. **Uso de JWT (JSON Web Tokens)**: Optou-se por utilizar JWT para prover uma autenticação *stateless*. O access token expira em `15m`.
 2. **Registro Assíncrono do JwtModule**: Foi utilizado o `JwtModule.registerAsync` em conjunto com o `ConfigModule` e `ConfigService`. Essa abordagem garante que os segredos (como o `JWT_SECRET`) sejam carregados de forma segura pelas variáveis de ambiente, prevenindo *hardcoding* e vulnerabilidades de segurança.
 3. **Isolamento de Casos de Uso (DDD)**: A lógica de validação de credenciais e geração do token não fica no controller. Foi extraída para o `LoginUseCase`, aderindo ao padrão arquitetural de Use Cases do projeto.
-4. **Acoplamento Intencional via UsersModule**: O `AuthModule` importa o `UsersModule` para ter acesso à base de dados de usuários. Isso mantém as fronteiras claras, onde `AuthModule` cuida apenas da segurança e delega a consulta ao módulo dono da entidade `User`.
+4. **Acoplamento Intencional via UsersModule**: O `AuthModule` importa o `UsersModule` para ter acesso à base de dados de usuários. Isso mantém as fronteiras claras, onde `AuthModule` cuida apenas da segurança e delega a consulta ao módulo dono da entidade `User`. A dependência vai num sentido só: quando o `UsersModule` precisa de uma ação do Auth (revogar sessões ao remover um usuário), ele emite o evento `users.user.deleted` e o Auth escuta.
+5. **Autenticação e autorização dentro do Auth**: A `JwtStrategy`, os guards e a porta `BlacklistRepository` ficam em `src/auth`. O `src/core/auth` guarda só os decorators que gravam metadados (`@Public`, `@Roles`, `@Permissions`, `@ApiKey`, `@CurrentUser`) e o tipo `UserSession`. As dependências são `Auth -> core` e `Auth -> Users`; `core` e `Users` não importam o Auth.
+6. **Guards globais via `APP_GUARD`**: O `AuthModule` registra `JwtAuthGuard`, `PolicyGuard` e `ApiKeyGuard`, nesta ordem, e não é `@Global()`. Os outros módulos usam apenas os decorators do core. O `CustomThrottlerGuard` fica no `AppModule` e roda antes deles; `test/guard-order.e2e-spec.ts` garante a ordem.
+
+```mermaid
+flowchart LR
+  App[AppModule] --> Auth[AuthModule]
+  App --> Users[UsersModule]
+  Auth --> Users
+  Auth --> Core[core]
+  Users --> Core
+  Users -. "evento users.user.deleted" .-> Auth
+```
 
 ## Consequências
 
@@ -41,6 +53,6 @@ Ao analisar e estruturar o arquivo `src/auth/auth.module.ts`, as seguintes decis
 - **Manutenibilidade**: A separação da lógica no `LoginUseCase` facilita a criação de testes unitários mockando apenas as dependências externas.
 
 ### Negativas
-- **Revogação de Tokens**: Como o token dura 1 dia e é *stateless*, não há uma maneira imediata de revogar o acesso de um usuário antes da expiração, a não ser que uma infraestrutura de blacklist (ex: no Redis) seja implementada futuramente.
+- **Revogação de Tokens**: Revogar um access token antes da expiração exige consultar a blacklist a cada requisição autenticada (ver ADR 0007).
 
 <!-- ai:doc-end id="adr.auth-module" -->

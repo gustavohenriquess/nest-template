@@ -4,7 +4,7 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -109,10 +109,7 @@ export class LogoutUseCase {
     }
 
     if (!jwtClaims && !effectiveToken) {
-      throw new UnauthorizedError(
-        'No valid session or refresh token provided',
-        this.logger,
-      );
+      throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
     const fallbackExpiresAt = new Date(

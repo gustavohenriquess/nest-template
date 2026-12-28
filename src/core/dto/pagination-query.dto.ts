@@ -17,7 +17,7 @@ export class PaginationQueryDto {
     minimum: 1,
     type: Number,
   })
-  page?: number;
+  page!: number;
 
   @ApiPropertyOptional({
     description: 'Number of items per page (max 100)',
@@ -26,7 +26,7 @@ export class PaginationQueryDto {
     maximum: 100,
     type: Number,
   })
-  limit?: number;
+  limit!: number;
 
   @ApiPropertyOptional({
     description: 'Field to sort by',

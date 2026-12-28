@@ -28,8 +28,5 @@ Este arquivo documenta o fluxo executado durante a listagem paginada de permissÃ
 flowchart TD
     Start([InÃ­cio: GetPermissionsUseCase.execute]) --> FetchDB[Busca permissions paginadas via PermissionRepository.findAll]
     
-    FetchDB --> MapList[Mapeia cada item para PermissionResponseDto]
-    MapList --> WrapPagination[Monta resposta no PaginatedResponseDto]
-    
-    WrapPagination --> End(["Fim: Retorna PaginatedResponseDto<PermissionResponseDto>"])
+    FetchDB --> End(["Fim: Retorna PaginatedResult<Permission>"])
 ```

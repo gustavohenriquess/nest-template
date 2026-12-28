@@ -1,24 +1,21 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeleteRoleUseCase } from './delete-role.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import {
+  BusinessRuleError,
+  ConflictError,
+  EntityNotFoundError,
+} from '@/core/errors/domain.error';
 
 describe('DeleteRoleUseCase', () => {
   let useCase: DeleteRoleUseCase;
   let roleRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     roleRepository = {
       findById: jest.fn(),
-      delete: jest.fn(),
+      deleteIfUnused: jest.fn().mockResolvedValue(true),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new DeleteRoleUseCase(roleRepository, logger);
+    useCase = new DeleteRoleUseCase(roleRepository);
   });
 
   it('should throw EntityNotFoundError if role not found', async () => {
@@ -26,11 +23,24 @@ describe('DeleteRoleUseCase', () => {
     await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
   });
 
-  it('should delete role', async () => {
+  it('should not delete the ADMIN role', async () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'ADMIN' });
-    roleRepository.delete.mockResolvedValue();
+
+    await expect(useCase.execute('1')).rejects.toThrow(BusinessRuleError);
+    expect(roleRepository.deleteIfUnused).not.toHaveBeenCalled();
+  });
+
+  it('should not delete a role assigned to users', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    roleRepository.deleteIfUnused.mockResolvedValue(false);
+
+    await expect(useCase.execute('1')).rejects.toThrow(ConflictError);
+  });
+
+  it('should delete role', async () => {
+    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
 
     await useCase.execute('1');
-    expect(roleRepository.delete).toHaveBeenCalledWith('1');
+    expect(roleRepository.deleteIfUnused).toHaveBeenCalledWith('1');
   });
 });

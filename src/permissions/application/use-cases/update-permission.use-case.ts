@@ -1,39 +1,36 @@
 import { Injectable, Inject } from '@nestjs/common';
-import {
-  UpdatePermissionDto,
-  PermissionResponseDto,
-} from '../../interface/dto/permission.dto';
+import type { Permission } from '../../domain/permission.entity';
 import { PERMISSION_REPOSITORY } from '../../domain/permission.repository';
 import type { PermissionRepository } from '../../domain/permission.repository';
 import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
-import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
+import type { CreatePermissionInput } from './create-permission.use-case';
+
+export type UpdatePermissionInput = Partial<CreatePermissionInput>;
 
 @Injectable()
 export class UpdatePermissionUseCase {
   constructor(
     @Inject(PERMISSION_REPOSITORY)
     private readonly permissionRepository: PermissionRepository,
-    @InjectPinoLogger(UpdatePermissionUseCase.name)
-    private readonly logger: PinoLogger,
   ) {}
 
-  async execute(
-    id: string,
-    dto: UpdatePermissionDto,
-  ): Promise<PermissionResponseDto> {
+  async execute(id: string, input: UpdatePermissionInput): Promise<Permission> {
     const permission = await this.permissionRepository.findById(id);
     if (!permission) {
-      throw new EntityNotFoundError('Permission not found', this.logger);
+      throw new EntityNotFoundError('Permission not found');
     }
 
-    if (dto.name && dto.name !== permission.name) {
-      const existing = await this.permissionRepository.findByName(dto.name);
+    if (input.name && input.name !== permission.name) {
+      const existing = await this.permissionRepository.findByName(input.name);
       if (existing) {
-        throw new ConflictError('Permission already exists', this.logger);
+        throw new ConflictError('Permission already exists');
       }
     }
 
-    const updated = await this.permissionRepository.update(id, dto);
-    return new PermissionResponseDto(updated);
+    const updated = await this.permissionRepository.update(id, {
+      name: input.name,
+      description: input.description,
+    });
+    return updated;
   }
 }

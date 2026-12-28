@@ -29,7 +29,7 @@ flowchart TD
     Start([Início: GetRoleUseCase.execute]) --> CheckID{Busca perfil no BD por ID}
     
     CheckID -- "Perfil não encontrado (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Perfil encontrado" --> MapResponse[Mapeia para RoleResponseDto]
+    CheckID -- "Perfil encontrado" --> MapResponse[Mapeia para entidade Role]
     
-    MapResponse --> End(["Fim: Retorna RoleResponseDto"])
+    MapResponse --> End(["Fim: Retorna entidade Role"])
 ```

@@ -29,9 +29,11 @@ flowchart TD
     Start([Início: CreateRoleUseCase.execute]) --> CheckName{Busca perfil no BD por nome}
     
     CheckName -- "Perfil já existe" --> Err1[Throw ConflictError]
-    CheckName -- "Perfil não existe" --> CreateEntity[Instancia entidade Role]
+    CheckName -- "Perfil não existe" --> CheckPerms{Todos os permissionIds enviados existem no BD?}
+
+    CheckPerms -- "Não" --> Err2[Throw EntityNotFoundError]
+    CheckPerms -- "Sim ou não enviados" --> CreateEntity["Instancia entidade Role (com permissions)"]
     
     CreateEntity --> SaveDB[Salva no BD via RoleRepository.create]
-    SaveDB --> MapResponse[Mapeia para RoleResponseDto]
-    MapResponse --> End(["Fim: Retorna RoleResponseDto"])
+    SaveDB --> End(["Fim: Retorna entidade Role"])
 ```

@@ -32,7 +32,7 @@
 - **Trade-off**: `AuthFeatureModule` passa a ser `@Global()` apenas para expor o token `BLACKLIST_REPOSITORY` consumido opcionalmente pela `JwtStrategy`.
 - **Scope**: `src/core/auth/`, `src/auth/auth.module.ts`, `src/auth/domain/repositories/`
 - **Date**: 2026-12-20
-- **Status**: active
+- **Status**: superseded by AD-006
 
 ### AD-005
 - **Decision**: Separar sessões multi-dispositivo em `auth.sessions` (`SessionRepository`, implementando `CleanableRepository`) vinculada por FK `sessionId` em `auth.refresh_tokens` (sem `activeOrganizationId?`, reservado para migration futura de multi-tenant), aplicar limite rígido configurável `AUTH_MAX_ACTIVE_SESSIONS` (default `5`) com expulsão LRU (`lastUsedAt`) e blacklist imediata no login (sem bloquear com `403`/`429`), e no `POST /api/v1/auth/refresh` diferenciar **reuso de token já revogado** (`isRevoked === true` → revogação global de todas as sessões + blacklist imediata de todos os `currentJti`s ativos) de **corrida concorrente** (duas requisições simultâneas com token válido onde uma perde o `rotate()` atômico com `count === 0` → retorna apenas `401` sem derrubar a sessão vencedora).
@@ -40,6 +40,14 @@
 - **Trade-off**: Mantém duas tabelas relacionadas (`sessions` e `refresh_tokens`) com limpeza via `CLEANABLE_TOKEN_REPOSITORIES`; clientes ainda devem preferir *single-flight lock* para evitar `401` na requisição perdedora da corrida.
 - **Scope**: Camada de Config (`env.schema.ts`), Core Auth (`UserSession`, `JwtStrategy`, `BlacklistRepository`) e Auth (`prisma/schema/auth.prisma`, `Session`, `RefreshToken`, Use Cases, Controller)
 - **Date**: 2026-12-26
+- **Status**: active
+
+### AD-006
+- **Decision**: Mover `JwtStrategy`, guards de autenticação/autorização e a porta `BlacklistRepository` de `src/core/auth/` para `src/auth/`, unificar `AuthFeatureModule` e o `AuthModule` do core em um único `AuthModule` sem `@Global()`, e registrar `JwtAuthGuard`, `PolicyGuard` e `ApiKeyGuard` como `APP_GUARD` nele. `src/core/auth/` mantém só os decorators de metadados e `UserSession`.
+- **Reason**: O core não deve depender do Auth. Com as dependências `Auth -> core` e `Auth -> Users`, os outros módulos usam só os decorators.
+- **Trade-off**: `@ApiKey()` passa a gravar só metadados; a rota depende do `ApiKeyGuard` global registrado pelo `AuthModule`.
+- **Scope**: `src/auth/`, `src/core/auth/`, `src/core/guards/`, `src/app.module.ts`
+- **Date**: 2026-12-28
 - **Status**: active
 
 ## Handoff

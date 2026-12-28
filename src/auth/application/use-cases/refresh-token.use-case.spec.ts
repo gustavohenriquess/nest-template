@@ -13,7 +13,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
 import { Session } from '@/auth/domain/entities/session.entity';
 import {

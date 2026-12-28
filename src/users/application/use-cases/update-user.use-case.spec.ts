@@ -1,27 +1,25 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { UpdateUserUseCase } from './update-user.use-case';
 import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
-import * as argon2 from 'argon2';
-
-jest.mock('argon2');
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
   let userRepository: any;
+  let passwordHasher: any;
   let logger: any;
 
   beforeEach(() => {
     userRepository = {
       findById: jest.fn(),
-      findWithRolesAndPermissions: jest.fn(),
+      existsByEmail: jest.fn(),
       update: jest.fn(),
     };
+    passwordHasher = { hash: jest.fn().mockResolvedValue('hashed_password') };
     logger = {
       info: jest.fn(),
       error: jest.fn(),
     };
-    useCase = new UpdateUserUseCase(userRepository, logger);
-    (argon2.hash as jest.Mock).mockResolvedValue('hashed_password');
+    useCase = new UpdateUserUseCase(userRepository, passwordHasher, logger);
   });
 
   it('should throw EntityNotFoundError if user not found', async () => {
@@ -35,9 +33,7 @@ describe('UpdateUserUseCase', () => {
       id: '1',
       email: 'old@test.com',
     });
-    userRepository.findWithRolesAndPermissions.mockResolvedValue({
-      id: '2',
-    });
+    userRepository.existsByEmail.mockResolvedValue(true);
 
     await expect(
       useCase.execute('1', { email: 'new@test.com' }),
@@ -72,7 +68,7 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { password: 'newpassword' });
 
-    expect(argon2.hash).toHaveBeenCalledWith('newpassword');
+    expect(passwordHasher.hash).toHaveBeenCalledWith('newpassword');
     expect(logger.info).toHaveBeenCalledWith(
       { userId: '1', updatedFields: ['password'] },
       'Updating user with ID: 1',
@@ -105,7 +101,7 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { name: 'New' });
 
-    expect(userRepository.findWithRolesAndPermissions).not.toHaveBeenCalled();
+    expect(userRepository.existsByEmail).not.toHaveBeenCalled();
   });
 
   it('should not check email if email is the same as existing', async () => {
@@ -115,20 +111,18 @@ describe('UpdateUserUseCase', () => {
 
     await useCase.execute('1', { email: 'old@test.com' });
 
-    expect(userRepository.findWithRolesAndPermissions).not.toHaveBeenCalled();
+    expect(userRepository.existsByEmail).not.toHaveBeenCalled();
   });
 
   it('should update email if new email is not in use', async () => {
     const user = { id: '1', email: 'old@test.com', name: 'Old' };
     userRepository.findById.mockResolvedValue(user);
-    userRepository.findWithRolesAndPermissions.mockResolvedValue(null);
+    userRepository.existsByEmail.mockResolvedValue(false);
     userRepository.update.mockResolvedValue({ ...user, email: 'new@test.com' });
 
     const result = await useCase.execute('1', { email: 'new@test.com' });
 
     expect(result.email).toBe('new@test.com');
-    expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
-      email: 'new@test.com',
-    });
+    expect(userRepository.existsByEmail).toHaveBeenCalledWith('new@test.com');
   });
 });

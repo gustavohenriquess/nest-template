@@ -26,13 +26,12 @@ Este arquivo documenta o fluxo executado durante a criação de um usuário (Use
 
 ```mermaid
 flowchart TD
-    Start([Início: CreateUserUseCase.execute]) --> CheckEmail{Busca usuário no BD por e-mail}
+    Start([Início: CreateUserUseCase.execute]) --> CheckEmail{"UserRepository.existsByEmail (inclui soft-deleted)"}
     
     CheckEmail -- "E-mail já está em uso" --> Err1[Throw ConflictError]
-    CheckEmail -- "E-mail não está em uso" --> HashPassword[Faz hash da senha com argon2]
+    CheckEmail -- "E-mail não está em uso" --> HashPassword[Faz hash da senha via PasswordHasher]
     
     HashPassword --> CreateEntity["Instancia entidade User (status: PENDING)"]
     CreateEntity --> SaveDB[Salva no BD via UserRepository.create]
-    SaveDB --> MapResponse[Mapeia para UserResponseDto]
-    MapResponse --> End(["Fim: Retorna UserResponseDto"])
+    SaveDB --> End(["Fim: Retorna entidade User"])
 ```

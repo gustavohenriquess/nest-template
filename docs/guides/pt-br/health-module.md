@@ -14,6 +14,8 @@ Este é um endpoint leve projetado para "liveness probes" do Kubernetes ou Docke
 ## 2. Readiness Check (`/v1/health/integrations`)
 Este é um endpoint mais pesado projetado para "readiness probes" em Load Balancers. Ele ativamente "pinga" as integrações externas para garantir que a aplicação esteja verdadeiramente pronta para receber tráfego.
 
+**Acesso:** exige o header `x-api-key` com o valor de `HEALTH_API_KEY`. Sem a variável configurada, o endpoint responde `401`.
+
 **O que ele verifica:**
 - **Prisma Database**: Executa um `SELECT 1` contra o banco PostgreSQL.
 - **BigQuery**: Verifica a existência de datasets e a conectividade.
@@ -24,7 +26,7 @@ Este é um endpoint mais pesado projetado para "readiness probes" em Load Balanc
 
 Se você adicionar uma nova integração externa (ex: Redis), você deve criar um indicador customizado.
 
-1. Crie `redis.health.ts` em `src/health/application/indicators/`.
+1. Crie `redis.health.ts` em `src/health/infrastructure/indicators/`.
 2. Estenda a classe `HealthIndicator`.
 3. Adicione-o no construtor do `health-integrations.service.ts`.
 

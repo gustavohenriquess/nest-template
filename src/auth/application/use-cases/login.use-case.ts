@@ -4,9 +4,11 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import * as argon2 from 'argon2';
 import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
-import { LoginDto } from '@/auth/interface/dto/login.dto';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '@/users/domain/password-hasher';
 import { UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
@@ -21,13 +23,18 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
 const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
 
 export interface LoginMetadata {
   deviceName?: string | null;
@@ -40,6 +47,8 @@ export class LoginUseCase {
   constructor(
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher: PasswordHasher,
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(SESSION_REPOSITORY)
@@ -72,7 +81,7 @@ export class LoginUseCase {
   }
 
   async execute(
-    dto: LoginDto,
+    input: LoginInput,
     metadata?: LoginMetadata,
   ): Promise<{
     accessToken: string;
@@ -81,24 +90,23 @@ export class LoginUseCase {
     refreshTokenExpiresAt: Date;
   }> {
     const user = await this.userRepository.findWithRolesAndPermissions({
-      email: dto.email,
+      email: input.email,
     });
 
-    if (!user) {
-      this.emitAuditEvent('FAILED', null, null, metadata);
-      throw new UnauthorizedError('Incorrect email or password', this.logger);
-    }
+    // Always run a verification so response time does not reveal unknown emails
+    const isPasswordValid = await this.passwordHasher.verify(
+      user?.password,
+      input.password,
+    );
 
-    const isPasswordValid = await argon2.verify(user.password!, dto.password);
-
-    if (!isPasswordValid) {
-      this.emitAuditEvent('FAILED', user.id, null, metadata);
-      throw new UnauthorizedError('Incorrect email or password', this.logger);
+    if (!user || !isPasswordValid) {
+      this.emitAuditEvent('FAILED', user?.id ?? null, null, metadata);
+      throw new UnauthorizedError('Incorrect email or password');
     }
 
     if (user.status !== UserStatus.ACTIVE) {
       this.emitAuditEvent('FAILED', user.id, null, metadata);
-      throw new ForbiddenError('Inactive or pending user', this.logger);
+      throw new ForbiddenError('Inactive or pending user');
     }
 
     const maxActiveSessions =

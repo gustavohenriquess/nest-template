@@ -10,6 +10,7 @@ describe('PrismaUserRepository', () => {
     prismaService = {
       user: {
         findFirst: jest.fn(),
+        findUnique: jest.fn(),
         create: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
@@ -98,6 +99,20 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should detect an email in use without filtering soft-deleted users', async () => {
+    prismaService.user.findUnique.mockResolvedValue({ id: '1' });
+    await expect(repository.existsByEmail('test@test.com')).resolves.toBe(true);
+    expect(prismaService.user.findUnique).toHaveBeenCalledWith({
+      where: { email: 'test@test.com' },
+      select: { id: true },
+    });
+
+    prismaService.user.findUnique.mockResolvedValue(null);
+    await expect(repository.existsByEmail('free@test.com')).resolves.toBe(
+      false,
+    );
+  });
+
   it('should create user', async () => {
     prismaService.user.create.mockResolvedValue(mockPrismaUser);
     const data = {
@@ -116,7 +131,7 @@ describe('PrismaUserRepository', () => {
     prismaService.user.count.mockResolvedValue(1);
 
     const result = await repository.findAll(1, 10);
-    expect(result.users).toHaveLength(1);
+    expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
     expect(prismaService.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

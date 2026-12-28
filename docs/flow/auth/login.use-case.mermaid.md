@@ -13,7 +13,10 @@ tags:
   - use-case
   - auth
   - login
-related: []
+related:
+  - path: ../../adr/0007-auth-refresh-token-and-blacklist.md
+    label: Auth Refresh Token & Blacklist ADR
+    relation: reference
 ---
 
 <!-- ai:doc id="docs.flow.login-use-case" category="flow" kind="documentation" status="active" -->
@@ -26,18 +29,23 @@ Este arquivo documenta o fluxo lógico executado durante a tentativa de login de
 
 ```mermaid
 flowchart TD
-    Start([Início: LoginUseCase.execute]) --> FindUser{Busca usuário no BD por e-mail}
-    
-    FindUser -- "Usuário não encontrado (null)" --> Err1[Throw UnauthorizedError]
-    FindUser -- "Usuário encontrado" --> VerifyPassword{Verifica hash da senha com argon2}
-    
-    VerifyPassword -- "Senha inválida" --> Err2[Throw UnauthorizedError]
-    VerifyPassword -- "Senha válida" --> CheckStatus{Status do usuário é ACTIVE?}
-    
-    CheckStatus -- "Não (Inactive / Pending)" --> Err3[Throw ForbiddenError]
-    CheckStatus -- "Sim" --> MapPermissions[Mapear roles e permissões do usuário e dos perfis]
-    
-    MapPermissions --> GeneratePayload[Montar JWT Payload c/ sub, email, roles e permissions]
-    GeneratePayload --> SignToken[Assinar token com JwtService]
-    SignToken --> End(["Fim: Retorna { accessToken }"])
+    Start(["Início: LoginUseCase.execute(input, metadata)"]) --> FindUser["UserRepository.findWithRolesAndPermissions por e-mail"]
+    FindUser --> Verify["PasswordHasher.verify (usa hash dummy se não houver usuário ou senha)"]
+
+    Verify --> CheckCredentials{"Usuário existe e senha confere?"}
+    CheckCredentials -- "Não" --> Audit1["Emite UserLoggedInEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
+    CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
+
+    CheckStatus -- "Não" --> Audit2["Emite UserLoggedInEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
+    CheckStatus -- "Sim" --> ListSessions["SessionRepository.findActiveByUserId"]
+
+    ListSessions --> CheckLimit{"Sessões ativas >= AUTH_MAX_ACTIVE_SESSIONS?"}
+    CheckLimit -- "Sim" --> Evict["Remove as menos usadas: blacklist dos currentJtis, revoga RefreshTokens e Sessions"] --> CreateSession
+    CheckLimit -- "Não" --> CreateSession["Gera jti e cria Session (7 dias)"]
+
+    CreateSession --> Issue["issueAuthTokens: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
+    Issue --> Audit3["Emite UserLoggedInEvent SUCCESS com jti"]
+    Audit3 --> End(["Fim: Retorna { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt }"])
 ```
+
+<!-- ai:doc-end id="docs.flow.login-use-case" -->

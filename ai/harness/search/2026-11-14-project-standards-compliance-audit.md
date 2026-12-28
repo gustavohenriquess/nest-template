@@ -83,6 +83,7 @@ Não em 100% dos lugares. Embora a estrutura macro seja respeitada, existem dive
    - Diversos arquivos usam caminhos relativos profundos (`../../` e `../../../`) em vez do alias `@/` (ex.: `prisma-user.repository.ts`, `prisma-role.repository.ts`, `prisma-permission.repository.ts`, `health.controller.ts`, `use-cases/*.ts`, `jwt.strategy.ts`).
    - Schemas Zod têm nomenclatura inconsistente: `PascalCase` em `user.dto.ts`, `login.dto.ts` e `pagination-query.dto.ts` (`CreateUserSchema`, `LoginSchema`, `PaginationQuerySchema`) vs `camelCase` em `role.dto.ts` e `permission.dto.ts` (`createRoleSchema`, `createPermissionSchema`).
    - Nome da classe do módulo em `src/auth/auth.module.ts` é `AuthFeatureModule` (para não colidir com `AuthModule` de `src/core/auth/auth.module.ts`).
+     > **Nota (PR #190):** o módulo do core foi removido e esta classe agora se chama `AuthModule`.
 
 <!-- ai:doc-end id="harness.search.project-standards-compliance-audit" -->
 

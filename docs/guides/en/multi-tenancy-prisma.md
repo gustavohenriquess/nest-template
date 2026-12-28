@@ -30,7 +30,7 @@ consumer.apply(ContextMiddleware).forRoutes('*');
 Context population happens in `JwtStrategy`. Once Passport validates the JWT, the user is injected into the `RequestContext`:
 
 ```typescript
-// src/core/auth/strategies/jwt.strategy.ts
+// src/auth/infrastructure/strategies/jwt.strategy.ts
 validate(payload: any) {
   const user = { ... };
   RequestContext.user = user; // Context populated here!

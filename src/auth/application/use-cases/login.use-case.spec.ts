@@ -4,9 +4,12 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getLoggerToken, PinoLogger } from 'nestjs-pino';
-import * as argon2 from 'argon2';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { LoginUseCase } from './login.use-case';
+import {
+  PASSWORD_HASHER,
+  PasswordHasher,
+} from '@/users/domain/password-hasher';
 import { UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
@@ -21,13 +24,11 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
-
-jest.mock('argon2');
 
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,6 +36,7 @@ const UUID_V4_REGEX =
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
   let userRepository: jest.Mocked<UserRepository>;
+  let passwordHasher: jest.Mocked<PasswordHasher>;
   let refreshTokenRepository: jest.Mocked<RefreshTokenRepository>;
   let sessionRepository: jest.Mocked<SessionRepository>;
   let blacklistRepository: jest.Mocked<BlacklistRepository>;
@@ -52,6 +54,10 @@ describe('LoginUseCase', () => {
           useValue: {
             findWithRolesAndPermissions: jest.fn(),
           },
+        },
+        {
+          provide: PASSWORD_HASHER,
+          useValue: { hash: jest.fn(), verify: jest.fn() },
         },
         {
           provide: REFRESH_TOKEN_REPOSITORY,
@@ -120,6 +126,7 @@ describe('LoginUseCase', () => {
 
     useCase = module.get<LoginUseCase>(LoginUseCase);
     userRepository = module.get(USER_REPOSITORY);
+    passwordHasher = module.get(PASSWORD_HASHER);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
     sessionRepository = module.get(SESSION_REPOSITORY);
     blacklistRepository = module.get(BLACKLIST_REPOSITORY);
@@ -191,7 +198,7 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       mockUser,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    passwordHasher.verify.mockResolvedValue(true);
     const expectedExp = Math.floor(Date.now() / 1000) + 900;
     jwtService.sign.mockReturnValue('mocked-jwt-token');
     jwtService.decode.mockReturnValue({ exp: expectedExp });
@@ -213,7 +220,7 @@ describe('LoginUseCase', () => {
     expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
       email: loginDto.email,
     });
-    expect(argon2.verify).toHaveBeenCalledWith(
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
       'hashed-password',
       'password123',
     );
@@ -292,9 +299,11 @@ describe('LoginUseCase', () => {
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
     );
-    expect(argon2.verify).not.toHaveBeenCalled();
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
+      undefined,
+      loginDto.password,
+    );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({
@@ -311,13 +320,12 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       mockUser,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(false);
+    passwordHasher.verify.mockResolvedValue(false);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
     );
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({
@@ -335,14 +343,13 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       inactiveUser,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    passwordHasher.verify.mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       ForbiddenError,
     );
     expect(jwtService.sign).not.toHaveBeenCalled();
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       USER_LOGGED_IN_EVENT,
       expect.objectContaining({
@@ -366,7 +373,7 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       userWithoutRolesAndPermissions,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-2');
     jwtService.decode.mockReturnValue(null);
     refreshTokenRepository.create.mockResolvedValue(undefined);
@@ -417,7 +424,7 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       userWithRolesWithoutPermissions,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-3');
     refreshTokenRepository.create.mockResolvedValue(undefined);
 
@@ -441,7 +448,7 @@ describe('LoginUseCase', () => {
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       mockUser,
     );
-    (argon2.verify as jest.Mock).mockResolvedValue(true);
+    passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token');
     refreshTokenRepository.create.mockResolvedValue(undefined);
     configService.get.mockImplementation((key: string) => {

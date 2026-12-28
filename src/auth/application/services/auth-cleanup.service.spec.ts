@@ -1,11 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
-import 'reflect-metadata';
-import { CronExpression } from '@nestjs/schedule';
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 import { CleanableRepository } from '@/auth/domain/repositories';
 import { AuthCleanupService } from './auth-cleanup.service';
-
-const SCHEDULE_CRON_OPTIONS = 'SCHEDULE_CRON_OPTIONS';
-const SCHEDULER_NAME = 'SCHEDULER_NAME';
 
 describe('AuthCleanupService', () => {
   let logger: any;
@@ -17,22 +12,6 @@ describe('AuthCleanupService', () => {
       warn: jest.fn(),
       debug: jest.fn(),
     };
-  });
-
-  it('should configure @Cron decorator on runCleanup', () => {
-    const handler = Object.getOwnPropertyDescriptor(
-      AuthCleanupService.prototype,
-      'runCleanup',
-    )?.value;
-
-    const cronOptions = Reflect.getMetadata(SCHEDULE_CRON_OPTIONS, handler);
-    const schedulerName = Reflect.getMetadata(SCHEDULER_NAME, handler);
-
-    expect(cronOptions).toEqual({
-      name: 'auth-token-cleanup',
-      cronTime: CronExpression.EVERY_HOUR,
-    });
-    expect(schedulerName).toBe('auth-token-cleanup');
   });
 
   it('should call cleanupExpired on all registered cleanable repositories and return total count', async () => {

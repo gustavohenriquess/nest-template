@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import { UserResponseDto } from '../dto/user.dto';
 import { UsersController } from './users.controller';
 
 describe('UsersController', () => {
@@ -35,16 +36,22 @@ describe('UsersController', () => {
 
   it('should call get users use case', async () => {
     const dto = { page: 1, limit: 10 };
-    getUsersUseCase.execute.mockResolvedValue({ data: [], total: 0 });
+    getUsersUseCase.execute.mockResolvedValue({
+      items: [{ id: '1', name: 'Test', password: 'hash' }],
+      total: 11,
+    });
 
-    await controller.findAll(dto);
-    expect(getUsersUseCase.execute).toHaveBeenCalledWith(dto);
+    const result = await controller.findAll(dto);
+    expect(result.data[0]).toBeInstanceOf(UserResponseDto);
+    expect(result.data[0]).not.toHaveProperty('password');
+    expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
+    expect(getUsersUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 
   it('should call get user use case', async () => {
     getUserUseCase.execute.mockResolvedValue({ id: '1' });
 
-    await controller.findOne('1');
+    await controller.findOne({ id: '1' });
     expect(getUserUseCase.execute).toHaveBeenCalledWith('1');
   });
 
@@ -52,14 +59,14 @@ describe('UsersController', () => {
     const dto = { name: 'New' };
     updateUserUseCase.execute.mockResolvedValue({ id: '1' });
 
-    await controller.update('1', dto);
+    await controller.update({ id: '1' }, dto);
     expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);
   });
 
   it('should call delete use case', async () => {
     deleteUserUseCase.execute.mockResolvedValue(undefined);
 
-    await controller.remove('1');
+    await controller.remove({ id: '1' });
     expect(deleteUserUseCase.execute).toHaveBeenCalledWith('1');
   });
 });

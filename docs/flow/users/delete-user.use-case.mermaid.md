@@ -29,7 +29,8 @@ flowchart TD
     Start([Início: DeleteUserUseCase.execute]) --> CheckID{Busca usuário no BD por ID}
     
     CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Usuário encontrado" --> DeleteDB[Remove entidade via UserRepository.delete]
+    CheckID -- "Usuário encontrado" --> RevokeAll["emitAsync users.user.deleted: o UserDeletedListener do Auth chama LogoutAllUseCase (blacklist dos currentJtis, revoga RefreshTokens e Sessions)"]
+    RevokeAll --> DeleteDB["Soft-delete via UserRepository.delete"]
     
     DeleteDB --> End(["Fim: Retorna void"])
 ```

@@ -2,6 +2,7 @@ import { INestApplication, VersioningType } from '@nestjs/common';
 import { APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import { getLoggerToken } from 'nestjs-pino';
 import request from 'supertest';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
@@ -31,6 +32,10 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
+        {
+          provide: getLoggerToken(AuthController.name),
+          useValue: { error: jest.fn() },
+        },
       ],
     }).compile();
 
@@ -48,7 +53,7 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
       next();
     });
     app.use(cookieParser());
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   beforeEach(() => {

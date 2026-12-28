@@ -59,6 +59,7 @@ describe('loggerConfig', () => {
           expect.arrayContaining([
             'req.headers.authorization',
             'req.headers.cookie',
+            'req.headers["x-api-key"]',
             'password',
             'password_confirmation',
             'token',
@@ -172,6 +173,11 @@ describe('loggerConfig', () => {
           t.target.includes('pino-pretty'),
         );
         expect(prettyTarget).toBeUndefined();
+        expect(targets).toContainEqual({
+          target: 'pino/file',
+          level: 'info',
+          options: { destination: 1 },
+        });
       });
 
       it('should always include the otlp-http transport', () => {

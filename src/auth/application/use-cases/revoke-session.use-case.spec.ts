@@ -1,10 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getLoggerToken } from 'nestjs-pino';
 import { RevokeSessionUseCase } from './revoke-session.use-case';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
-} from '@/core/auth/interfaces/blacklist.repository';
+} from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -48,10 +47,6 @@ describe('RevokeSessionUseCase', () => {
           useValue: refreshTokenRepository,
         },
         { provide: BLACKLIST_REPOSITORY, useValue: blacklistRepository },
-        {
-          provide: getLoggerToken(RevokeSessionUseCase.name),
-          useValue: { error: jest.fn(), warn: jest.fn() },
-        },
       ],
     }).compile();
 

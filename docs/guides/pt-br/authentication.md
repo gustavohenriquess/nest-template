@@ -11,10 +11,11 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
 | `JwtStrategy` | Configura a estratégia `passport-jwt`, extrai o token do cabeçalho e valida a assinatura. Extrai dinamicamente **Roles** e **Permissões** usando caminhos definidos em variáveis de ambiente. |
 | `JwtAuthGuard` | Guarda global (`APP_GUARD`) que delega a autenticação para a `JwtStrategy`. Rejeita requisições sem um token válido (401). |
 | `PolicyGuard` | Guarda global (`APP_GUARD`) que implementa **Autorização Híbrida (lógica OR)**. Garante acesso se o usuário tiver a Role **OU** as Permissões exigidas. |
+| `ApiKeyGuard` | Guarda global (`APP_GUARD`) que confere o header `x-api-key` nas rotas marcadas com `@ApiKey(envVar)`. Ignora as demais rotas. |
 | `RolesGuard` | Guarda local para uso manual. Verifica as **roles** exigidas. Útil para forçar lógica **AND** estrita. |
 | `PermissionsGuard`| Guarda local para uso manual. Verifica **permissões/scopes** granulares. Útil para forçar lógica **AND** estrita. |
 | Decorators | `@Public()` – marca uma rota como pública. `@Roles(...roles)` – declara roles exigidas. `@Permissions(...perms)` – declara permissões exigidas. `@CurrentUser()` – injeta a sessão do usuário. |
-| `AuthModule` | Registra a estratégia e as guardas, expondo-as globalmente. |
+| `AuthModule` | Fica em `src/auth`. Registra a estratégia e as guardas globais, então os outros módulos não o importam: usam só os decorators de `src/core/auth/decorators`. |
 
 ## Configuração
 
@@ -25,18 +26,28 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_ROLES_CLAIM_PATH=roles
    AUTH_PERMISSIONS_CLAIM_PATH=permissions
    ```
-2. **Módulo de Autenticação** (`src/core/auth/auth.module.ts`):
+2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
    @Module({
-     providers: [JwtStrategy, JwtAuthGuard, RolesGuard],
+     providers: [
+       { provide: APP_GUARD, useClass: JwtAuthGuard },
+       { provide: APP_GUARD, useClass: PolicyGuard },
+       { provide: APP_GUARD, useClass: ApiKeyGuard },
+       JwtStrategy,
+       // …
+     ],
    })
    export class AuthModule {}
    ```
-   As guardas são anexadas globalmente via `APP_GUARD`, portanto você não precisa adicioná-las manualmente em cada controller.
+   As guardas são anexadas globalmente via `APP_GUARD`, portanto você não precisa adicioná-las manualmente em cada controller. Elas rodam nesta ordem: `CustomThrottlerGuard` (registrada em `src/app.module.ts`), `JwtAuthGuard`, `PolicyGuard`, `ApiKeyGuard`.
 3. **Protegendo Rotas** – por padrão, todas as rotas exigem autenticação.
    ```typescript
+   @Get('auth/sessions')
+   getSessions() { … }              // Exige um JWT válido
+
+   @ApiKey('HEALTH_API_KEY')
    @Get('health/integrations')
-   getHealth() { … }                // Exige um JWT válido
+   getIntegrations() { … }          // Exige o header x-api-key
 
    @Public()
    @Get('health')
@@ -55,13 +66,32 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    @Patch('billing')
    updateBilling() { … }            // Exige JWT + (role MANAGER OU permissão 'billing:write') - Padrão do PolicyGuard
 
-   // Para lógica AND estrita (Role E Permissão), use as guardas locais:
+   // Para lógica AND estrita (Role E Permissão), adicione as guardas locais (o PolicyGuard global ainda roda antes):
    @Roles('MANAGER')
    @Permissions('billing:write')
    @UseGuards(RolesGuard, PermissionsGuard)
    @Patch('critical-billing')
    criticalUpdate() { … }           // Exige JWT + role MANAGER E permissão 'billing:write'
    ```
+
+   `RolesGuard` e `PermissionsGuard` são **opt-in**: só rodam onde você adicionar `@UseGuards()`. Importe só a classe da guarda; o módulo não precisa importar o `AuthModule`. Com um único decorator, o `PolicyGuard` global já dá o mesmo resultado, então use as duas juntas quando precisar de role **E** permissão.
+
+   ```typescript
+   import { RolesGuard } from '@/auth/interface/guards/roles.guard';
+   import { PermissionsGuard } from '@/auth/interface/guards/permissions.guard';
+
+   @Roles('MANAGER')
+   @UseGuards(RolesGuard)
+   @Get('team')
+   getTeam() { … }
+
+   @Permissions('billing:write')
+   @UseGuards(PermissionsGuard)
+   @Post('invoices')
+   createInvoice() { … }
+   ```
+
+   `@ApiKey()` só grava metadados e depende do `ApiKeyGuard` global registrado no `AuthModule`. O `test/guard-order.e2e-spec.ts` falha se esse registro for removido ou mudar de ordem; os e2e de health e cleanup conferem o 401.
 
 ### 4. Acessando o Usuário Atual
 Use o decorator `@CurrentUser()` para injetar a sessão do usuário autenticado diretamente nos métodos do seu controller.
@@ -98,7 +128,7 @@ const payload = {
 ### cURL
 ```bash
 TOKEN=$(npx ts-node scripts/generate-token.ts | grep -E '^ey' | head -n1)
-curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/health/integrations
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/v1/auth/sessions
 ```
 
 ### Postman / Insomnia
@@ -112,29 +142,23 @@ O módulo Swagger já está configurado com `@ApiBearerAuth()` para endpoints pr
 ## Testando a Camada de Autenticação
 
 ### Testes Unitários
-- `src/core/auth/strategies/jwt.strategy.spec.ts` – valida o tratamento do payload e o uso da secret.
-- `src/core/auth/guards/jwt-auth.guard.spec.ts` – garante que a guarda retorna 401 quando o token está ausente ou inválido.
-- `src/core/auth/guards/roles.guard.spec.ts` – cobre as verificações de role, incluindo cenários com arrays de roles vazios.
+- `src/auth/infrastructure/strategies/jwt.strategy.spec.ts` – valida o tratamento do payload e o uso da secret.
+- `src/auth/interface/guards/jwt-auth.guard.spec.ts` – garante que a guarda retorna 401 quando o token está ausente ou inválido.
+- `src/auth/interface/guards/roles.guard.spec.ts` – cobre as verificações de role, incluindo cenários com arrays de roles vazios.
 
 ### Teste End-to-End (E2E)
-Localizado em `test/health.e2e-spec.ts`:
+Localizado em `test/users.e2e-spec.ts`:
 ```typescript
-let jwtService: JwtService;
+const loginRes = await request(app.getHttpServer() as never)
+  .post('/api/v1/auth/login')
+  .send({ email: 'admin@example.com', password });
 
-beforeAll(async () => {
-  await helper.bootstrap();
-  jwtService = helper.getApp().get<JwtService>(JwtService);
-});
-
-it('/v1/health/integrations (GET)', () => {
-  const token = jwtService.sign({ sub: 'e2e-user', roles: [] });
-  return request(helper.getApp().getHttpServer() as never)
-    .get('/v1/health/integrations')
-    .set('Authorization', `Bearer ${token}`)
-    .expect(200);
-});
+await request(app.getHttpServer() as never)
+  .get('/api/v1/users?page=1&limit=10')
+  .set('Authorization', `Bearer ${loginRes.body.data.accessToken}`)
+  .expect(200);
 ```
-O teste utiliza o `JwtService` real do container Nest para gerar um token válido, garantindo a mesma secret e configuração utilizadas pela aplicação.
+O teste faz login de verdade, garantindo a mesma secret e configuração utilizadas pela aplicação.
 
 ## Próximos Passos
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
+import { RoleResponseDto } from '../dto/role.dto';
 import { RolesController } from './roles.controller';
 import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
 import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
@@ -55,24 +56,28 @@ describe('RolesController', () => {
 
   it('should get roles', async () => {
     getListUseCase.execute.mockResolvedValue({
-      data: [],
-      meta: { pagination: { total: 0 } },
+      items: [{ id: '1', name: 'Test' }],
+      total: 11,
     });
-    const result = await controller.findAll(1, 10);
-    expect(result.data).toBeDefined();
+    const result = await controller.findAll({ page: 1, limit: 10 });
+    expect(result.data[0]).toBeInstanceOf(RoleResponseDto);
+    expect(result.meta.pagination).toMatchObject({ total: 11, totalPages: 2 });
     expect(getListUseCase.execute).toHaveBeenCalledWith(1, 10);
   });
 
   it('should get one role', async () => {
     getOneUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN' });
-    const result = await controller.findOne('1');
+    const result = await controller.findOne({ id: '1' });
     expect(result.id).toBe('1');
     expect(getOneUseCase.execute).toHaveBeenCalledWith('1');
   });
 
   it('should update a role', async () => {
     updateUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN_UPDATED' });
-    const result = await controller.update('1', { name: 'ADMIN_UPDATED' });
+    const result = await controller.update(
+      { id: '1' },
+      { name: 'ADMIN_UPDATED' },
+    );
     expect(result.name).toBe('ADMIN_UPDATED');
     expect(updateUseCase.execute).toHaveBeenCalledWith('1', {
       name: 'ADMIN_UPDATED',
@@ -81,7 +86,7 @@ describe('RolesController', () => {
 
   it('should delete a role', async () => {
     deleteUseCase.execute.mockResolvedValue(undefined);
-    await controller.remove('1');
+    await controller.remove({ id: '1' });
     expect(deleteUseCase.execute).toHaveBeenCalledWith('1');
   });
 });

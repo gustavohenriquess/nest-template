@@ -1,13 +1,10 @@
-import { PinoLogger } from 'nestjs-pino';
 import { ErrorCode } from './error-codes';
 
 export abstract class DomainError extends Error {
   constructor(
     public readonly message: string,
     public readonly code: string,
-    public readonly logger?: PinoLogger,
   ) {
-    if (logger) logger.error(message, { code });
     super(message);
     this.name = this.constructor.name;
     Error.captureStackTrace(this, this.constructor);
@@ -15,8 +12,8 @@ export abstract class DomainError extends Error {
 }
 
 export class EntityNotFoundError extends DomainError {
-  constructor(message: string, logger?: PinoLogger) {
-    super(message, ErrorCode.NOT_FOUND, logger);
+  constructor(message: string) {
+    super(message, ErrorCode.NOT_FOUND);
   }
 }
 
@@ -24,26 +21,25 @@ export class BusinessRuleError extends DomainError {
   constructor(
     message: string,
     code: string = ErrorCode.BUSINESS_RULE_VIOLATION,
-    logger?: PinoLogger,
   ) {
-    super(message, code, logger);
+    super(message, code);
   }
 }
 
 export class ConflictError extends DomainError {
-  constructor(message: string, logger?: PinoLogger) {
-    super(message, ErrorCode.CONFLICT, logger);
+  constructor(message: string) {
+    super(message, ErrorCode.CONFLICT);
   }
 }
 
 export class UnauthorizedError extends DomainError {
-  constructor(message = 'Unauthorized', logger?: PinoLogger) {
-    super(message, ErrorCode.UNAUTHORIZED, logger);
+  constructor(message = 'Unauthorized') {
+    super(message, ErrorCode.UNAUTHORIZED);
   }
 }
 
 export class ForbiddenError extends DomainError {
-  constructor(message = 'Forbidden', logger?: PinoLogger) {
-    super(message, ErrorCode.FORBIDDEN, logger);
+  constructor(message = 'Forbidden') {
+    super(message, ErrorCode.FORBIDDEN);
   }
 }

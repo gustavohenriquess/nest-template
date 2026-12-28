@@ -138,6 +138,77 @@ describe('UsersController (e2e)', () => {
     });
 
     expect(deletedUser?.status).toBe('INACTIVE');
-    expect(deletedUser?.deletedAt).toBeDefined();
+    expect(deletedUser?.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('/api/v1/users (POST) - should return 409 when the email belongs to a soft-deleted user', async () => {
+    await prismaService.user.create({
+      data: {
+        name: 'John Doe',
+        email: 'john@example.com',
+        password: 'hashed-password',
+        status: 'INACTIVE',
+        deletedAt: new Date(),
+      },
+    });
+
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'John Doe',
+        email: 'john@example.com',
+        password: 'Password123!',
+      })
+      .expect(409);
+  });
+
+  it('/api/v1/users/:id (DELETE) - should revoke sessions, refresh tokens and access tokens', async () => {
+    const password = 'Password123!';
+    const user = await prismaService.user.create({
+      data: {
+        name: 'John Doe',
+        email: 'john@example.com',
+        password: await argon2.hash(password),
+        status: 'ACTIVE',
+      },
+    });
+    const login = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password })
+      .expect(200);
+    const userToken = login.body.data.accessToken as string;
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer() as never)
+      .delete(`/api/v1/users/${user.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(401);
+    expect(
+      await prismaService.session.count({
+        where: { userId: user.id, revokedAt: null },
+      }),
+    ).toBe(0);
+    expect(
+      await prismaService.refreshToken.count({
+        where: { userId: user.id, isRevoked: false },
+      }),
+    ).toBe(0);
+  });
+
+  it('should return 400 for a non-UUID id', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
   });
 });
