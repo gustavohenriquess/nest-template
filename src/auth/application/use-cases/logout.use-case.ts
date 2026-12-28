@@ -108,6 +108,13 @@ export class LogoutUseCase {
     }
 
     if (!jwtClaims && !effectiveToken) {
+      this.logger.warn(
+        {
+          hasAccessToken: Boolean(input.jti || input.accessToken),
+          hasRefreshToken: Boolean(input.refreshToken),
+        },
+        'Logout rejected: no valid session or refresh token',
+      );
       throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
@@ -149,18 +156,28 @@ export class LogoutUseCase {
     if (targetSessionId) {
       await this.refreshTokenRepository.revokeBySessionId(targetSessionId);
       await this.sessionRepository.revoke(targetSessionId);
-      return;
+    } else {
+      if (jwtClaims) {
+        await this.refreshTokenRepository.revokeByJti(jwtClaims.jti);
+        await this.sessionRepository.revokeByCurrentJti(jwtClaims.jti);
+      }
+
+      if (effectiveToken) {
+        await this.refreshTokenRepository.revoke(effectiveToken.id.toString());
+        await this.refreshTokenRepository.revokeByJti(effectiveToken.jti);
+        await this.sessionRepository.revokeByCurrentJti(effectiveToken.jti);
+      }
     }
 
-    if (jwtClaims) {
-      await this.refreshTokenRepository.revokeByJti(jwtClaims.jti);
-      await this.sessionRepository.revokeByCurrentJti(jwtClaims.jti);
-    }
-
-    if (effectiveToken) {
-      await this.refreshTokenRepository.revoke(effectiveToken.id.toString());
-      await this.refreshTokenRepository.revokeByJti(effectiveToken.jti);
-      await this.sessionRepository.revokeByCurrentJti(effectiveToken.jti);
-    }
+    // Audit trail: ids only, never the raw tokens
+    this.logger.info(
+      {
+        userId: jwtClaims?.sub ?? effectiveToken?.userId,
+        sessionId: targetSessionId ?? undefined,
+        jti: jwtClaims?.jti ?? effectiveToken?.jti,
+        revokedJtiCount: blacklistEntries.size,
+      },
+      'User logged out',
+    );
   }
 }
