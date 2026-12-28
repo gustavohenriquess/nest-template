@@ -15,10 +15,10 @@ export const UserBaseSchema = z.object({
   name: z.string().min(3).max(100),
   email: z.string().email(),
   avatarUrl: z.string().url().optional().nullable(),
-  status: z.enum(['ACTIVE', 'INACTIVE', 'PENDING']).default('PENDING'),
 });
 
-// Create User Schema
+// Create User Schema. No status: new users always start PENDING and only
+// an explicit update activates them
 export const CreateUserSchema = UserBaseSchema.extend({
   password: z.string().min(8),
 });
@@ -39,6 +39,13 @@ export class CreateUserDto {
 
   @ApiProperty({ description: 'Strong password', example: 'StrongPass123!' })
   password!: string;
+
+  @ApiPropertyOptional({
+    description: 'Avatar URL',
+    type: String,
+    nullable: true,
+  })
+  avatarUrl?: string | null;
 }
 
 @UseZodSchema(UpdateUserSchema)
@@ -76,8 +83,8 @@ export class UserResponseDto {
   @ApiProperty()
   email!: string;
 
-  @ApiProperty({ required: false })
-  avatarUrl?: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  avatarUrl!: string | null;
 
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE', 'PENDING'] })
   status!: string;
@@ -93,7 +100,7 @@ export class UserResponseDto {
     this.id = partial.id!;
     this.name = partial.name!;
     this.email = partial.email!;
-    this.avatarUrl = partial.avatarUrl;
+    this.avatarUrl = partial.avatarUrl ?? null;
     this.status = partial.status!;
     this.createdAt = partial.createdAt!;
     this.updatedAt = partial.updatedAt!;

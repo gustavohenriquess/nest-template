@@ -79,6 +79,23 @@ describe('UsersController (e2e)', () => {
     expect(res.body.data.status).toBe('PENDING');
   });
 
+  it('/api/v1/users (POST) - should save avatarUrl and ignore status (always PENDING)', async () => {
+    const res = await request(app.getHttpServer() as never)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        password: 'Password123!',
+        avatarUrl: 'https://example.com/jane.png',
+        status: 'ACTIVE',
+      })
+      .expect(201);
+
+    expect(res.body.data.avatarUrl).toBe('https://example.com/jane.png');
+    expect(res.body.data.status).toBe('PENDING');
+  });
+
   it('/api/v1/users (GET) - should return paginated users', async () => {
     await prismaService.user.create({
       data: {

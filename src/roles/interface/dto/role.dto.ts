@@ -25,8 +25,8 @@ export class CreateRoleDto {
   @ApiProperty()
   name!: string;
 
-  @ApiPropertyOptional()
-  description?: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description?: string | null;
 
   @ApiPropertyOptional({ type: [String] })
   permissionIds?: string[];
@@ -37,8 +37,8 @@ export class UpdateRoleDto {
   @ApiPropertyOptional()
   name?: string;
 
-  @ApiPropertyOptional()
-  description?: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description?: string | null;
 
   @ApiPropertyOptional({ type: [String] })
   permissionIds?: string[];
@@ -51,8 +51,8 @@ export class RoleResponseDto {
   @ApiProperty()
   name!: string;
 
-  @ApiPropertyOptional()
-  description?: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  description!: string | null;
 
   @ApiPropertyOptional({ type: () => [PermissionResponseDto] })
   permissions?: PermissionResponseDto[];
@@ -66,7 +66,7 @@ export class RoleResponseDto {
   constructor(role: Role) {
     this.id = role.id;
     this.name = role.name;
-    this.description = role.description;
+    this.description = role.description ?? null;
     this.createdAt = role.createdAt!;
     this.updatedAt = role.updatedAt!;
     if (role.permissions) {

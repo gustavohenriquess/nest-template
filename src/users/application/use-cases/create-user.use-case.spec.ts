@@ -49,6 +49,27 @@ describe('CreateUserUseCase', () => {
     expect(result).toBeDefined();
     expect(result.name).toBe('Test');
     expect(passwordHasher.hash).toHaveBeenCalledWith('password');
-    expect(userRepository.create).toHaveBeenCalled();
+    expect(userRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ avatarUrl: null, status: 'PENDING' }),
+    );
+  });
+
+  it('should persist the avatarUrl and always start PENDING', async () => {
+    userRepository.existsByEmail.mockResolvedValue(false);
+    userRepository.create.mockImplementation((user: unknown) => user);
+
+    await useCase.execute({
+      name: 'Test',
+      email: 'test@test.com',
+      password: 'password',
+      avatarUrl: 'https://example.com/a.png',
+    });
+
+    expect(userRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        avatarUrl: 'https://example.com/a.png',
+        status: 'PENDING',
+      }),
+    );
   });
 });
