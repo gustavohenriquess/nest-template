@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PubSubListenerExample } from './pubsub-listener.example';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
+import { getLoggerToken } from 'nestjs-pino';
 
 describe('PubSubListenerExample', () => {
   let service: PubSubListenerExample;
@@ -11,6 +12,10 @@ describe('PubSubListenerExample', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PubSubListenerExample,
+        {
+          provide: getLoggerToken(PubSubListenerExample.name),
+          useValue: { info: jest.fn(), error: jest.fn() },
+        },
         {
           provide: PubSubService,
           useValue: {

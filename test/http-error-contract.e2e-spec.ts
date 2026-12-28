@@ -3,6 +3,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { z } from 'zod';
+import { getLoggerToken } from 'nestjs-pino';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { ErrorCode } from '@/core/errors/error-codes';
 import { GlobalExceptionFilter } from '@/core/filters/global-exception.filter';
@@ -39,6 +40,10 @@ describe('HTTP Error Contract (E2E)', () => {
       providers: [
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+        {
+          provide: getLoggerToken(GlobalExceptionFilter.name),
+          useValue: { warn: jest.fn(), error: jest.fn() },
+        },
       ],
     }).compile();
 

@@ -10,6 +10,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CacheService } from './cache.service';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { getLoggerToken, PinoLogger } from 'nestjs-pino';
 
 jest.mock('ioredis', () => {
   return jest.fn().mockImplementation(() => {
@@ -35,6 +36,13 @@ jest.mock('ioredis', () => {
   });
 });
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('CacheService', () => {
   let service: CacheService;
   let mockConfigService: Partial<ConfigService>;
@@ -53,6 +61,7 @@ describe('CacheService', () => {
         providers: [
           CacheService,
           { provide: ConfigService, useValue: mockConfigService },
+          { provide: getLoggerToken(CacheService.name), useValue: mockLogger },
         ],
       }).compile();
 
@@ -62,7 +71,7 @@ describe('CacheService', () => {
     it('should be defined and constructable', () => {
       expect(service).toBeDefined();
       expect(
-        new CacheService(mockConfigService as ConfigService),
+        new CacheService(mockConfigService as ConfigService, mockLogger),
       ).toBeDefined();
     });
 
@@ -109,6 +118,7 @@ describe('CacheService', () => {
         providers: [
           CacheService,
           { provide: ConfigService, useValue: mockConfigService },
+          { provide: getLoggerToken(CacheService.name), useValue: mockLogger },
         ],
       }).compile();
 
@@ -136,6 +146,7 @@ describe('CacheService', () => {
         providers: [
           CacheService,
           { provide: ConfigService, useValue: mockConfigService },
+          { provide: getLoggerToken(CacheService.name), useValue: mockLogger },
         ],
       }).compile();
 
@@ -300,6 +311,7 @@ describe('CacheService', () => {
         providers: [
           CacheService,
           { provide: ConfigService, useValue: mockConfigService },
+          { provide: getLoggerToken(CacheService.name), useValue: mockLogger },
         ],
       }).compile();
 

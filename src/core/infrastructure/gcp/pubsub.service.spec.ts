@@ -1,3 +1,4 @@
+import { PinoLogger } from 'nestjs-pino';
 import { PubSubService } from './pubsub.service';
 
 jest.mock('@google-cloud/pubsub', () => {
@@ -14,6 +15,13 @@ jest.mock('@google-cloud/pubsub', () => {
   };
 });
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('PubSubService', () => {
   let service: PubSubService;
   let pubsubMock: {
@@ -24,7 +32,7 @@ describe('PubSubService', () => {
   const projectId = 'test-project';
 
   beforeEach(() => {
-    service = new PubSubService(projectId);
+    service = new PubSubService(projectId, mockLogger);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     pubsubMock = (service as any).pubsub as {
       topic: jest.Mock;

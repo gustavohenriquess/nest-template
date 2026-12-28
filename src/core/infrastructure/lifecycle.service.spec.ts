@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { LifecycleService } from './lifecycle.service';
 import { otelSDK } from '../../tracing';
-import { Logger } from '@nestjs/common';
+import { getLoggerToken } from 'nestjs-pino';
 
 jest.mock('../../tracing', () => ({
   otelSDK: {
@@ -11,19 +11,23 @@ jest.mock('../../tracing', () => ({
 
 describe('LifecycleService', () => {
   let service: LifecycleService;
-  let loggerLogSpy: jest.SpyInstance;
-  let loggerErrorSpy: jest.SpyInstance;
+  let loggerLogSpy: jest.Mock;
+  let loggerErrorSpy: jest.Mock;
 
   beforeEach(async () => {
+    loggerLogSpy = jest.fn();
+    loggerErrorSpy = jest.fn();
     const module: TestingModule = await Test.createTestingModule({
-      providers: [LifecycleService],
+      providers: [
+        LifecycleService,
+        {
+          provide: getLoggerToken(LifecycleService.name),
+          useValue: { info: loggerLogSpy, error: loggerErrorSpy },
+        },
+      ],
     }).compile();
 
     service = module.get<LifecycleService>(LifecycleService);
-
-    // Mock logger to avoid flooding console during tests
-    loggerLogSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    loggerErrorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();
   });
 
   afterEach(() => {
@@ -43,7 +47,8 @@ describe('LifecycleService', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(otelSDK.shutdown).toHaveBeenCalled();
       expect(loggerLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Received signal: SIGTERM'),
+        { signal: 'SIGTERM' },
+        'Received shutdown signal',
       );
       expect(loggerLogSpy).toHaveBeenCalledWith(
         'OpenTelemetry SDK shut down successfully',
@@ -59,8 +64,8 @@ describe('LifecycleService', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(otelSDK.shutdown).toHaveBeenCalled();
       expect(loggerErrorSpy).toHaveBeenCalledWith(
+        { err: error },
         'Error shutting down OpenTelemetry SDK',
-        error,
       );
     });
 
@@ -72,7 +77,8 @@ describe('LifecycleService', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(otelSDK.shutdown).toHaveBeenCalled();
       expect(loggerLogSpy).not.toHaveBeenCalledWith(
-        expect.stringContaining('Received signal'),
+        expect.anything(),
+        'Received shutdown signal',
       );
     });
   });

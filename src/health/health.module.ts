@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PinoLogger } from 'nestjs-pino';
 import { TerminusModule } from '@nestjs/terminus';
 import { HealthController } from './interface/controllers/health.controller';
 import { PrismaHealthIndicator } from './infrastructure/indicators/prisma.health';
@@ -31,33 +32,33 @@ import { HealthIntegrationsService } from './infrastructure/services/health-inte
 
     {
       provide: BigQueryService,
-      useFactory: (configService: ConfigService) => {
+      useFactory: (configService: ConfigService, logger: PinoLogger) => {
         const projectId =
           configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
           'primary-project-id';
-        return new BigQueryService(projectId);
+        return new BigQueryService(projectId, logger);
       },
-      inject: [ConfigService],
+      inject: [ConfigService, PinoLogger],
     },
     {
       provide: PubSubService,
-      useFactory: (configService: ConfigService) => {
+      useFactory: (configService: ConfigService, logger: PinoLogger) => {
         const projectId =
           configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
           'primary-project-id';
-        return new PubSubService(projectId);
+        return new PubSubService(projectId, logger);
       },
-      inject: [ConfigService],
+      inject: [ConfigService, PinoLogger],
     },
     {
       provide: StorageService,
-      useFactory: (configService: ConfigService) => {
+      useFactory: (configService: ConfigService, logger: PinoLogger) => {
         const projectId =
           configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
           'primary-project-id';
-        return new StorageService(projectId);
+        return new StorageService(projectId, logger);
       },
-      inject: [ConfigService],
+      inject: [ConfigService, PinoLogger],
     },
   ],
 })

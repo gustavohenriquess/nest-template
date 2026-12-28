@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PinoLogger } from 'nestjs-pino';
 import { PrismaService } from './prisma.service';
 
 @Global()
@@ -7,11 +8,11 @@ import { PrismaService } from './prisma.service';
   providers: [
     {
       provide: PrismaService,
-      useFactory: (configService: ConfigService) => {
+      useFactory: (configService: ConfigService, logger: PinoLogger) => {
         const url = configService.get<string>('DATABASE_URL');
-        return new PrismaService(url!);
+        return new PrismaService(url!, logger);
       },
-      inject: [ConfigService],
+      inject: [ConfigService, PinoLogger],
     },
   ],
   exports: [PrismaService],

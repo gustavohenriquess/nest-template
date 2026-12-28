@@ -1,3 +1,4 @@
+import { PinoLogger } from 'nestjs-pino';
 import { StorageService } from './storage.service';
 
 jest.mock('@google-cloud/storage', () => {
@@ -15,13 +16,20 @@ jest.mock('@google-cloud/storage', () => {
   };
 });
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('StorageService', () => {
   let service: StorageService;
   let storageMock: { bucket: jest.Mock; getBuckets: jest.Mock };
   const projectId = 'test-project';
 
   beforeEach(() => {
-    service = new StorageService(projectId);
+    service = new StorageService(projectId, mockLogger);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     storageMock = (service as any).storage as {
       bucket: jest.Mock;

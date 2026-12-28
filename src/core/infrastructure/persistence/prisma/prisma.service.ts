@@ -1,4 +1,5 @@
-import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PinoLogger } from 'nestjs-pino';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -8,27 +9,32 @@ export class PrismaService
   extends PrismaClient
   implements IPrismaService, OnModuleInit, OnModuleDestroy
 {
-  private readonly logger = new Logger(PrismaService.name);
   private readonly pool: Pool;
 
-  constructor(databaseUrl: string) {
+  // Built by a factory provider, so the logger comes from the factory
+  constructor(
+    databaseUrl: string,
+    private readonly logger: PinoLogger,
+  ) {
     const pool = new Pool({ connectionString: databaseUrl });
     const adapter = new PrismaPg(pool);
 
     super({ adapter });
 
     this.pool = pool;
-    this.logger.log(
-      `PrismaService initialized for database URL: ${this.maskUrl(databaseUrl)}`,
+    this.logger.setContext(PrismaService.name);
+    this.logger.info(
+      { databaseUrl: this.maskUrl(databaseUrl) },
+      'PrismaService initialized',
     );
   }
 
   async connect() {
     try {
       await this.$connect();
-      this.logger.log('Prisma connected to database');
+      this.logger.info('Prisma connected to database');
     } catch (error) {
-      this.logger.error('Error connecting to database:', error);
+      this.logger.error({ err: error }, 'Error connecting to database');
       throw error;
     }
   }
@@ -37,9 +43,9 @@ export class PrismaService
     try {
       await this.$disconnect();
       await this.pool.end();
-      this.logger.log('Prisma disconnected from database');
+      this.logger.info('Prisma disconnected from database');
     } catch (error) {
-      this.logger.error('Error disconnecting from database:', error);
+      this.logger.error({ err: error }, 'Error disconnecting from database');
     }
   }
 
