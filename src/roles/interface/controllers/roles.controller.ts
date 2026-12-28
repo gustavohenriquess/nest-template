@@ -18,6 +18,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
+import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
@@ -37,6 +38,7 @@ import { DeleteRoleUseCase } from '../../application/use-cases/delete-role.use-c
 @ApiTags('Roles')
 @ApiBearerAuth()
 @ApiCookieAuth()
+@ApiResponse({ status: 400, description: 'Validation failed' })
 @ApiResponse({ status: 401, description: 'Unauthorized' })
 @ApiResponse({ status: 403, description: 'Requires the ADMIN role' })
 @Roles('ADMIN')
@@ -68,7 +70,7 @@ export class RolesController {
   @Get()
   @Cache('roles')
   @ApiOperation({ summary: 'Get paginated list of roles' })
-  @ApiResponse({ status: 200, type: PaginatedResponseDto })
+  @ApiPaginatedResponse(RoleResponseDto)
   async findAll(@Query() query: RolesQueryDto) {
     const { items, total } = await this.getRolesUseCase.execute(
       query.page,
