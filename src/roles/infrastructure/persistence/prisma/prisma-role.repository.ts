@@ -54,6 +54,8 @@ export class PrismaRoleRepository implements RoleRepository {
       this.prisma.role.findMany({
         skip,
         take: limit,
+        // id breaks createdAt ties, so pages never overlap or skip rows
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         include: { permissions: true },
       }),
       this.prisma.role.count(),

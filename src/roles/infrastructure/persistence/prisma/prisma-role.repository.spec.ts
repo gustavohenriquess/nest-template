@@ -126,6 +126,11 @@ describe('PrismaRoleRepository', () => {
     const result = await repository.findAll(1, 10);
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
+    expect(prisma.role.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      }),
+    );
   });
 
   it('should update role', async () => {
