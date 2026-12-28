@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { forwardRef, Global, Module } from '@nestjs/common';
 import { UsersModule } from '@/users/users.module';
 import { BLACKLIST_REPOSITORY } from '@/core/auth/interfaces/blacklist.repository';
 import {
@@ -26,7 +26,7 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
 
 @Global()
 @Module({
-  imports: [AuthModule, UsersModule],
+  imports: [AuthModule, forwardRef(() => UsersModule)],
   controllers: [AuthController, AuthCleanupController],
   providers: [
     LoginUseCase,
