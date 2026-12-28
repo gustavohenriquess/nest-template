@@ -41,5 +41,8 @@ jobs:
       - name: Prisma Migrate Deploy
         run: npm run test:e2e:migrate
 
+      # Runs the suites in parallel: test/global-setup.ts clones nest_test into
+      # one database per Jest worker. Calls jest directly because the npm
+      # script still passes --runInBand.
       - name: Run E2E Tests
-        run: npm run test:e2e
+        run: npx jest --config ./test/jest-e2e.json
