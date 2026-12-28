@@ -16,7 +16,6 @@ import {
 } from '@/auth/domain/repositories/blacklist.repository';
 import { ForbiddenError, UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
-import { UserStatus } from '@/users/domain/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -107,7 +106,7 @@ export class RefreshTokenUseCase {
       throw new UnauthorizedError('User not found');
     }
 
-    if (user.status !== UserStatus.ACTIVE) {
+    if (!user.isActive) {
       throw new ForbiddenError('Inactive or pending user');
     }
 

@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { EntityNotFoundError } from '@/core/errors/domain.error';
 import type { PaginatedResult } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { UserRepository } from '../../../domain/user.repository';
@@ -17,6 +19,7 @@ export class PrismaUserRepository implements UserRepository {
         avatarUrl: user.avatarUrl,
         status: user.status,
       },
+      omit: { password: true },
     });
     return this.mapToDomain(created);
   }
@@ -30,14 +33,17 @@ export class PrismaUserRepository implements UserRepository {
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        omit: { password: true },
       }),
     ]);
     return { items: users.map((u) => this.mapToDomain(u)), total };
   }
 
   async findById(id: string): Promise<User | null> {
+    // Only the login query needs the hash
     const user = await this.prisma.user.findFirst({
       where: { id, deletedAt: null },
+      omit: { password: true },
     });
     return user ? this.mapToDomain(user) : null;
   }
@@ -73,27 +79,33 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async update(id: string, user: Partial<User>): Promise<User> {
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        name: user.name,
-        email: user.email,
-        password: user.password,
-        avatarUrl: user.avatarUrl,
-        status: user.status,
-      },
-    });
+    const updated = await this.prisma.user
+      .update({
+        where: { id, deletedAt: null },
+        data: {
+          name: user.name,
+          email: user.email,
+          password: user.password,
+          avatarUrl: user.avatarUrl,
+          status: user.status,
+        },
+        omit: { password: true },
+      })
+      .catch(rethrowNotFound);
     return this.mapToDomain(updated);
   }
 
   async delete(id: string): Promise<void> {
-    await this.prisma.user.update({
-      where: { id },
-      data: {
-        status: 'INACTIVE',
-        deletedAt: new Date(),
-      },
-    });
+    await this.prisma.user
+      .update({
+        where: { id, deletedAt: null },
+        data: {
+          status: 'INACTIVE',
+          deletedAt: new Date(),
+        },
+        omit: { password: true },
+      })
+      .catch(rethrowNotFound);
   }
 
   /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
@@ -112,4 +124,15 @@ export class PrismaUserRepository implements UserRepository {
       deletedAt: prismaUser.deletedAt,
     });
   }
+}
+
+// The user was soft-deleted between the use case's read and this write
+function rethrowNotFound(error: unknown): never {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2025'
+  ) {
+    throw new EntityNotFoundError('User not found');
+  }
+  throw error;
 }

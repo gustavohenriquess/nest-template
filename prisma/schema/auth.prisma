@@ -21,6 +21,7 @@ model User {
   refreshTokens RefreshToken[]
   sessions      Session[]
 
+  @@index([deletedAt, createdAt])
   @@schema("auth")
 }
 
@@ -85,6 +86,7 @@ model RefreshToken {
   @@index([userId])
   @@index([sessionId])
   @@index([jti])
+  @@index([expiresAt])
   @@map("refresh_tokens")
   @@schema("auth")
 }

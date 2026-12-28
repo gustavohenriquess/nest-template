@@ -10,7 +10,23 @@ export class Role {
   createdAt?: Date;
   updatedAt?: Date;
 
-  constructor(props: Partial<Role>) {
-    Object.assign(this, props);
+  // Copies only the known fields, so extra input (e.g. permissionIds or a
+  // raw Prisma row) never lands on the entity
+  constructor({
+    id,
+    name,
+    description,
+    permissions,
+    createdAt,
+    updatedAt,
+  }: Partial<Role>) {
+    Object.assign(this, {
+      id,
+      name,
+      description,
+      permissions,
+      createdAt,
+      updatedAt,
+    });
   }
 }

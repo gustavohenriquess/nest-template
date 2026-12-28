@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import { PrismaUserRepository } from './prisma-user.repository';
+import { Prisma } from '@prisma/client';
 import { User, UserStatus } from '@/users/domain/user.entity';
+import { EntityNotFoundError } from '@/core/errors/domain.error';
 
 describe('PrismaUserRepository', () => {
   let repository: PrismaUserRepository;
@@ -38,7 +40,10 @@ describe('PrismaUserRepository', () => {
     const user = await repository.findById('1');
     expect(user?.name).toBe('Test');
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: '1', deletedAt: null } }),
+      expect.objectContaining({
+        where: { id: '1', deletedAt: null },
+        omit: { password: true },
+      }),
     );
   });
 
@@ -123,7 +128,9 @@ describe('PrismaUserRepository', () => {
     };
     const user = await repository.create(new User(data));
     expect(user.id).toBe('1');
-    expect(prismaService.user.create).toHaveBeenCalled();
+    expect(prismaService.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({ omit: { password: true } }),
+    );
   });
 
   it('should find all paginated', async () => {
@@ -138,6 +145,7 @@ describe('PrismaUserRepository', () => {
         skip: 0,
         take: 10,
         where: { deletedAt: null },
+        omit: { password: true },
       }),
     );
   });
@@ -150,7 +158,11 @@ describe('PrismaUserRepository', () => {
     const user = await repository.update('1', { name: 'New' });
     expect(user.name).toBe('New');
     expect(prismaService.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: '1' }, data: { name: 'New' } }),
+      expect.objectContaining({
+        where: { id: '1', deletedAt: null },
+        data: { name: 'New' },
+        omit: { password: true },
+      }),
     );
   });
 
@@ -159,9 +171,31 @@ describe('PrismaUserRepository', () => {
     await repository.delete('1');
     expect(prismaService.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: '1' },
+        where: { id: '1', deletedAt: null },
         data: { status: 'INACTIVE', deletedAt: expect.any(Date) },
+        omit: { password: true },
       }),
+    );
+  });
+
+  it('should map a missing (soft-deleted) user on update/delete to EntityNotFoundError', async () => {
+    const notFound = new Prisma.PrismaClientKnownRequestError('not found', {
+      code: 'P2025',
+      clientVersion: 'test',
+    });
+    prismaService.user.update.mockRejectedValue(notFound);
+
+    await expect(repository.update('1', { name: 'New' })).rejects.toThrow(
+      EntityNotFoundError,
+    );
+    await expect(repository.delete('1')).rejects.toThrow(EntityNotFoundError);
+  });
+
+  it('should rethrow other errors on update', async () => {
+    prismaService.user.update.mockRejectedValue(new Error('db down'));
+
+    await expect(repository.update('1', { name: 'New' })).rejects.toThrow(
+      'db down',
     );
   });
 });

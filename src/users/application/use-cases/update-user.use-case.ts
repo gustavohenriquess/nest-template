@@ -47,10 +47,10 @@ export class UpdateUserUseCase {
       }
     }
 
-    let hashedPassword = user.password;
-    if (input.password) {
-      hashedPassword = await this.passwordHasher.hash(input.password);
-    }
+    // findById does not load the hash, so undefined keeps the stored password
+    const hashedPassword = input.password
+      ? await this.passwordHasher.hash(input.password)
+      : undefined;
 
     const updatedUser = await this.userRepository.update(id, {
       name: input.name ?? user.name,

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
 import { CleanableRepository } from '@/auth/domain/repositories';
 import { AuthCleanupService } from './auth-cleanup.service';
 
@@ -62,7 +62,7 @@ describe('AuthCleanupService', () => {
 
     await expect(service.runCleanup()).rejects.toThrow('Cleanup query failed');
     expect(logger.error).toHaveBeenCalledWith(
-      { err: dbError },
+      { err: dbError, repository: 'Object' },
       'Failed to run auth token cleanup: Cleanup query failed',
     );
   });
@@ -76,8 +76,125 @@ describe('AuthCleanupService', () => {
 
     await expect(service.runCleanup()).rejects.toBe('Connection lost');
     expect(logger.error).toHaveBeenCalledWith(
-      { err: 'Connection lost' },
+      { err: 'Connection lost', repository: 'Object' },
       'Failed to run auth token cleanup: Unknown error',
     );
+  });
+
+  it('should keep cleaning the other repositories when one fails, then rethrow', async () => {
+    const dbError = new Error('Cleanup query failed');
+    const failingRepo: CleanableRepository = {
+      cleanupExpired: jest.fn().mockRejectedValue(dbError),
+    };
+    const okRepo: CleanableRepository = {
+      cleanupExpired: jest.fn().mockResolvedValue(5),
+    };
+
+    const service = new AuthCleanupService(logger, [failingRepo, okRepo]);
+
+    await expect(service.runCleanup()).rejects.toBe(dbError);
+    expect(okRepo.cleanupExpired).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(
+      { deletedCount: 5, repositoriesCount: 2 },
+      'Auth token cleanup completed',
+    );
+  });
+
+  describe('distributed lock', () => {
+    const makeCache = (redis: unknown) => ({ getClient: () => redis }) as any;
+
+    it('should take the lock with SET NX PX, run, and release it', async () => {
+      const redis = {
+        set: jest.fn().mockResolvedValue('OK'),
+        eval: jest.fn().mockResolvedValue(1),
+      };
+      const repo: CleanableRepository = {
+        cleanupExpired: jest.fn().mockResolvedValue(2),
+      };
+      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+
+      await expect(service.runCleanup()).resolves.toBe(2);
+
+      expect(redis.set).toHaveBeenCalledWith(
+        'lock:auth-token-cleanup',
+        expect.any(String),
+        'PX',
+        600000,
+        'NX',
+      );
+      const token = redis.set.mock.calls[0][1];
+      expect(redis.eval).toHaveBeenCalledWith(
+        expect.any(String),
+        1,
+        'lock:auth-token-cleanup',
+        token,
+      );
+    });
+
+    it('should skip the run when another instance holds the lock', async () => {
+      const redis = { set: jest.fn().mockResolvedValue(null), eval: jest.fn() };
+      const repo: CleanableRepository = { cleanupExpired: jest.fn() };
+      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+
+      await expect(service.runCleanup()).resolves.toBe(0);
+      expect(repo.cleanupExpired).not.toHaveBeenCalled();
+      expect(redis.eval).not.toHaveBeenCalled();
+    });
+
+    it('should release the lock even when cleanup fails', async () => {
+      const redis = {
+        set: jest.fn().mockResolvedValue('OK'),
+        eval: jest.fn().mockResolvedValue(1),
+      };
+      const repo: CleanableRepository = {
+        cleanupExpired: jest.fn().mockRejectedValue(new Error('boom')),
+      };
+      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+
+      await expect(service.runCleanup()).rejects.toThrow('boom');
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+    });
+
+    it('should run without the lock when Redis fails to take it', async () => {
+      const redis = {
+        set: jest.fn().mockRejectedValue(new Error('redis down')),
+        eval: jest.fn(),
+      };
+      const repo: CleanableRepository = {
+        cleanupExpired: jest.fn().mockResolvedValue(1),
+      };
+      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+
+      await expect(service.runCleanup()).resolves.toBe(1);
+      expect(logger.warn).toHaveBeenCalled();
+      expect(redis.eval).not.toHaveBeenCalled();
+    });
+
+    it('should log and move on when releasing the lock fails', async () => {
+      const redis = {
+        set: jest.fn().mockResolvedValue('OK'),
+        eval: jest.fn().mockRejectedValue(new Error('redis down')),
+      };
+      const service = new AuthCleanupService(logger, [], makeCache(redis));
+
+      await expect(service.runCleanup()).resolves.toBe(0);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.anything(),
+        'Failed to release auth token cleanup lock; it expires on its TTL',
+      );
+    });
+
+    it('should run without a lock when cache is disabled', async () => {
+      const repo: CleanableRepository = {
+        cleanupExpired: jest.fn().mockResolvedValue(3),
+      };
+      const service = new AuthCleanupService(
+        logger,
+        [repo],
+        makeCache(undefined),
+      );
+
+      await expect(service.runCleanup()).resolves.toBe(3);
+    });
   });
 });

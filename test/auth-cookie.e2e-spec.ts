@@ -1,4 +1,5 @@
 import { INestApplication, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -32,6 +33,7 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
+        { provide: ConfigService, useValue: { get: jest.fn() } },
         {
           provide: getLoggerToken(AuthController.name),
           useValue: { error: jest.fn() },
@@ -101,7 +103,9 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
     expect(
       setCookies.some(
         (c) =>
-          c.startsWith('refreshToken=new-refresh') && c.includes('HttpOnly'),
+          c.startsWith('refreshToken=new-refresh') &&
+          c.includes('HttpOnly') &&
+          c.includes('Path=/api/v1/auth'),
       ),
     ).toBe(true);
   });
@@ -130,6 +134,16 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
     });
     const setCookies = response.headers['set-cookie'] as unknown as string[];
     expect(setCookies.some((c) => c.startsWith('accessToken=;'))).toBe(true);
-    expect(setCookies.some((c) => c.startsWith('refreshToken=;'))).toBe(true);
+    expect(
+      setCookies.some(
+        (c) =>
+          c.startsWith('refreshToken=;') && c.includes('Path=/api/v1/auth'),
+      ),
+    ).toBe(true);
+    expect(
+      setCookies.some(
+        (c) => c.startsWith('refreshToken=;') && c.includes('Path=/;'),
+      ),
+    ).toBe(true);
   });
 });

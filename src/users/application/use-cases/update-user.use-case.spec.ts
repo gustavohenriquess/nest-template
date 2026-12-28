@@ -53,6 +53,11 @@ describe('UpdateUserUseCase', () => {
     const result = await useCase.execute('1', { name: 'New' });
 
     expect(result.name).toBe('New');
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ password: undefined }),
+    );
     expect(logger.info).toHaveBeenCalled();
   });
 
@@ -69,6 +74,10 @@ describe('UpdateUserUseCase', () => {
     await useCase.execute('1', { password: 'newpassword' });
 
     expect(passwordHasher.hash).toHaveBeenCalledWith('newpassword');
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ password: 'hashed_password' }),
+    );
     expect(logger.info).toHaveBeenCalledWith(
       { userId: '1', updatedFields: ['password'] },
       'Updating user with ID: 1',
@@ -91,6 +100,24 @@ describe('UpdateUserUseCase', () => {
     expect(userRepository.update).toHaveBeenCalledWith(
       '1',
       expect.objectContaining({ avatarUrl: null }),
+    );
+  });
+
+  it('should keep avatarUrl when it is omitted', async () => {
+    const user = {
+      id: '1',
+      email: 'old@test.com',
+      name: 'Old',
+      avatarUrl: 'https://example.com/avatar.png',
+    };
+    userRepository.findById.mockResolvedValue(user);
+    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+
+    await useCase.execute('1', { name: 'New' });
+
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ avatarUrl: 'https://example.com/avatar.png' }),
     );
   });
 

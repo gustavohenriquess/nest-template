@@ -6,7 +6,8 @@ import helmet from 'helmet';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { ConfigService } from '@nestjs/config';
-import { Logger } from 'nestjs-pino';
+import { Logger, PinoLogger } from 'nestjs-pino';
+import pino from 'pino';
 import { AppModule } from './app.module';
 import { API_KEY_SECURITY_NAME } from './core/auth/decorators/api-key.decorator';
 
@@ -19,13 +20,44 @@ async function bootstrap() {
     bufferLogs: true,
   });
   const logger = app.get(Logger);
-  // Register global error handlers using the injected logger
-  process.on('unhandledRejection', (reason, promise) => {
-    logger.error('Unhandled Rejection', { promise, reason });
+  // Process state is unknown after these errors, so log, flush and exit; the
+  // orchestrator restarts the container. Last argument is the log context.
+  let exiting = false;
+  const exitAfterFlush = () => {
+    if (exiting) return;
+    exiting = true;
+    process.exitCode = 1;
+    // Safety net if close or flush hangs
+    setTimeout(() => process.exit(1), 5000).unref();
+    // Ending pino's transport stream closes its worker, and the OTLP transport
+    // exports its batched logs on close; the SDK flushes traces and metrics
+    const root = PinoLogger.root as unknown as
+      Record<symbol, NodeJS.WritableStream | undefined> | undefined;
+    const logStream = root?.[pino.symbols.streamSym];
+    void app
+      .close()
+      .catch(() => undefined)
+      .then(() => otelSDK.shutdown())
+      .catch(() => undefined)
+      .then(
+        () =>
+          new Promise<void>((resolve) => {
+            if (!logStream) return resolve();
+            logStream.once('close', resolve);
+            logStream.end();
+          }),
+      )
+      .finally(() => process.exit(1));
+  };
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ err: reason }, 'Unhandled rejection', 'Process');
+    exitAfterFlush();
   });
 
   process.on('uncaughtException', (err, origin) => {
-    logger.error('Caught exception', { err, origin });
+    logger.error({ err, origin }, 'Uncaught exception', 'Process');
+    exitAfterFlush();
   });
 
   // Use the injected logger for NestJS logging
@@ -71,12 +103,15 @@ async function bootstrap() {
     .addTag('Health', 'System health and integration monitoring')
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
+  // Swagger exposes every route and contract, so it stays off in production
+  if (configService.get<string>('NODE_ENV') !== 'production') {
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('docs', app, document, {
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+    });
+  }
 
   await app.listen(process.env.PORT ?? 3000);
 }

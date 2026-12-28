@@ -119,6 +119,37 @@ describe('UsersController (e2e)', () => {
     expect(res.body.data.name).toBe('John Updated');
   });
 
+  it('/api/v1/users/:id (PATCH) - should clear avatarUrl with null and keep it when omitted', async () => {
+    const user = await prismaService.user.create({
+      data: {
+        name: 'John Doe',
+        email: 'john@example.com',
+        password: 'hashed-password',
+        avatarUrl: 'https://example.com/avatar.png',
+      },
+    });
+
+    await request(app.getHttpServer() as never)
+      .patch(`/api/v1/users/${user.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'John Updated' })
+      .expect(200);
+    const kept = await prismaService.user.findUnique({
+      where: { id: user.id },
+    });
+    expect(kept?.avatarUrl).toBe('https://example.com/avatar.png');
+
+    await request(app.getHttpServer() as never)
+      .patch(`/api/v1/users/${user.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ avatarUrl: null })
+      .expect(200);
+    const cleared = await prismaService.user.findUnique({
+      where: { id: user.id },
+    });
+    expect(cleared?.avatarUrl).toBeNull();
+  });
+
   it('/api/v1/users/:id (DELETE) - should soft delete user', async () => {
     const user = await prismaService.user.create({
       data: {

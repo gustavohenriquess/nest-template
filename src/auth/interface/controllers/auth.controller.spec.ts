@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller';
@@ -41,6 +42,7 @@ describe('AuthController', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
+        { provide: ConfigService, useValue: { get: jest.fn() } },
       ],
     }).compile();
 
@@ -81,7 +83,10 @@ describe('AuthController', () => {
         'x-device-name': ' iPhone 16 ',
       },
     } as unknown as Request;
-    const mockResponse = { cookie: jest.fn() } as unknown as Response;
+    const mockResponse = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+    } as unknown as Response;
 
     const result = await controller.login(loginDto, mockRequest, mockResponse);
 
@@ -105,8 +110,13 @@ describe('AuthController', () => {
       expect.objectContaining({
         httpOnly: true,
         sameSite: 'lax',
+        path: '/api/v1/auth',
         expires: refreshTokenExpiresAt,
       }),
+    );
+    expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+      'refreshToken',
+      expect.objectContaining({ path: '/' }),
     );
     expect(result).toEqual({
       accessToken: 'jwt-token',
@@ -128,7 +138,10 @@ describe('AuthController', () => {
     });
 
     const mockRequest = { headers: {} } as unknown as Request;
-    const mockResponse = { cookie: jest.fn() } as unknown as Response;
+    const mockResponse = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+    } as unknown as Response;
 
     await controller.login(loginDto, mockRequest, mockResponse);
 
@@ -153,7 +166,10 @@ describe('AuthController', () => {
         headers: { 'user-agent': 'Agent/1.0' },
         cookies: {},
       } as unknown as Request;
-      const mockResponse = { cookie: jest.fn() } as unknown as Response;
+      const mockResponse = {
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as unknown as Response;
 
       const result = await controller.refresh(
         { refreshToken: 'body-refresh-token' },
@@ -182,7 +198,10 @@ describe('AuthController', () => {
       const mockRequest = {
         cookies: { refreshToken: 'cookie-refresh-token' },
       } as unknown as Request;
-      const mockResponse = { cookie: jest.fn() } as unknown as Response;
+      const mockResponse = {
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as unknown as Response;
 
       await controller.refresh({}, mockRequest, mockResponse);
 
@@ -194,7 +213,10 @@ describe('AuthController', () => {
 
     it('should throw UnauthorizedException when neither body nor cookie has refreshToken', async () => {
       const mockRequest = { cookies: {} } as unknown as Request;
-      const mockResponse = { cookie: jest.fn() } as unknown as Response;
+      const mockResponse = {
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as unknown as Response;
 
       await expect(
         controller.refresh({}, mockRequest, mockResponse),
@@ -222,7 +244,15 @@ describe('AuthController', () => {
         accessToken: 'raw-jwt',
         refreshToken: 'body-refresh',
       });
-      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(3);
+      expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+        'refreshToken',
+        expect.objectContaining({ path: '/api/v1/auth' }),
+      );
+      expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+        'refreshToken',
+        expect.objectContaining({ path: '/' }),
+      );
     });
 
     it('should extract accessToken and refreshToken from cookies', async () => {
@@ -302,7 +332,7 @@ describe('AuthController', () => {
 
       await controller.revokeSession(userSession, 'sess-current', mockResponse);
 
-      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(3);
     });
 
     it('should clear cookies on logoutAll when exceptCurrent is false', async () => {
@@ -322,7 +352,7 @@ describe('AuthController', () => {
         currentExp: 1800000000,
         exceptCurrent: false,
       });
-      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(3);
     });
 
     it('should keep cookies on logoutAll when exceptCurrent is true', async () => {

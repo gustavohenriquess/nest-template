@@ -19,6 +19,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
@@ -26,6 +27,7 @@ import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { GetSessionsUseCase } from '@/auth/application/use-cases/get-sessions.use-case';
 import { RevokeSessionUseCase } from '@/auth/application/use-cases/revoke-session.use-case';
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
+import { extractAccessToken } from '@/auth/infrastructure/strategies/access-token.extractor';
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { RefreshTokenDto } from '@/auth/interface/dto/refresh-token.dto';
 import { LogoutAllDto } from '@/auth/interface/dto/logout-all.dto';
@@ -34,6 +36,12 @@ import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
 import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
+
+// Only refresh and logout read the refresh token, so the browser sends it to
+// the auth routes alone (global prefix 'api' + URI version 'v1')
+const REFRESH_COOKIE_PATH = '/api/v1/auth';
+// Cookies set before the path restriction live on '/', so they get cleared too
+const LEGACY_COOKIE_PATH = '/';
 
 @ApiTags('Auth')
 @Controller({
@@ -48,12 +56,13 @@ export class AuthController {
     private readonly getSessionsUseCase: GetSessionsUseCase,
     private readonly revokeSessionUseCase: RevokeSessionUseCase,
     private readonly logoutAllUseCase: LogoutAllUseCase,
+    private readonly configService: ConfigService,
   ) {}
 
   private getBaseCookieOptions() {
     return {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: this.configService.get<string>('NODE_ENV') === 'production',
       sameSite: 'lax' as const,
     };
   }
@@ -74,8 +83,13 @@ export class AuthController {
       expires: tokens.accessTokenExpiresAt,
     });
 
+    res.clearCookie('refreshToken', {
+      ...baseOptions,
+      path: LEGACY_COOKIE_PATH,
+    });
     res.cookie('refreshToken', tokens.refreshToken, {
       ...baseOptions,
+      path: REFRESH_COOKIE_PATH,
       expires: tokens.refreshTokenExpiresAt,
     });
   }
@@ -92,26 +106,17 @@ export class AuthController {
     return rawToken && rawToken.length > 0 ? rawToken : undefined;
   }
 
-  private resolveAccessToken(req: Request): string | undefined {
-    const cookieToken = (req.cookies as Record<string, unknown> | undefined)
-      ?.accessToken;
-    if (typeof cookieToken === 'string' && cookieToken.length > 0) {
-      return cookieToken;
-    }
-
-    const authHeader = req.headers?.authorization;
-    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.slice(7).trim();
-      return token.length > 0 ? token : undefined;
-    }
-
-    return undefined;
-  }
-
   private clearAuthCookies(res: Response): void {
     const baseOptions = this.getBaseCookieOptions();
     res.clearCookie('accessToken', baseOptions);
-    res.clearCookie('refreshToken', baseOptions);
+    res.clearCookie('refreshToken', {
+      ...baseOptions,
+      path: REFRESH_COOKIE_PATH,
+    });
+    res.clearCookie('refreshToken', {
+      ...baseOptions,
+      path: LEGACY_COOKIE_PATH,
+    });
   }
 
   @Public()
@@ -196,7 +201,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    const accessToken = this.resolveAccessToken(req);
+    const accessToken = extractAccessToken(req) ?? undefined;
     const refreshToken = this.resolveRefreshToken(dto, req);
 
     await this.logoutUseCase.execute({
