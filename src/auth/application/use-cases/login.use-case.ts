@@ -29,10 +29,12 @@ import {
   type EventPublisher,
 } from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+import {
+  ACCESS_TOKEN_TTL_MS,
+  SESSION_TTL_MS,
+} from '@/auth/domain/auth-token-ttl';
 
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
-const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface LoginInput {
   email: string;
@@ -131,9 +133,7 @@ export class LoginUseCase {
       const evictedIds = evictedSessions.map((session) =>
         session.id.toString(),
       );
-      const blacklistExpiresAt = new Date(
-        Date.now() + ACCESS_TOKEN_BLACKLIST_TTL_MS,
-      );
+      const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
 
       await this.blacklistRepository.revokeMany(
         evictedSessions.map((session) => ({

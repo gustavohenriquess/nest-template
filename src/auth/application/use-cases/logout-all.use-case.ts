@@ -9,8 +9,7 @@ import {
   SESSION_REPOSITORY,
   type SessionRepository,
 } from '@/auth/domain/repositories';
-
-const ACCESS_TOKEN_FALLBACK_TTL_MS = 15 * 60 * 1000;
+import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
 
 export interface LogoutAllInput {
   userId: string;
@@ -43,9 +42,7 @@ export class LogoutAllUseCase {
         )
       : activeSessions;
 
-    const fallbackExpiresAt = new Date(
-      Date.now() + ACCESS_TOKEN_FALLBACK_TTL_MS,
-    );
+    const fallbackExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
     const blacklistEntries = new Map<string, Date>();
 
     for (const session of targetSessions) {

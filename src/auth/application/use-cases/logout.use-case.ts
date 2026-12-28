@@ -13,8 +13,7 @@ import {
 } from '@/auth/domain/repositories';
 import { UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
-
-const ACCESS_TOKEN_FALLBACK_TTL_MS = 15 * 60 * 1000;
+import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
 
 export interface LogoutInput {
   sub?: string;
@@ -112,9 +111,7 @@ export class LogoutUseCase {
       throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
-    const fallbackExpiresAt = new Date(
-      Date.now() + ACCESS_TOKEN_FALLBACK_TTL_MS,
-    );
+    const fallbackExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
     const blacklistEntries = new Map<string, Date>();
 
     if (jwtClaims) {

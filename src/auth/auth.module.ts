@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
+import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
 import {
   BLACKLIST_REPOSITORY,
   CLEANABLE_TOKEN_REPOSITORIES,
@@ -39,7 +40,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     JwtModule.registerAsync({
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '15m' },
+        signOptions: { expiresIn: ACCESS_TOKEN_TTL_MS / 1000 },
       }),
       inject: [ConfigService],
     }),

@@ -21,9 +21,10 @@ import {
   USER_REPOSITORY,
   type UserRepository,
 } from '@/users/domain/user.repository';
-
-const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+import {
+  ACCESS_TOKEN_TTL_MS,
+  SESSION_TTL_MS,
+} from '@/auth/domain/auth-token-ttl';
 
 export interface RefreshMetadata {
   ipAddress?: string | null;
@@ -74,9 +75,7 @@ export class RefreshTokenUseCase {
           ...activeSessions.map((session) => session.currentJti),
         ]),
       );
-      const blacklistExpiresAt = new Date(
-        Date.now() + ACCESS_TOKEN_BLACKLIST_TTL_MS,
-      );
+      const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
 
       await this.blacklistRepository.revokeMany(
         jtisToBlacklist.map((jti) => ({ jti, expiresAt: blacklistExpiresAt })),

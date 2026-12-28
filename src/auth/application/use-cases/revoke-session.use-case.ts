@@ -10,8 +10,7 @@ import {
   type SessionRepository,
 } from '@/auth/domain/repositories';
 import { EntityNotFoundError } from '@/core/errors/domain.error';
-
-const ACCESS_TOKEN_BLACKLIST_TTL_MS = 15 * 60 * 1000;
+import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
 
 @Injectable()
 export class RevokeSessionUseCase {
@@ -33,7 +32,7 @@ export class RevokeSessionUseCase {
 
     await this.blacklistRepository.revoke(
       session.currentJti,
-      new Date(Date.now() + ACCESS_TOKEN_BLACKLIST_TTL_MS),
+      new Date(Date.now() + ACCESS_TOKEN_TTL_MS),
     );
     await this.refreshTokenRepository.revokeBySessionId(sessionId);
     await this.sessionRepository.revoke(sessionId);
