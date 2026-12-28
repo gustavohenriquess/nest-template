@@ -4,19 +4,12 @@ import { GetPermissionsUseCase } from './get-permissions.use-case';
 describe('GetPermissionsUseCase', () => {
   let useCase: GetPermissionsUseCase;
   let permissionRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     permissionRepository = {
       findAll: jest.fn(),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new GetPermissionsUseCase(permissionRepository, logger);
+    useCase = new GetPermissionsUseCase(permissionRepository);
   });
 
   it('should return paginated permissions', async () => {

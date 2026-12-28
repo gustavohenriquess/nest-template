@@ -4,19 +4,12 @@ import { GetUsersUseCase } from './get-users.use-case';
 describe('GetUsersUseCase', () => {
   let useCase: GetUsersUseCase;
   let userRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     userRepository = {
       findAll: jest.fn(),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new GetUsersUseCase(userRepository, logger);
+    useCase = new GetUsersUseCase(userRepository);
   });
 
   it('should return a paginated list of users', async () => {

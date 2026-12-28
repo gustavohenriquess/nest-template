@@ -138,6 +138,6 @@ describe('UsersController (e2e)', () => {
     });
 
     expect(deletedUser?.status).toBe('INACTIVE');
-    expect(deletedUser?.deletedAt).toBeDefined();
+    expect(deletedUser?.deletedAt).toBeInstanceOf(Date);
   });
 });

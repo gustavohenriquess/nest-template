@@ -4,19 +4,12 @@ import { GetRolesUseCase } from './get-roles.use-case';
 describe('GetRolesUseCase', () => {
   let useCase: GetRolesUseCase;
   let roleRepository: any;
-  let logger: any;
 
   beforeEach(() => {
     roleRepository = {
       findAll: jest.fn(),
     };
-    logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
-    };
-    useCase = new GetRolesUseCase(roleRepository, logger);
+    useCase = new GetRolesUseCase(roleRepository);
   });
 
   it('should return paginated roles', async () => {
