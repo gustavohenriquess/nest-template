@@ -7,6 +7,7 @@ import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
 import { UserSession } from '@/core/auth/interfaces/user-session.interface';
+import { getVerifiedAccessToken } from '@/auth/infrastructure/strategies/verified-access-token';
 
 /* istanbul ignore next */
 @Injectable()
@@ -26,6 +27,18 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
     if (isPublic) {
       return true; // Bypass Passport authentication
+    }
+
+    // The throttler already ran JwtStrategy.validate for this request: reuse
+    // the outcome instead of querying the blacklist again
+    const request = context.switchToHttp().getRequest<{ user?: UserSession }>();
+    const verified = getVerifiedAccessToken(request);
+    if (verified) {
+      if ('rejection' in verified) {
+        throw verified.rejection;
+      }
+      request.user = verified.session;
+      return true;
     }
 
     return super.canActivate(context);

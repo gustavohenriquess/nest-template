@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
+import { setVerifiedAccessToken } from '@/auth/infrastructure/strategies/verified-access-token';
 
 describe('JwtAuthGuard', () => {
   let guard: JwtAuthGuard;
@@ -58,11 +59,68 @@ describe('JwtAuthGuard', () => {
       const mockContext = {
         getHandler: jest.fn(),
         getClass: jest.fn(),
+        switchToHttp: () => ({ getRequest: () => ({}) }),
       } as unknown as ExecutionContext;
 
       const result = guard.canActivate(mockContext);
       expect(result).toBe(true);
       expect(superCanActivateSpy).toHaveBeenCalledWith(mockContext);
+      superCanActivateSpy.mockRestore();
+    });
+
+    describe('when the throttler already verified the token', () => {
+      let superCanActivateSpy: jest.SpyInstance;
+      const contextFor = (request: object) =>
+        ({
+          getHandler: jest.fn(),
+          getClass: jest.fn(),
+          switchToHttp: () => ({ getRequest: () => request }),
+        }) as unknown as ExecutionContext;
+
+      beforeEach(() => {
+        jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+        superCanActivateSpy = jest.spyOn(
+          Object.getPrototypeOf(Object.getPrototypeOf(guard)),
+          'canActivate',
+        );
+      });
+
+      afterEach(() => superCanActivateSpy.mockRestore());
+
+      it('should reuse the verified session without running passport again', () => {
+        const session = {
+          sub: 'user-1',
+          email: 'a@b.c',
+          roles: [],
+          permissions: [],
+        };
+        const request: { user?: unknown } = {};
+        setVerifiedAccessToken(request, { session });
+
+        expect(guard.canActivate(contextFor(request))).toBe(true);
+        expect(request.user).toBe(session);
+        expect(superCanActivateSpy).not.toHaveBeenCalled();
+      });
+
+      it('should rethrow the stored rejection (e.g. revoked token)', () => {
+        const request = {};
+        const rejection = new UnauthorizedException('Token has been revoked');
+        setVerifiedAccessToken(request, { rejection });
+
+        expect(() => guard.canActivate(contextFor(request))).toThrow(rejection);
+        expect(superCanActivateSpy).not.toHaveBeenCalled();
+      });
+
+      it('should ignore a client-sent field that looks like the memo', () => {
+        superCanActivateSpy.mockReturnValue(false);
+        const request = {
+          verifiedAccessToken: { session: { sub: 'attacker' } },
+          'auth.verifiedAccessToken': { session: { sub: 'attacker' } },
+        };
+
+        expect(guard.canActivate(contextFor(request))).toBe(false);
+        expect(superCanActivateSpy).toHaveBeenCalled();
+      });
     });
   });
 

@@ -4,6 +4,9 @@ import type { Request } from 'express';
 import { JwtAccessTokenVerifier } from './jwt-access-token.verifier';
 import { JwtStrategy } from './jwt.strategy';
 import type { BlacklistRepository } from '@/auth/domain/repositories';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { JwtAuthGuard } from '@/auth/interface/guards/jwt-auth.guard';
 
 describe('JwtAccessTokenVerifier', () => {
   const secret = 'test-secret';
@@ -70,5 +73,65 @@ describe('JwtAccessTokenVerifier', () => {
 
   it('should return null when there is no token', async () => {
     await expect(verifier.verify(request({}))).resolves.toBeNull();
+  });
+
+  describe('one blacklist query per request', () => {
+    const contextFor = (req: Request) =>
+      ({
+        getHandler: () => undefined,
+        getClass: () => undefined,
+        switchToHttp: () => ({ getRequest: () => req }),
+      }) as unknown as ExecutionContext;
+    const guard = new JwtAuthGuard({
+      getAllAndOverride: () => false,
+    } as unknown as Reflector);
+
+    it('should query isRevoked once across the throttler (both limits) and JwtAuthGuard', async () => {
+      const req = request({ authorization: `Bearer ${token()}` });
+
+      // The throttler verifies once per named limit, then JwtAuthGuard runs
+      await verifier.verify(req);
+      await verifier.verify(req);
+      expect(guard.canActivate(contextFor(req))).toBe(true);
+
+      expect(isRevoked).toHaveBeenCalledTimes(1);
+      expect((req as unknown as { user: { sub: string } }).user.sub).toBe(
+        'user-1',
+      );
+    });
+
+    it('should query isRevoked once for a revoked token and still give 401', async () => {
+      isRevoked.mockResolvedValue(true);
+      const req = request({ cookie: token() });
+
+      await expect(verifier.verify(req)).resolves.toBeNull();
+      await expect(verifier.verify(req)).resolves.toBeNull();
+      expect(() => guard.canActivate(contextFor(req))).toThrow(
+        UnauthorizedException,
+      );
+
+      expect(isRevoked).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not store a blacklist outage, so it never becomes a login', async () => {
+      isRevoked.mockRejectedValueOnce(new Error('db down'));
+      const req = request({ authorization: `Bearer ${token()}` });
+
+      await expect(verifier.verify(req)).resolves.toBeNull();
+      // Nothing stored: the next check queries the blacklist again
+      await expect(verifier.verify(req)).resolves.toEqual(
+        expect.objectContaining({ sub: 'user-1' }),
+      );
+      expect(isRevoked).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not share the outcome between requests', async () => {
+      const header = { authorization: `Bearer ${token()}` };
+
+      await verifier.verify(request(header));
+      await verifier.verify(request(header));
+
+      expect(isRevoked).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -46,7 +46,7 @@ The `CustomThrottlerGuard` dynamically detects the authentication status of the 
    - Applies when the request includes a valid, non-revoked JWT (`Bearer` header or `accessToken` cookie).
    - **Limit**: Defined by `THROTTLE_LIMIT_AUTHENTICATED` (default: 500 requests / min).
    - **Tracking**: Tracked by the user's unique identity claim (`sub` field from the JWT). The guard overrides the tracker to `user:${sub}` to ensure limits are applied per-user rather than per-IP (protecting users sharing an IP or NAT).
-   - **Caller identification**: The throttler runs before the auth guards, so it asks the core `AccessTokenVerifier` port (`ACCESS_TOKEN_VERIFIER`). Auth implements it with the same token extraction (cookie or header) and blacklist check as `JwtStrategy`, so core never imports Auth.
+   - **Caller identification**: The throttler runs before the auth guards, so it asks the core `AccessTokenVerifier` port (`ACCESS_TOKEN_VERIFIER`). Auth implements it with the same token extraction (cookie or header) and blacklist check as `JwtStrategy`, so core never imports Auth. The outcome is kept on the request (under a `Symbol`, never across requests) and `JwtAuthGuard` reuses it, so the blacklist is queried once per request.
 
 ### 🛑 Throttling Response & HTTP Headers
 

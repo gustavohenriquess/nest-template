@@ -46,7 +46,7 @@ O `CustomThrottlerGuard` detecta dinamicamente o status de autenticação da req
    - Aplica-se quando a requisição inclui um JWT válido e não revogado (cabeçalho `Bearer` ou cookie `accessToken`).
    - **Limite**: Definido por `THROTTLE_LIMIT_AUTHENTICATED` (padrão: 500 requisições / min).
    - **Rastreabilidade**: Controlado pelo identificador único do usuário (campo `sub` do payload do JWT). O guard substitui o rastreador por `user:${sub}` para garantir que os limites sejam aplicados por usuário e não por IP (protegendo usuários que compartilham o mesmo IP/NAT).
-   - **Identificação do chamador**: O throttler roda antes dos guards de auth, então consulta a porta `AccessTokenVerifier` do core (`ACCESS_TOKEN_VERIFIER`). O Auth a implementa com a mesma extração de token (cookie ou cabeçalho) e a mesma checagem de blacklist do `JwtStrategy`, então o core não importa o Auth.
+   - **Identificação do chamador**: O throttler roda antes dos guards de auth, então consulta a porta `AccessTokenVerifier` do core (`ACCESS_TOKEN_VERIFIER`). O Auth a implementa com a mesma extração de token (cookie ou cabeçalho) e a mesma checagem de blacklist do `JwtStrategy`, então o core não importa o Auth. O resultado fica guardado no próprio request (numa chave `Symbol`, nunca entre requests) e o `JwtAuthGuard` o reaproveita, então a blacklist é consultada uma vez por request.
 
 ### 🛑 Resposta de Limite Excedido (Headers HTTP)
 
