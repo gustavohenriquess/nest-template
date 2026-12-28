@@ -37,4 +37,12 @@ describe('UserDTO Schemas', () => {
       expect(result.data.status).toBe('ACTIVE');
     }
   });
+
+  it('should accept null avatarUrl in UpdateUserSchema to clear the avatar', () => {
+    const result = UpdateUserSchema.safeParse({ avatarUrl: null });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.avatarUrl).toBeNull();
+    }
+  });
 });
