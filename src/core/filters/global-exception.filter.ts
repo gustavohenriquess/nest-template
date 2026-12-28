@@ -18,7 +18,7 @@ import {
 } from '../errors/domain.error';
 
 import { ErrorCode } from '../errors/error-codes';
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
@@ -99,7 +99,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         timestamp: new Date().toISOString(),
         path: request.url,
         statusCode: status,
-        correlationId: TraceContext.getCorrelationId(),
+        correlationId: RequestContext.correlationId,
         filters,
         ...customMeta,
       },

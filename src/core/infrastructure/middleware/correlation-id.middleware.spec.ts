@@ -1,7 +1,7 @@
 import { CorrelationIdMiddleware } from './correlation-id.middleware';
 import { Request, Response, NextFunction } from 'express';
 import { trace } from '@opentelemetry/api';
-import { TraceContext } from '@/core/utils/trace-context';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 jest.mock('@opentelemetry/api', () => ({
   trace: {
@@ -13,9 +13,9 @@ jest.mock('@opentelemetry/api', () => ({
   },
 }));
 
-jest.mock('@/core/utils/trace-context', () => ({
-  TraceContext: {
-    run: jest.fn((id: string, next: () => unknown) => next()),
+jest.mock('@/core/infrastructure/context/request-context', () => ({
+  RequestContext: {
+    run: jest.fn((_store: unknown, next: () => unknown) => next()),
   },
 }));
 
@@ -46,8 +46,11 @@ describe('CorrelationIdMiddleware', () => {
       'otel-trace-id',
     );
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    const runSpy = TraceContext.run as jest.Mock;
-    expect(runSpy).toHaveBeenCalledWith('otel-trace-id', expect.any(Function));
+    const runSpy = RequestContext.run as jest.Mock;
+    expect(runSpy).toHaveBeenCalledWith(
+      { correlationId: 'otel-trace-id' },
+      expect.any(Function),
+    );
   });
 
   it('should prefer x-correlation-id from request headers', () => {
@@ -64,9 +67,9 @@ describe('CorrelationIdMiddleware', () => {
       'custom-correlation-id',
     );
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    const runSpy = TraceContext.run as jest.Mock;
+    const runSpy = RequestContext.run as jest.Mock;
     expect(runSpy).toHaveBeenCalledWith(
-      'custom-correlation-id',
+      { correlationId: 'custom-correlation-id' },
       expect.any(Function),
     );
   });

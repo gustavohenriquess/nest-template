@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { Params } from 'nestjs-pino';
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 import { isOtelEnabled } from './otel.config';
 
 const maskValue = (val: unknown) =>
@@ -30,7 +30,7 @@ export const loggerConfig: Params = {
   pinoHttp: {
     genReqId: (req) => req.headers['x-correlation-id'] || randomUUID(),
     mixin: () => ({
-      correlationId: TraceContext.getCorrelationId(),
+      correlationId: RequestContext.correlationId,
     }),
     serializers: {
       serialized: maskValue,

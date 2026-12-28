@@ -10,7 +10,6 @@ import { HealthModule } from './health/health.module';
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { GlobalExceptionFilter } from './core/filters/global-exception.filter';
 import { CorrelationIdMiddleware } from './core/infrastructure/middleware/correlation-id.middleware';
-import { ContextMiddleware } from './core/infrastructure/context/context.middleware';
 import { loggerConfig } from './core/config/logger.config';
 import { LifecycleService } from './core/infrastructure/lifecycle.service';
 import { ZodValidationPipe } from './core/pipes/zod-validation.pipe';
@@ -84,6 +83,6 @@ import { RolesModule } from './roles/roles.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(ContextMiddleware, CorrelationIdMiddleware).forRoutes('*');
+    consumer.apply(CorrelationIdMiddleware).forRoutes('*');
   }
 }

@@ -1,17 +1,26 @@
-import { AsyncLocalStorage } from 'async_hooks';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { UserSession } from '../../auth/interfaces/user-session.interface';
 
 export interface RequestContextStore {
+  correlationId: string;
   user?: UserSession;
-  requestId?: string;
 }
 
+/**
+ * Per-request context (correlation ID and authenticated user) kept in a
+ * single AsyncLocalStorage, so logs, traces and response envelopes read it
+ * without passing it through layers.
+ */
 export class RequestContext {
   private static readonly storage =
     new AsyncLocalStorage<RequestContextStore>();
 
   static get current(): RequestContextStore | undefined {
     return this.storage.getStore();
+  }
+
+  static get correlationId(): string | undefined {
+    return this.current?.correlationId;
   }
 
   static get user(): UserSession | undefined {

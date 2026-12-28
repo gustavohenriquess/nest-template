@@ -1,7 +1,7 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { trace, context } from '@opentelemetry/api';
-import { TraceContext } from '@/core/utils/trace-context';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 @Injectable()
 export class CorrelationIdMiddleware implements NestMiddleware {
@@ -21,8 +21,9 @@ export class CorrelationIdMiddleware implements NestMiddleware {
       span.setAttribute('correlation.id', correlationId);
     }
 
-    // Run the rest of the request within the trace context (ALS Bridge)
-    TraceContext.run(correlationId, () => {
+    // Run the rest of the request within the request context (ALS bridge);
+    // JwtStrategy adds the user to this same store
+    RequestContext.run({ correlationId }, () => {
       next();
     });
   }

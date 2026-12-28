@@ -14,7 +14,7 @@ import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
-import { TraceContext } from './core/utils/trace-context';
+import { RequestContext } from './core/infrastructure/context/request-context';
 import { isOtelEnabled } from './core/config/otel.config';
 
 /**
@@ -37,12 +37,12 @@ class MultiSpanProcessor implements SpanProcessor {
 }
 
 /**
- * Custom SpanProcessor to automatically inject Correlation IDs from the TraceContext.
- * This bridges the gap between logs and traces using AsyncLocalStorage (TraceContext).
+ * Custom SpanProcessor to automatically inject Correlation IDs from the RequestContext.
+ * This bridges the gap between logs and traces using AsyncLocalStorage (RequestContext).
  */
 class BaggageSpanProcessor implements SpanProcessor {
   onStart(span: Span): void {
-    const correlationId = TraceContext.getCorrelationId();
+    const correlationId = RequestContext.correlationId;
     if (correlationId) {
       span.setAttribute('correlation.id', correlationId);
     }

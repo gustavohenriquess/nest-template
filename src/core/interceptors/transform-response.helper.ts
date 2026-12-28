@@ -1,4 +1,4 @@
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 
 export interface TransformResponse<T> {
   meta: {
@@ -24,7 +24,7 @@ export function formatSuccessResponse<T>(
     timestamp: new Date().toISOString(),
     path,
     statusCode,
-    correlationId: TraceContext.getCorrelationId(),
+    correlationId: RequestContext.correlationId,
     filters,
   };
 

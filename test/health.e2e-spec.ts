@@ -41,6 +41,28 @@ describe('HealthController (e2e)', () => {
       });
   });
 
+  it('echoes x-correlation-id in the header and the envelope, success and error', async () => {
+    const server = helper.getApp().getHttpServer() as never;
+
+    const ok = await request(server)
+      .get('/api/v1/health')
+      .set('x-correlation-id', 'e2e-corr-ok')
+      .expect(200);
+    expect(ok.headers['x-correlation-id']).toBe('e2e-corr-ok');
+    expect(
+      (ok.body as { meta: { correlationId: string } }).meta.correlationId,
+    ).toBe('e2e-corr-ok');
+
+    const denied = await request(server)
+      .get('/api/v1/health/integrations')
+      .set('x-correlation-id', 'e2e-corr-err')
+      .expect(401);
+    expect(denied.headers['x-correlation-id']).toBe('e2e-corr-err');
+    expect(
+      (denied.body as { meta: { correlationId: string } }).meta.correlationId,
+    ).toBe('e2e-corr-err');
+  });
+
   it('/api/v1/health/integrations (GET)', () => {
     return request(helper.getApp().getHttpServer() as never)
       .get('/api/v1/health/integrations')

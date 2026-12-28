@@ -1,6 +1,6 @@
 import { Params } from 'nestjs-pino';
 import { loggerConfig } from './logger.config';
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 
 interface PinoTransportTarget {
   target: string;
@@ -33,8 +33,6 @@ interface PinoHttpOptions {
     censor: string;
   };
 }
-
-jest.mock('../utils/trace-context');
 
 describe('loggerConfig', () => {
   const mockReq = {
@@ -104,12 +102,11 @@ describe('loggerConfig', () => {
     });
 
     describe('mixin', () => {
-      it('should return correlationId from TraceContext', () => {
-        (TraceContext.getCorrelationId as jest.Mock).mockReturnValue('mock-id');
-        const result = pinoHttp.mixin!(undefined as any, undefined as any);
+      it('should return correlationId from RequestContext', () => {
+        const result = RequestContext.run({ correlationId: 'mock-id' }, () =>
+          pinoHttp.mixin!(undefined as any, undefined as any),
+        );
         expect(result).toEqual({ correlationId: 'mock-id' });
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        expect(TraceContext.getCorrelationId).toHaveBeenCalled();
       });
     });
 

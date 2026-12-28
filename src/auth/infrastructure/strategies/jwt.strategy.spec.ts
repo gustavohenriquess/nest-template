@@ -84,7 +84,7 @@ describe('JwtStrategy', () => {
         exp: 1700000000,
       };
 
-      await RequestContext.run({}, async () => {
+      await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
 
         expect(isRevokedMock).toHaveBeenCalledWith('valid-jti');
@@ -105,7 +105,7 @@ describe('JwtStrategy', () => {
 
     it('should return empty arrays and undefined jti/sid/exp when claims are missing', async () => {
       const payload = { sub: '123', email: 'test@test.com' };
-      await RequestContext.run({}, async () => {
+      await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
         expect(isRevokedMock).not.toHaveBeenCalled();
         expect(result.roles).toEqual([]);
@@ -118,7 +118,7 @@ describe('JwtStrategy', () => {
 
     it('should set sid to undefined when payload.sid is not a string', async () => {
       const payload = { sub: '123', email: 'test@test.com', sid: 12345 };
-      await RequestContext.run({}, async () => {
+      await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
         expect(result.sid).toBeUndefined();
       });
