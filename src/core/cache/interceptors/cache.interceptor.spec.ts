@@ -41,10 +41,12 @@ describe('CacheInterceptor', () => {
     mockExecutionContext = {
       getHandler: jest.fn().mockReturnValue(function testHandler() {}),
       getClass: jest.fn().mockReturnValue(class TestController {}),
+      getType: jest.fn().mockReturnValue('http'),
       switchToHttp: jest.fn().mockReturnValue({
         getRequest: jest.fn().mockReturnValue({
+          method: 'GET',
+          path: '/api/v1/users/123',
           query: { q: 'search' },
-          params: { id: '123' },
         }),
       }),
     };
@@ -217,7 +219,7 @@ describe('CacheInterceptor', () => {
       expect(value).toEqual('cached_response');
       expect(mockCallHandler.handle).not.toHaveBeenCalled();
       expect(mockCacheService.get).toHaveBeenCalledWith(
-        'my_cache_key:v1:testHandler:{"query":{"q":"search"},"params":{"id":"123"}}',
+        'my_cache_key:v1:GET /api/v1/users/123:[["q","search"]]',
       );
     });
 
@@ -242,7 +244,7 @@ describe('CacheInterceptor', () => {
       expect(value).toEqual('new_response');
       expect(mockCallHandler.handle).toHaveBeenCalled();
       expect(mockCacheService.set).toHaveBeenCalledWith(
-        'TestController:v1:testHandler:{"query":{"q":"search"},"params":{"id":"123"}}',
+        'TestController:v1:GET /api/v1/users/123:[["q","search"]]',
         'new_response',
         60, // default from config
       );
@@ -271,7 +273,7 @@ describe('CacheInterceptor', () => {
 
       await firstValueFrom(result);
       expect(mockCacheService.set).toHaveBeenCalledWith(
-        'TestController:v1:testHandler:{"query":{"q":"search"},"params":{"id":"123"}}',
+        'TestController:v1:GET /api/v1/users/123:[["q","search"]]',
         'new_response',
         60, // hardcoded fallback in the code ?? 60
       );
@@ -301,6 +303,78 @@ describe('CacheInterceptor', () => {
       await new Promise((resolve) => setImmediate(resolve));
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('redis down'));
       warn.mockRestore();
+    });
+
+    describe('key and scope', () => {
+      const request = (parts: Record<string, unknown>) =>
+        (mockExecutionContext.switchToHttp as jest.Mock).mockReturnValue({
+          getRequest: () => ({
+            method: 'GET',
+            path: '/api/v1/users',
+            query: {},
+            ...parts,
+          }),
+        });
+
+      beforeEach(() => {
+        (mockReflector.get as jest.Mock).mockImplementation(
+          (metadataKey: string) =>
+            metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+        );
+        (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+      });
+
+      const run = async (): Promise<unknown> =>
+        firstValueFrom(
+          await interceptor.intercept(
+            mockExecutionContext as ExecutionContext,
+            mockCallHandler as CallHandler,
+          ),
+        );
+
+      it('should use the same key whatever the query parameter order', async () => {
+        request({ query: { page: '1', limit: '10' } });
+        await run();
+        request({ query: { limit: '10', page: '1' } });
+        await run();
+
+        const [first, second] = (
+          mockCacheService.get as jest.Mock
+        ).mock.calls.map(([key]: [string]) => key);
+        expect(first).toBe(second);
+        expect(first).toBe(
+          'TestController:v1:GET /api/v1/users:[["limit","10"],["page","1"]]',
+        );
+      });
+
+      it('should not put the user in the key', async () => {
+        request({ user: { sub: 'user-1' } });
+        await run();
+        request({ user: { sub: 'user-2' } });
+        await run();
+
+        const keys = (mockCacheService.get as jest.Mock).mock.calls.map(
+          ([key]: [string]) => key,
+        );
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[0]).not.toContain('user-');
+      });
+
+      it('should not cache a non-GET route marked with @Cache()', async () => {
+        request({ method: 'POST' });
+
+        await expect(run()).resolves.toBe('new_response');
+        expect(mockCacheService.get).not.toHaveBeenCalled();
+        expect(mockCacheService.set).not.toHaveBeenCalled();
+      });
+
+      it('should not cache outside HTTP', async () => {
+        (mockExecutionContext.getType as jest.Mock).mockReturnValue('rpc');
+
+        await expect(run()).resolves.toBe('new_response');
+        expect(mockExecutionContext.switchToHttp).not.toHaveBeenCalled();
+        expect(mockCacheService.get).not.toHaveBeenCalled();
+      });
     });
   });
 });

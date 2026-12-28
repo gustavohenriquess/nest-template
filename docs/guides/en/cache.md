@@ -26,6 +26,8 @@ If `CACHE_ENABLED` is set to `false`, the cache client will not initialize and t
 
 Caching is applied declaratively using controller decorators:
 
+> **Cache is opt-in and global.** Only `GET` routes marked with `@Cache()` are cached, and the key never includes the caller. Use it only for responses that are the same for every caller who passes the guards; never cache a route whose response depends on the user.
+
 ### 1. `@Cache()`
 Saves endpoint responses in Redis. It can be used without parameters or with customized options:
 
@@ -91,16 +93,16 @@ Unlike traditional cache invalidation methods that scan Redis using expensive co
 1. **Cache Key Structure**:
    Cache keys are generated dynamically in the `CacheInterceptor`:
    ```
-   {namespace}:v{version}:{handlerName}:{serializedQueryAndParams}
+   {namespace}:v{version}:GET {path}:{sortedQuery}
    ```
    * `namespace`: The cache key or controller name (e.g., `UsersController`).
    * `version`: A counter retrieved from Redis (`version:{namespace}`) defaulting to `0`.
-   * `handlerName`: The controller method name (e.g., `getUsers`).
-   * `serializedQueryAndParams`: Stringified HTTP request query parameters and route parameters, ensuring different inputs receive uniquely cached results.
+   * `path`: The request path, route params included (e.g., `/api/v1/users/123`).
+   * `sortedQuery`: The query parameters sorted by name, so `?a=1&b=2` and `?b=2&a=1` share an entry.
 
 2. **How Invalidation Works**:
    When `@InvalidateCache('namespace')` is triggered:
-   - It runs an atomic `INCR` operation in Redis: `INCR version:{namespace}`.
+   - It runs an atomic `INCR` operation in Redis: `INCR version:{namespace}`, and waits for it before sending the response, so a read right after the write never gets the stale entry.
    - The namespace version changes (e.g. from `0` to `1`).
    - Subsequent `GET` requests check for cache using the key containing `:v1:`, causing a cache miss.
    - New content is fetched and cached under `:v1:`.
