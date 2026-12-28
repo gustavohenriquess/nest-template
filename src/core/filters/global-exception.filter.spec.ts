@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, ArgumentsHost } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
   EntityNotFoundError,
@@ -150,6 +151,36 @@ describe('GlobalExceptionFilter', () => {
           code: ErrorCode.CONFLICT,
         }) as unknown,
       }) as unknown,
+    );
+  });
+
+  it('should map a Prisma unique violation (P2002) to 409', () => {
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on the fields: (`email`)',
+      { code: 'P2002', clientVersion: 'test' },
+    );
+    filter.catch(error, mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.CONFLICT,
+          message: 'Resource already exists',
+        }) as unknown,
+      }) as unknown,
+    );
+  });
+
+  it('should keep other Prisma known errors as 500', () => {
+    const error = new Prisma.PrismaClientKnownRequestError('Record not found', {
+      code: 'P2025',
+      clientVersion: 'test',
+    });
+    filter.catch(error, mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.INTERNAL_SERVER_ERROR,
     );
   });
 

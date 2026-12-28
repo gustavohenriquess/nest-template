@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import {
   DomainError,
   EntityNotFoundError,
@@ -61,6 +62,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code = exception.code;
       message = exception.message;
       logMessage = message;
+    } else if (
+      exception instanceof Prisma.PrismaClientKnownRequestError &&
+      exception.code === 'P2002'
+    ) {
+      // A unique constraint lost a race against a concurrent request: the
+      // use case check passed, but another row won the insert
+      status = HttpStatus.CONFLICT;
+      code = ErrorCode.CONFLICT;
+      message = 'Resource already exists';
+      logMessage = exception.message;
     } else if (exception instanceof Error) {
       logMessage = exception.message;
     }

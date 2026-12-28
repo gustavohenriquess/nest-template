@@ -163,6 +163,24 @@ describe('UsersController (e2e)', () => {
       .expect(409);
   });
 
+  it('/api/v1/users (POST) - concurrent creates with the same email never return 500', async () => {
+    const create = () =>
+      request(app.getHttpServer() as never)
+        .post('/api/v1/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Race',
+          email: 'race@example.com',
+          password: 'Password123!',
+        });
+
+    const responses = await Promise.all([create(), create(), create()]);
+    const statuses = responses.map((res) => res.status).sort();
+
+    expect(statuses.filter((status) => status === 201)).toHaveLength(1);
+    expect(statuses.filter((status) => status === 409)).toHaveLength(2);
+  });
+
   it('/api/v1/users/:id (DELETE) - should revoke sessions, refresh tokens and access tokens', async () => {
     const password = 'Password123!';
     const user = await prismaService.user.create({
