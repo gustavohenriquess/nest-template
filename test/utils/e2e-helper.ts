@@ -59,7 +59,7 @@ export class E2EHelper {
 
     this.app.use(cookieParser());
 
-    await this.app.init();
+    await this.app.listen(0, '127.0.0.1');
     return this.app;
   }
 

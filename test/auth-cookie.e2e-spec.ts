@@ -53,7 +53,7 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
       next();
     });
     app.use(cookieParser());
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   beforeEach(() => {
