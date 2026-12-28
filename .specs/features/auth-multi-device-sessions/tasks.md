@@ -424,7 +424,7 @@ T3 ──→ T15
 ### T14: Update Auth DTOs & Wire New Repositories/Use Cases in `AuthModule`
 
 **What**: Add `deviceName` to `LoginDto`, create `LogoutAllDto` and `SessionResponseDto`, register `PrismaSessionRepository` (`SESSION_REPOSITORY` + `CLEANABLE_TOKEN_REPOSITORIES`), and register the 3 new Use Cases in `AuthModule`.
-> **Já coberto na Onda 1 (PR #175 / `AD-004`)**: `AuthModule` não possui `JwtModule.registerAsync` duplicado e já registra `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository`.
+> **Já coberto na Onda 1 (PR #175 / `AD-004`)**: `AuthFeatureModule` já é `@Global()`, não possui `JwtModule.registerAsync` duplicado e já exporta `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository`. *(Estrutura substituída pelo `AD-006`, PR #190.)*
 **Where**: `src/auth/interface/dto/login.dto.ts`, `src/auth/interface/dto/logout-all.dto.ts`, `src/auth/interface/dto/session-response.dto.ts`, `src/auth/auth.module.ts`
 **Depends on**: T8, T9, T10, T11, T12, T13
 **Reuses**: `UseZodSchema`, `CLEANABLE_TOKEN_REPOSITORIES`, `AuthModule`
@@ -435,7 +435,7 @@ T3 ──→ T15
 - Skill: `tlc-spec-driven`, `history-harness`
 
 **Done when**:
-- [x] `AuthModule` without duplicate `JwtModule.registerAsync`, registering `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` *(Onda 1 — PR #175 / `AD-004`)*
+- [x] `AuthFeatureModule` is `@Global()`, without duplicate `JwtModule.registerAsync`, exporting `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` *(Onda 1 — PR #175 / `AD-004`; substituído pelo `AD-006`, PR #190)*
 - [ ] `LoginDto` validates optional `deviceName` (`trim`, `1..100`) and `LogoutAllDto` validates optional `exceptCurrent` (`boolean`, default `false`)
 - [ ] `PrismaSessionRepository` bound to `SESSION_REPOSITORY` and included in `CLEANABLE_TOKEN_REPOSITORIES`
 - [ ] `GetSessionsUseCase`, `RevokeSessionUseCase`, and `LogoutAllUseCase` registered in `AuthModule`

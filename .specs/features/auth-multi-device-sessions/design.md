@@ -117,7 +117,7 @@ graph TD
 | --- | --- |
 | Prisma (`auth.prisma`) | Criação do model `Session` (`auth.sessions`, sem `activeOrganizationId?` — reservado para multi-tenant futuro) + FK opcional `sessionId` em `RefreshToken` (`auth.refresh_tokens`) + migration backward-compatible |
 | NestJS Auth Guard (`JwtAuthGuard`) | Rotas `/sessions`, `/sessions/:sessionId` e `/logout-all` protegidas por padrão; `POST /logout` usa `@Public()` aceitando só JWT ou só `refreshToken` (e retorna `401` se nenhuma credencial válida for fornecida) |
-| `AuthModule` | Registra `JwtModule`, os guards globais e `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (`AD-006`) |
+| `AuthFeatureModule` (`@Global()`) | Já é `@Global()`, não possui `JwtModule.registerAsync` duplicado e já exporta `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (`AD-004`; substituído pelo `AD-006`, PR #190) |
 | ConfigService (`envSchema`) | `LoginUseCase` lê `AUTH_MAX_ACTIVE_SESSIONS` (fallback `5`) via `ConfigService` |
 
 ---
@@ -173,7 +173,7 @@ graph TD
 
 ### 5. `BlacklistRepository` & `PrismaBlacklistRepository`
 - **Purpose**: Permitir revogação idempotente unitária e em lote de `jti`s (para reuso global, expulsão por limite de dispositivos, `logout` e `logout-all`).
-- **Location**: `src/auth/domain/repositories/blacklist.repository.ts` *(porta e token `BLACKLIST_REPOSITORY`, `AD-006`)*, `src/auth/infrastructure/persistence/prisma/prisma-blacklist.repository.ts`
+- **Location**: `src/core/auth/interfaces/blacklist.repository.ts` *(porta e token `BLACKLIST_REPOSITORY`, movidos no PR #175 / `AD-004`; substituído pelo `AD-006`, PR #190: hoje em `src/auth/domain/repositories/`)*, `src/auth/infrastructure/persistence/prisma/prisma-blacklist.repository.ts`
 - **Interfaces**:
   - `isRevoked(jti: string): Promise<boolean>` *(pronto — `findUnique`)*
   - `revoke(jti: string, expiresAt: Date): Promise<void>` *(pronto — `upsert` idempotente, PR #176)*
