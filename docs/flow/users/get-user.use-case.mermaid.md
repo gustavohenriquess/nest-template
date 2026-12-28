@@ -29,7 +29,5 @@ flowchart TD
     Start([Início: GetUserUseCase.execute]) --> CheckID{Busca usuário no BD por ID}
     
     CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Usuário encontrado" --> MapResponse[Mapeia para UserResponseDto]
-    
-    MapResponse --> End(["Fim: Retorna UserResponseDto"])
+    CheckID -- "Usuário encontrado" --> End(["Fim: Retorna entidade User"])
 ```

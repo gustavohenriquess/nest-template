@@ -29,7 +29,7 @@ flowchart TD
     Start([Início: GetPermissionUseCase.execute]) --> CheckID{Busca permissão no BD por ID}
     
     CheckID -- "Permissão não encontrada (null)" --> Err1[Throw EntityNotFoundError]
-    CheckID -- "Permissão encontrada" --> MapResponse[Mapeia para PermissionResponseDto]
+    CheckID -- "Permissão encontrada" --> MapResponse[Mapeia para entidade Permission]
     
-    MapResponse --> End(["Fim: Retorna PermissionResponseDto"])
+    MapResponse --> End(["Fim: Retorna entidade Permission"])
 ```

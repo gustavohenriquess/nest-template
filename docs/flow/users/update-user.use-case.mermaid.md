@@ -41,6 +41,5 @@ flowchart TD
     CheckPassword -- "Sim" --> HashPassword[Faz hash via PasswordHasher] --> UpdateDB
     CheckPassword -- "Não" --> UpdateDB[Atualiza entidade via UserRepository.update]
     
-    UpdateDB --> MapResponse[Mapeia para UserResponseDto]
-    MapResponse --> End(["Fim: Retorna UserResponseDto"])
+    UpdateDB --> End(["Fim: Retorna entidade User"])
 ```

@@ -40,6 +40,5 @@ flowchart TD
     CheckPerms -- "Não" --> Err3[Throw EntityNotFoundError]
     CheckPerms -- "Sim ou não enviados" --> UpdateDB[Atualiza entidade via RoleRepository.update]
     
-    UpdateDB --> MapResponse[Mapeia para RoleResponseDto]
-    MapResponse --> End(["Fim: Retorna RoleResponseDto"])
+    UpdateDB --> End(["Fim: Retorna entidade Role"])
 ```

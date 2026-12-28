@@ -35,6 +35,5 @@ flowchart TD
     CheckPerms -- "Sim ou não enviados" --> CreateEntity["Instancia entidade Role (com permissions)"]
     
     CreateEntity --> SaveDB[Salva no BD via RoleRepository.create]
-    SaveDB --> MapResponse[Mapeia para RoleResponseDto]
-    MapResponse --> End(["Fim: Retorna RoleResponseDto"])
+    SaveDB --> End(["Fim: Retorna entidade Role"])
 ```

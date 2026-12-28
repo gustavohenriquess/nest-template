@@ -37,6 +37,5 @@ flowchart TD
     
     CheckNameChange -- "Não" --> UpdateDB[Atualiza entidade via PermissionRepository.update]
     
-    UpdateDB --> MapResponse[Mapeia para PermissionResponseDto]
-    MapResponse --> End(["Fim: Retorna PermissionResponseDto"])
+    UpdateDB --> End(["Fim: Retorna entidade Permission"])
 ```

@@ -33,6 +33,5 @@ flowchart TD
     
     HashPassword --> CreateEntity["Instancia entidade User (status: PENDING)"]
     CreateEntity --> SaveDB[Salva no BD via UserRepository.create]
-    SaveDB --> MapResponse[Mapeia para UserResponseDto]
-    MapResponse --> End(["Fim: Retorna UserResponseDto"])
+    SaveDB --> End(["Fim: Retorna entidade User"])
 ```

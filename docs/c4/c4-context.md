@@ -28,12 +28,19 @@ C4Context
   Person(client, "Client Application", "Web, Mobile, ou sistema de terceiros consumindo a API REST")
   System(api, "NestJS API", "Sistema backend central fornecendo autenticação, controle de acesso (RBAC) e regras de negócio")
   
-  SystemDb(database, "PostgreSQL", "Armazena dados de domínio (Users, Roles, Permissions, Refresh Tokens)")
-  SystemDb(redis, "Redis", "Realiza cache em memória e mantém a Blacklist de JWTs revogados")
+  SystemDb(database, "PostgreSQL", "Armazena dados de domínio (Users, Roles, Permissions, Sessions, Refresh Tokens) e a Blacklist de JWTs revogados")
+  SystemDb(redis, "Redis", "Realiza cache em memória")
   System_Ext(telemetry, "OpenTelemetry Collector", "Recebe logs estruturados, métricas e traces distribuídos")
+
+  System_Ext(gcp, "Google Cloud Platform", "BigQuery, Pub/Sub e Cloud Storage (opcionais)")
+  System_Ext(monitoring, "Monitoramento Externo", "Consulta a saúde da API e das integrações")
 
   Rel(client, api, "Consome API via", "HTTPS/REST")
   Rel(api, database, "Lê e grava dados persistentes em", "TCP")
   Rel(api, redis, "Lê e grava dados voláteis em", "TCP")
+  Rel(api, gcp, "Consome serviços gerenciados via", "HTTPS/gRPC")
+  Rel(monitoring, api, "Verifica /health/integrations com x-api-key via", "HTTPS")
   Rel(api, telemetry, "Exporta dados de observabilidade para", "OTLP/HTTP")
 ```
+
+<!-- ai:doc-end id="c4.context" -->
