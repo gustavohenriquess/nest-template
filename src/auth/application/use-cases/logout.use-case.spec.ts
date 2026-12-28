@@ -223,6 +223,34 @@ describe('LogoutUseCase', () => {
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-2');
   });
 
+  it('should keep the JWT expiry when the refresh token shares the access token jti', async () => {
+    const expSeconds = Math.floor(Date.now() / 1000) + 900;
+    findByTokenMock.mockResolvedValue(
+      RefreshToken.create(
+        {
+          token: hashOpaqueToken('raw-refresh'),
+          userId: 'user-1',
+          jti: 'shared-jti',
+          isRevoked: false,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        new UniqueEntityId('rt-shared'),
+      ),
+    );
+
+    await useCase.execute({
+      sub: 'user-1',
+      sid: 'session-1',
+      jti: 'shared-jti',
+      exp: expSeconds,
+      refreshToken: 'raw-refresh',
+    });
+
+    expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
+      { jti: 'shared-jti', expiresAt: new Date(expSeconds * 1000) },
+    ]);
+  });
+
   it('should ignore cross-user refreshToken and still revoke authenticated user session', async () => {
     const otherUserToken = RefreshToken.create(
       {

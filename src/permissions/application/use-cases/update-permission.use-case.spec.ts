@@ -53,4 +53,17 @@ describe('UpdatePermissionUseCase', () => {
     const result = await useCase.execute('1', { name: 'admin' });
     expect(result.name).toBe('admin');
   });
+
+  it('should skip the uniqueness lookup when the name is unchanged', async () => {
+    permissionRepository.findById.mockResolvedValue({ id: '1', name: 'admin' });
+    permissionRepository.update.mockResolvedValue({ id: '1', name: 'admin' });
+
+    await useCase.execute('1', { name: 'admin', description: 'New' });
+
+    expect(permissionRepository.findByName).not.toHaveBeenCalled();
+    expect(permissionRepository.update).toHaveBeenCalledWith('1', {
+      name: 'admin',
+      description: 'New',
+    });
+  });
 });

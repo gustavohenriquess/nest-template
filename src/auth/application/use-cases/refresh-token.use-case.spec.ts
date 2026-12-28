@@ -260,6 +260,20 @@ describe('RefreshTokenUseCase', () => {
     expect(result.refreshTokenExpiresAt).toBeInstanceOf(Date);
   });
 
+  it('should keep the session IP and user agent when the refresh has no metadata', async () => {
+    findByTokenMock.mockResolvedValue(validStoredToken);
+    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+
+    await useCase.execute('raw-refresh-token');
+
+    expect(sessionUpdateActivityMock).toHaveBeenCalledWith('session-1', {
+      currentJti: expect.any(String) as string,
+      ipAddress: '127.0.0.1',
+      userAgent: 'OldUA',
+      expiresAt: expect.any(Date) as Date,
+    });
+  });
+
   it('should throw UnauthorizedError when refresh token does not exist', async () => {
     findByTokenMock.mockResolvedValue(null);
 

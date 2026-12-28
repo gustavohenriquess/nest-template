@@ -188,6 +188,30 @@ describe('PrismaRefreshTokenRepository', () => {
       expect(rotated).toBe(false);
       expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
     });
+
+    it('should store a null sessionId when rotating a legacy token without one', async () => {
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+      prismaService.refreshToken.create.mockResolvedValue({ id: 'rt-new' });
+
+      await repository.rotate('old-token-id', {
+        tokenHash: 'new-hash',
+        userId: 'user-123',
+        sessionId: null,
+        jti: 'new-jti',
+        expiresAt,
+      });
+
+      expect(prismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: {
+          token: 'new-hash',
+          userId: 'user-123',
+          sessionId: null,
+          jti: 'new-jti',
+          expiresAt,
+        },
+      });
+    });
   });
 
   describe('revoke', () => {

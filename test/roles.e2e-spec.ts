@@ -88,9 +88,11 @@ describe('RolesController (e2e)', () => {
       .send({ name: 'TEST_ROLE', permissionIds: [testPermissionId] })
       .expect(201);
 
-    expect(res.body.data.id).toBeDefined();
+    expect(res.body.data.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     expect(res.body.data.name).toBe('TEST_ROLE');
-    expect(res.body.data.permissions).toBeDefined();
+    expect(res.body.data.permissions).toHaveLength(1);
     expect(res.body.data.permissions[0].id).toBe(testPermissionId);
   });
 
@@ -104,8 +106,12 @@ describe('RolesController (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
-    expect(res.body.data.length).toBeGreaterThanOrEqual(1);
-    expect(res.body.meta.pagination.total).toBeGreaterThanOrEqual(1);
+    const total = await prismaService.role.count();
+    expect(res.body.meta.pagination.total).toBe(total);
+    expect(res.body.data).toHaveLength(Math.min(total, 10));
+    expect(
+      (res.body.data as { name: string }[]).map(({ name }) => name),
+    ).toContain('OTHER_ROLE');
   });
 
   it('/api/v1/roles/:id (GET) - should return a role', async () => {

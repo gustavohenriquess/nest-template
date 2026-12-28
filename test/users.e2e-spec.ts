@@ -73,7 +73,9 @@ describe('UsersController (e2e)', () => {
       })
       .expect(201);
 
-    expect(res.body.data.id).toBeDefined();
+    expect(res.body.data.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     expect(res.body.data.name).toBe('John Doe');
     expect(res.body.data.email).toBe('john@example.com');
     expect(res.body.data.status).toBe('PENDING');
@@ -110,9 +112,11 @@ describe('UsersController (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
-    // We have the Admin + John Doe = 2 users
-    expect(res.body.data.length).toBeGreaterThanOrEqual(1);
-    expect(res.body.meta.pagination.total).toBeGreaterThanOrEqual(1);
+    // Admin + John Doe; afterEach removes every other user
+    expect(
+      (res.body.data as { email: string }[]).map(({ email }) => email).sort(),
+    ).toEqual(['admin@example.com', 'john@example.com']);
+    expect(res.body.meta.pagination.total).toBe(2);
     expect(res.body.meta.pagination.page).toBe(1);
   });
 
@@ -299,6 +303,34 @@ describe('UsersController (e2e)', () => {
         where: { userId: user.id, isRevoked: false },
       }),
     ).toBe(0);
+  });
+
+  it('/api/v1/users/:id (GET) - should return 404 for an unknown id', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users/00000000-0000-4000-8000-000000000000')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+  });
+
+  it('/api/v1/users (GET) - should return 403 for a user without the ADMIN role', async () => {
+    const password = 'Password123!';
+    await prismaService.user.create({
+      data: {
+        name: 'Basic User',
+        email: 'basic@example.com',
+        password: await argon2.hash(password),
+        status: 'ACTIVE',
+      },
+    });
+    const login = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email: 'basic@example.com', password })
+      .expect(200);
+
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users')
+      .set('Authorization', `Bearer ${login.body.data.accessToken}`)
+      .expect(403);
   });
 
   it('should return 400 for a non-UUID id', async () => {

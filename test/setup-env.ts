@@ -1,9 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseEnv } from 'node:util';
+import { loadE2EEnv, workerDatabaseUrl } from './utils/worker-database';
 
-// Loads the e2e environment without overriding variables already set (e.g. in CI)
-const testEnv = parseEnv(readFileSync(join(__dirname, '.env.e2e'), 'utf8'));
-for (const [key, value] of Object.entries(testEnv)) {
-  process.env[key] ??= value;
-}
+loadE2EEnv();
+// Each worker talks to its own clone created by global-setup.ts
+process.env.DATABASE_URL = workerDatabaseUrl(process.env.JEST_WORKER_ID ?? '1');
