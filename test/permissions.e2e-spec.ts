@@ -133,7 +133,7 @@ describe('PermissionsController (e2e)', () => {
     await request(app.getHttpServer() as never)
       .delete(`/api/v1/permissions/${permission.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+      .expect(204);
 
     const deleted = await prismaService.permission.findUnique({
       where: { id: permission.id },

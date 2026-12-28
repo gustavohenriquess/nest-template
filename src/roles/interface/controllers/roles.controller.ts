@@ -7,6 +7,8 @@ import {
   Param,
   Delete,
   Query,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -95,12 +97,13 @@ export class RolesController {
   }
 
   @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a role' })
-  @ApiResponse({ status: 200, description: 'Role deleted' })
+  @ApiResponse({ status: 204, description: 'Role deleted' })
   @ApiResponse({ status: 400, description: 'ADMIN role cannot be deleted' })
   @ApiResponse({ status: 404, description: 'Role not found' })
   @ApiResponse({ status: 409, description: 'Role is in use' })
-  remove(@Param() { id }: UuidParamDto) {
-    return this.deleteRoleUseCase.execute(id);
+  async remove(@Param() { id }: UuidParamDto) {
+    await this.deleteRoleUseCase.execute(id);
   }
 }

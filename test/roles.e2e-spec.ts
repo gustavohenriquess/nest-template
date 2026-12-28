@@ -142,7 +142,7 @@ describe('RolesController (e2e)', () => {
     await request(app.getHttpServer() as never)
       .delete(`/api/v1/roles/${role.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .expect(200);
+      .expect(204);
 
     const deleted = await prismaService.role.findUnique({
       where: { id: role.id },

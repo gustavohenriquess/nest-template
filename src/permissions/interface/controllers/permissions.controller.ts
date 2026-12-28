@@ -7,6 +7,8 @@ import {
   Param,
   Delete,
   Query,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -100,11 +102,12 @@ export class PermissionsController {
   }
 
   @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a permission' })
-  @ApiResponse({ status: 200, description: 'Permission deleted' })
+  @ApiResponse({ status: 204, description: 'Permission deleted' })
   @ApiResponse({ status: 404, description: 'Permission not found' })
   @ApiResponse({ status: 409, description: 'Permission is in use' })
-  remove(@Param() { id }: UuidParamDto) {
-    return this.deletePermissionUseCase.execute(id);
+  async remove(@Param() { id }: UuidParamDto) {
+    await this.deletePermissionUseCase.execute(id);
   }
 }
