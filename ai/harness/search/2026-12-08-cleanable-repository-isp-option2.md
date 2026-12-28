@@ -44,7 +44,7 @@ Fornecer ao usuário a documentação completa em formato Markdown da **Opção 
 <!-- ai:section id="harness.search.cleanable-repository-isp-option2.findings" category="search" tags="findings,isp,solid" -->
 
 ## Descobertas
-Documentado o desenho completo com contratos separados (`BlacklistRepository`, `RefreshTokenRepository`, `CleanableRepository`), token de injeção multi-provider (`CLEANABLE_TOKEN_REPOSITORIES`), implementação no Postgres vs Redis, uso de `@Optional()` no `AuthCleanupService` e configuração opcional no `AuthFeatureModule`.
+Documentado o desenho completo com contratos separados (`BlacklistRepository`, `RefreshTokenRepository`, `CleanableRepository`), token de injeção multi-provider (`CLEANABLE_TOKEN_REPOSITORIES`), implementação no Postgres vs Redis, uso de `@Optional()` no `AuthCleanupService` e configuração opcional no `AuthModule`.
 
 <!-- ai:doc-end id="harness.search.cleanable-repository-isp-option2" -->
 

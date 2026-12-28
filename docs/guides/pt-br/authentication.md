@@ -66,13 +66,32 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    @Patch('billing')
    updateBilling() { … }            // Exige JWT + (role MANAGER OU permissão 'billing:write') - Padrão do PolicyGuard
 
-   // Para lógica AND estrita (Role E Permissão), use as guardas locais:
+   // Para lógica AND estrita (Role E Permissão), adicione as guardas locais (o PolicyGuard global ainda roda antes):
    @Roles('MANAGER')
    @Permissions('billing:write')
    @UseGuards(RolesGuard, PermissionsGuard)
    @Patch('critical-billing')
    criticalUpdate() { … }           // Exige JWT + role MANAGER E permissão 'billing:write'
    ```
+
+   `RolesGuard` e `PermissionsGuard` são **opt-in**: só rodam onde você adicionar `@UseGuards()`. Importe só a classe da guarda; o módulo não precisa importar o `AuthModule`. Com um único decorator, o `PolicyGuard` global já dá o mesmo resultado, então use as duas juntas quando precisar de role **E** permissão.
+
+   ```typescript
+   import { RolesGuard } from '@/auth/interface/guards/roles.guard';
+   import { PermissionsGuard } from '@/auth/interface/guards/permissions.guard';
+
+   @Roles('MANAGER')
+   @UseGuards(RolesGuard)
+   @Get('team')
+   getTeam() { … }
+
+   @Permissions('billing:write')
+   @UseGuards(PermissionsGuard)
+   @Post('invoices')
+   createInvoice() { … }
+   ```
+
+   `@ApiKey()` só grava metadados e depende do `ApiKeyGuard` global registrado no `AuthModule`. O `test/guard-order.e2e-spec.ts` falha se esse registro for removido ou mudar de ordem; os e2e de health e cleanup conferem o 401.
 
 ### 4. Acessando o Usuário Atual
 Use o decorator `@CurrentUser()` para injetar a sessão do usuário autenticado diretamente nos métodos do seu controller.

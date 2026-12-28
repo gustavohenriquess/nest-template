@@ -68,7 +68,7 @@ Analisar a especificação em execução referenciada pelos registros em `ai/har
 - `src/auth/application/use-cases/login.use-case.ts`
 - `src/auth/interface/controllers/auth.controller.ts`
 - `src/auth/auth.module.ts`
-- `src/core/auth/auth.module.ts` e `src/core/auth/strategies/jwt.strategy.ts`
+- `src/core/auth/auth.module.ts` *(removido no PR #190, unido a `src/auth/auth.module.ts`)* e `src/auth/infrastructure/strategies/jwt.strategy.ts`
 - `src/core/cache/cache.service.ts`
 - `docs/adr/0007-auth-refresh-token-and-blacklist.md`
 - `package.json`
@@ -97,9 +97,10 @@ A análise cruzada entre `spec.md`, `design.md`, `tasks.md` e o código atual re
 2. **Ausência de Migration do Prisma para Testes E2E (Impacta T8, T10, T11, T13, T15):**
    - A **T1** alterou `prisma/schema/auth.prisma` e gerou o Prisma Client para compilação e testes unitários mockados, mas ainda não há migration em `prisma/migrations/` criando as tabelas `refresh_tokens`, `blacklisted_tokens` e `login_audits` no banco real exigido pelos testes E2E (`Gate: full`).
 3. **Propagação de `jti` e `exp` no `UserSession` (Impacta T11, T14 e T15):**
-   - O `LogoutUseCase` (**T14**) precisa revogar o JWT atual chamando `blacklistRepository.revoke(jti, expiresAt)`. Contudo, `JwtStrategy.validate()` (`src/core/auth/strategies/jwt.strategy.ts`) hoje retorna `UserSession` apenas com `{ sub, email, roles, permissions }`. Na **T11**, é indispensável incluir `jti` (e `exp`) no `UserSession` (ou extrair do token) para que o `POST /auth/logout` (**T15**) tenha esses dados em mãos.
+   - O `LogoutUseCase` (**T14**) precisa revogar o JWT atual chamando `blacklistRepository.revoke(jti, expiresAt)`. Contudo, `JwtStrategy.validate()` (`src/auth/infrastructure/strategies/jwt.strategy.ts`) hoje retorna `UserSession` apenas com `{ sub, email, roles, permissions }`. Na **T11**, é indispensável incluir `jti` (e `exp`) no `UserSession` (ou extrair do token) para que o `POST /auth/logout` (**T15**) tenha esses dados em mãos.
 4. **Injeção entre `AuthModule` (Core) e `AuthFeatureModule` (Impacta T11):**
    - `JwtStrategy` pertence ao `AuthModule` global (`src/core/auth/auth.module.ts`), enquanto `PostgresBlacklistRepository` pertence ao módulo `src/auth/auth.module.ts` (`AuthFeatureModule`). Será necessário exportar `BLACKLIST_REPOSITORY` (ou registrá-lo no Core) cuidando para não criar dependência circular entre os módulos.
+   - **Nota (PR #190):** resolvido. Os dois módulos viraram um só `AuthModule`, em `src/auth/auth.module.ts` (`AD-006`).
 5. **Auditoria em Falhas de Login (Impacta T6 e T9):**
    - O `spec.md` (P2, AC1) exige emitir evento tanto no sucesso quanto na falha de login (`status: "SUCCESS" | "FAILED"`, `userId` opcional). Porém, a descrição da **T6** e da **T9** no `tasks.md` cita apenas `UserLoggedInEvent`, sem explicitar a emissão do evento nos caminhos de erro (`UnauthorizedError` / `ForbiddenError`) dentro do `LoginUseCase` nem o uso do `PinoLogger` (regra `logging.md`).
 6. **Sincronização do TTL do Cookie HTTP-Only no Login (Impacta T9 e T10):**

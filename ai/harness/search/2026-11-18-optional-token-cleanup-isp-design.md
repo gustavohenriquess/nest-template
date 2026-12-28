@@ -58,7 +58,7 @@ Existem duas abordagens complementares e compatíveis com o NestJS e com a spec 
    - **Opção B (Método Opcional em TypeScript):** Declarar `cleanupExpired?(): Promise<number>` nas interfaces `BlacklistRepository` e `RefreshTokenRepository`. Quem precisa (Postgres) implementa; quem tem TTL nativo (Redis) omite o método, e o `AuthCleanupService` executa via optional chaining (`await this.blacklistRepo.cleanupExpired?.()`).
 
 2. **Opcionalidade do próprio `AuthCleanupService` / Cronjob no NestJS (`@Optional()`):**
-   - Se ambos os repositórios migrarem para Redis no futuro, o próprio `AuthCleanupService` (T7) e o `AuthCleanupController` (T8) podem deixar de ser registrados no `AuthFeatureModule` (ou o serviço pode injetar os repositórios de limpeza com `@Optional()`), desativando o Cronjob sem afetar nenhum Use Case de autenticação (`LoginUseCase`, `RefreshTokenUseCase`, `LogoutUseCase`).
+   - Se ambos os repositórios migrarem para Redis no futuro, o próprio `AuthCleanupService` (T7) e o `AuthCleanupController` (T8) podem deixar de ser registrados no `AuthModule` (ou o serviço pode injetar os repositórios de limpeza com `@Optional()`), desativando o Cronjob sem afetar nenhum Use Case de autenticação (`LoginUseCase`, `RefreshTokenUseCase`, `LogoutUseCase`).
 
 <!-- ai:doc-end id="harness.search.optional-token-cleanup-isp-design" -->
 

@@ -1,5 +1,7 @@
 # Multi-Device Sessions & Complete Device Logout Tasks
 
+> **Nota (PR #190):** caminhos e nomes atualizados. A `JwtStrategy`, os guards e a porta `BlacklistRepository` saíram de `src/core/auth`, e o `AuthFeatureModule` virou o único `AuthModule`, em `src/auth/auth.module.ts`, sem `@Global()` (`AD-006`).
+
 ## Execution Protocol (MANDATORY -- do not skip)
 
 Implement these tasks with the `tlc-spec-driven` skill: **activate it by name and follow its Execute flow and Critical Rules.** Do not search for skill files by filesystem path. The skill is the source of truth for the full flow (per-task cycle, sub-agent delegation, adequacy review, Verifier, discrimination sensor).
@@ -35,7 +37,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 | --- | --- | --- | --- | --- |
 | Schema / Prisma Migration | none | Prisma client generation + TypeScript build gate only | `prisma/schema/*.prisma` | `make prisma-gen && npm run build` |
 | Config (`env.schema.ts`) | unit | Valid/default/min bounds (`AUTH_MAX_ACTIVE_SESSIONS`) | `src/core/config/*.spec.ts` | `npm run test` |
-| Core Auth (`UserSession`, `JwtStrategy`) | unit | All branches; 1:1 to spec ACs (`sid` extraction) | `src/core/auth/**/*.spec.ts` | `npm run test` |
+| Core Auth (`UserSession`, `JwtStrategy`) | unit | All branches; 1:1 to spec ACs (`sid` extraction) | `src/core/auth/**/*.spec.ts`, `src/auth/infrastructure/strategies/*.spec.ts` | `npm run test` |
 | Domain Entity & Repository Contracts | unit | Entity getters/props & `isActive`; pure interfaces build-checked | `src/auth/domain/**/*.spec.ts` | `npm run test` |
 | Persistence Repositories (`Prisma*Repository`) | unit | All query paths, filters, bulk ops, `CleanableRepository` & edge cases | `src/auth/infrastructure/**/*.spec.ts` | `npm run test` |
 | Application (Helper & Use Cases) | unit | All branches; 1:1 to spec ACs + every listed edge case | `src/auth/application/**/*.spec.ts` | `npm run test` |
@@ -145,7 +147,7 @@ T3 ──→ T15
 ### T3: Propagate `sid` Claim in `UserSession` and `JwtStrategy`
 
 **What**: Add optional `sid` (`session.id`) property to `UserSession` and extract `payload.sid` in `JwtStrategy.validate`.
-**Where**: `src/core/auth/interfaces/user-session.interface.ts`, `src/core/auth/strategies/jwt.strategy.ts` (modify)
+**Where**: `src/core/auth/interfaces/user-session.interface.ts`, `src/auth/infrastructure/strategies/jwt.strategy.ts` (modify)
 **Depends on**: T1
 **Reuses**: `UserSession`, `JwtStrategy`
 **Requirement**: AUTH-MD-01, AUTH-MD-02, AUTH-MD-04
@@ -169,7 +171,7 @@ T3 ──→ T15
 ### T4: Create `Session` Entity & Update Auth Domain Repository Contracts
 
 **What**: Create `Session` entity & `SessionRepository` contract, and extend `RefreshToken` entity & `RefreshTokenRepository` / `BlacklistRepository` contracts.
-**Where**: `src/auth/domain/entities/session.entity.ts`, `src/auth/domain/repositories/session.repository.ts`, `src/auth/domain/entities/refresh-token.entity.ts`, `src/auth/domain/repositories/refresh-token.repository.ts`, `src/core/auth/interfaces/blacklist.repository.ts`
+**Where**: `src/auth/domain/entities/session.entity.ts`, `src/auth/domain/repositories/session.repository.ts`, `src/auth/domain/entities/refresh-token.entity.ts`, `src/auth/domain/repositories/refresh-token.repository.ts`, `src/auth/domain/repositories/blacklist.repository.ts`
 **Depends on**: T1
 **Reuses**: `Entity`, `RefreshToken`, `RefreshTokenRepository`, `BlacklistRepository`
 **Requirement**: AUTH-MD-01, AUTH-MD-02, AUTH-MD-03, AUTH-MD-04, AUTH-MD-05
@@ -182,7 +184,7 @@ T3 ──→ T15
 - [ ] `Session` entity created with `isActive` getter (`!revokedAt && expiresAt > now()`) and exported via `entities/index.ts`
 - [ ] `SessionRepository` (`SESSION_REPOSITORY`) defines `create`, `findById`, `findActiveByUserId`, `updateActivity`, `revoke`, `revokeByCurrentJti`, `revokeMany`, `revokeAllForUser`
 - [ ] `RefreshToken` entity exposes `sessionId?: string | null` and `RefreshTokenRepository` defines `create(CreateRefreshTokenInput)`, `revokeByJti`, `revokeBySessionId`, `revokeBySessionIds`, `revokeAllForUser(userId, exceptSessionId?)`
-- [ ] `BlacklistRepository` (em `src/core/auth/interfaces/blacklist.repository.ts`, `AD-004`) defines `revokeMany(entries)`
+- [ ] `BlacklistRepository` (em `src/auth/domain/repositories/blacklist.repository.ts`, `AD-006`) defines `revokeMany(entries)`
 - [ ] Unit tests in `session.entity.spec.ts` and `refresh-token.entity.spec.ts` cover all new properties and states
 - [ ] Gate check passes: `npm run test`
 
@@ -419,13 +421,13 @@ T3 ──→ T15
 
 ---
 
-### T14: Update Auth DTOs & Wire New Repositories/Use Cases in `AuthFeatureModule`
+### T14: Update Auth DTOs & Wire New Repositories/Use Cases in `AuthModule`
 
-**What**: Add `deviceName` to `LoginDto`, create `LogoutAllDto` and `SessionResponseDto`, register `PrismaSessionRepository` (`SESSION_REPOSITORY` + `CLEANABLE_TOKEN_REPOSITORIES`), and register the 3 new Use Cases in `AuthFeatureModule`.
-> **Já coberto na Onda 1 (PR #175 / `AD-004`)**: `AuthFeatureModule` já é `@Global()`, não possui `JwtModule.registerAsync` duplicado e já exporta `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository`.
+**What**: Add `deviceName` to `LoginDto`, create `LogoutAllDto` and `SessionResponseDto`, register `PrismaSessionRepository` (`SESSION_REPOSITORY` + `CLEANABLE_TOKEN_REPOSITORIES`), and register the 3 new Use Cases in `AuthModule`.
+> **Já coberto na Onda 1 (PR #175 / `AD-004`)**: `AuthModule` não possui `JwtModule.registerAsync` duplicado e já registra `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository`.
 **Where**: `src/auth/interface/dto/login.dto.ts`, `src/auth/interface/dto/logout-all.dto.ts`, `src/auth/interface/dto/session-response.dto.ts`, `src/auth/auth.module.ts`
 **Depends on**: T8, T9, T10, T11, T12, T13
-**Reuses**: `UseZodSchema`, `CLEANABLE_TOKEN_REPOSITORIES`, `AuthFeatureModule`
+**Reuses**: `UseZodSchema`, `CLEANABLE_TOKEN_REPOSITORIES`, `AuthModule`
 **Requirement**: AUTH-MD-01, AUTH-MD-04
 
 **Tools**:
@@ -433,10 +435,10 @@ T3 ──→ T15
 - Skill: `tlc-spec-driven`, `history-harness`
 
 **Done when**:
-- [x] `AuthFeatureModule` is `@Global()`, without duplicate `JwtModule.registerAsync`, exporting `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` *(Onda 1 — PR #175 / `AD-004`)*
+- [x] `AuthModule` without duplicate `JwtModule.registerAsync`, registering `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` *(Onda 1 — PR #175 / `AD-004`)*
 - [ ] `LoginDto` validates optional `deviceName` (`trim`, `1..100`) and `LogoutAllDto` validates optional `exceptCurrent` (`boolean`, default `false`)
 - [ ] `PrismaSessionRepository` bound to `SESSION_REPOSITORY` and included in `CLEANABLE_TOKEN_REPOSITORIES`
-- [ ] `GetSessionsUseCase`, `RevokeSessionUseCase`, and `LogoutAllUseCase` registered in `AuthFeatureModule`
+- [ ] `GetSessionsUseCase`, `RevokeSessionUseCase`, and `LogoutAllUseCase` registered in `AuthModule`
 - [ ] Unit tests updated/created in `login.dto.spec.ts` and `logout-all.dto.spec.ts`
 - [ ] Gate check passes: `npm run test`
 
@@ -524,7 +526,7 @@ Phase 4:
 | T11 | `GetSessionsUseCase` + tests | ✅ Granular |
 | T12 | `RevokeSessionUseCase` + tests | ✅ Granular |
 | T13 | `LogoutAllUseCase` + tests | ✅ Granular |
-| T14 | Auth DTOs (`login`, `logout-all`, `session-response`) + `AuthFeatureModule` | ⚠️ Cohesive interface wiring |
+| T14 | Auth DTOs (`login`, `logout-all`, `session-response`) + `AuthModule` | ⚠️ Cohesive interface wiring |
 | T15 | `AuthController` + unit tests + E2E tests | ✅ Granular |
 
 ---

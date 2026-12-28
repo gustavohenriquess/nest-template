@@ -1,5 +1,7 @@
 # Multi-Device Sessions & Complete Device Logout Design
 
+> **Nota (PR #190):** caminhos e nomes atualizados. A `JwtStrategy`, os guards e a porta `BlacklistRepository` saíram de `src/core/auth`, e o `AuthFeatureModule` virou o único `AuthModule`, em `src/auth/auth.module.ts`, sem `@Global()` (`AD-006`).
+
 **Spec**: `.specs/features/auth-multi-device-sessions/spec.md`
 **Status**: Approved
 **Approved Date**: 2026-12-26
@@ -104,7 +106,7 @@ graph TD
 | `PrismaRefreshTokenRepository` | `src/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository.ts` | Já possui `rotate(oldTokenId, newToken)` atômico (PR #176). Estender com `sessionId`, `revokeByJti`, `revokeBySessionId`, `revokeBySessionIds`, `revokeAllForUser(..., exceptSessionId?)` |
 | `PrismaBlacklistRepository` | `src/auth/infrastructure/persistence/prisma/prisma-blacklist.repository.ts` | `revoke` (`upsert`) e `isRevoked` (`findUnique`) já prontos (PR #176); falta adicionar `revokeMany(entries)` em lote |
 | `CleanableRepository` & `AuthCleanupService` | `src/auth/application/services/auth-cleanup.service.ts` | Registrar o novo `PrismaSessionRepository` no multi-provider `CLEANABLE_TOKEN_REPOSITORIES` (`AD-002`) |
-| `JwtStrategy` & `UserSession` | `src/core/auth/strategies/jwt.strategy.ts` | Propagar `sid` para `UserSession` e `RequestContext.user` |
+| `JwtStrategy` & `UserSession` | `src/auth/infrastructure/strategies/jwt.strategy.ts` | Propagar `sid` para `UserSession` e `RequestContext.user` |
 | `Public` & `CurrentUser` | `src/core/auth/decorators/` | Reutilizar `@CurrentUser()` nas rotas autenticadas e `@Public()` em `logout` |
 | `DomainError` | `src/core/errors/domain.error.ts` | Reutilizar `UnauthorizedError`, `ForbiddenError` e `EntityNotFoundError` |
 | `UseZodSchema` | `src/core/decorators/zod.decorator.ts` | Validar `LoginDto.deviceName` e `LogoutAllDto.exceptCurrent` |
@@ -115,7 +117,7 @@ graph TD
 | --- | --- |
 | Prisma (`auth.prisma`) | Criação do model `Session` (`auth.sessions`, sem `activeOrganizationId?` — reservado para multi-tenant futuro) + FK opcional `sessionId` em `RefreshToken` (`auth.refresh_tokens`) + migration backward-compatible |
 | NestJS Auth Guard (`JwtAuthGuard`) | Rotas `/sessions`, `/sessions/:sessionId` e `/logout-all` protegidas por padrão; `POST /logout` usa `@Public()` aceitando só JWT ou só `refreshToken` (e retorna `401` se nenhuma credencial válida for fornecida) |
-| `AuthFeatureModule` (`@Global()`) | Já é `@Global()`, não possui `JwtModule.registerAsync` duplicado e já exporta `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (`AD-004`) |
+| `AuthModule` | Registra `JwtModule`, os guards globais e `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (`AD-006`) |
 | ConfigService (`envSchema`) | `LoginUseCase` lê `AUTH_MAX_ACTIVE_SESSIONS` (fallback `5`) via `ConfigService` |
 
 ---
@@ -131,7 +133,7 @@ graph TD
 
 ### 2. Core Auth (`UserSession` & `JwtStrategy`)
 - **Purpose**: Propagar o identificador da sessão/dispositivo (`sid`) do JWT verificado para `UserSession`.
-- **Location**: `src/core/auth/interfaces/user-session.interface.ts`, `src/core/auth/strategies/jwt.strategy.ts`
+- **Location**: `src/core/auth/interfaces/user-session.interface.ts`, `src/auth/infrastructure/strategies/jwt.strategy.ts`
 - **Interfaces**:
   - `UserSession`: adiciona `sid?: string`.
   - `JwtStrategy.validate(payload)`: extrai `sid: typeof payload.sid === 'string' ? payload.sid : undefined`.
@@ -171,7 +173,7 @@ graph TD
 
 ### 5. `BlacklistRepository` & `PrismaBlacklistRepository`
 - **Purpose**: Permitir revogação idempotente unitária e em lote de `jti`s (para reuso global, expulsão por limite de dispositivos, `logout` e `logout-all`).
-- **Location**: `src/core/auth/interfaces/blacklist.repository.ts` *(porta e token `BLACKLIST_REPOSITORY`, movidos no PR #175 / `AD-004`)*, `src/auth/infrastructure/persistence/prisma/prisma-blacklist.repository.ts`
+- **Location**: `src/auth/domain/repositories/blacklist.repository.ts` *(porta e token `BLACKLIST_REPOSITORY`, `AD-006`)*, `src/auth/infrastructure/persistence/prisma/prisma-blacklist.repository.ts`
 - **Interfaces**:
   - `isRevoked(jti: string): Promise<boolean>` *(pronto — `findUnique`)*
   - `revoke(jti: string, expiresAt: Date): Promise<void>` *(pronto — `upsert` idempotente, PR #176)*
@@ -205,7 +207,7 @@ graph TD
 - **Dependencies**: `SESSION_REPOSITORY`, `REFRESH_TOKEN_REPOSITORY`, `BLACKLIST_REPOSITORY`, `PinoLogger`.
 - **Reuses**: `EntityNotFoundError`.
 
-### 10. `AuthController`, DTOs & `AuthFeatureModule`
+### 10. `AuthController`, DTOs & `AuthModule`
 - **Locations**: `src/auth/interface/controllers/auth.controller.ts`, `src/auth/interface/dto/{login,logout-all,session-response}.dto.ts`, `src/auth/auth.module.ts`
 - **Endpoints V1**:
   - `POST /api/v1/auth/login` (`@Public()`, `200`)

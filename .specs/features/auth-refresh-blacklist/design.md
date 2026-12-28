@@ -1,5 +1,7 @@
 # Auth Refresh Token and Blacklist Design
 
+> **Nota (PR #190):** caminhos e nomes atualizados. A `JwtStrategy`, os guards e a porta `BlacklistRepository` saíram de `src/core/auth`, e o `AuthFeatureModule` virou o único `AuthModule`, em `src/auth/auth.module.ts`, sem `@Global()` (`AD-006`).
+
 **Spec**: `.specs/features/auth-refresh-blacklist/spec.md`
 **Status**: Draft
 
@@ -41,7 +43,7 @@ graph TD
 | Component | Location | How to Use |
 | --- | --- | --- |
 | `PrismaService` | `src/core/infrastructure/persistence/prisma/prisma.service.ts` | O driver oficial para injetar nas implementações dos repositórios. |
-| `JwtModule` / `JwtStrategy` | `src/core/auth/` | Interceptaremos a estratégia do JWT para injetar a validação contra a `IBlacklistRepository`. |
+| `JwtModule` / `JwtStrategy` | `src/auth/auth.module.ts`, `src/auth/infrastructure/strategies/` | Interceptaremos a estratégia do JWT para injetar a validação contra a `IBlacklistRepository`. |
 
 ---
 
