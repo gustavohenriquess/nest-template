@@ -4,6 +4,7 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
@@ -69,7 +70,10 @@ export class LogoutUseCase {
         return null;
       }
 
-      const isRevoked = await this.blacklistRepository.isRevoked(payload.jti);
+      const isRevoked = await this.blacklistRepository.isRevoked(
+        payload.jti,
+        typeof payload.sid === 'string' ? payload.sid : undefined,
+      );
       if (isRevoked) {
         return null;
       }
@@ -144,14 +148,22 @@ export class LogoutUseCase {
       }
     }
 
+    const targetSessionId = jwtClaims?.sid ?? effectiveToken?.sessionId ?? null;
+    const revokedJtiCount = blacklistEntries.size;
+    // Also revokes the session's older access tokens (earlier refreshes)
+    if (targetSessionId) {
+      blacklistEntries.set(
+        sessionRevocationKey(targetSessionId),
+        fallbackExpiresAt,
+      );
+    }
+
     await this.blacklistRepository.revokeMany(
       Array.from(blacklistEntries.entries()).map(([jti, expiresAt]) => ({
         jti,
         expiresAt,
       })),
     );
-
-    const targetSessionId = jwtClaims?.sid ?? effectiveToken?.sessionId ?? null;
 
     if (targetSessionId) {
       await this.refreshTokenRepository.revokeBySessionId(targetSessionId);
@@ -175,7 +187,7 @@ export class LogoutUseCase {
         userId: jwtClaims?.sub ?? effectiveToken?.userId,
         sessionId: targetSessionId ?? undefined,
         jti: jwtClaims?.jti ?? effectiveToken?.jti,
-        revokedJtiCount: blacklistEntries.size,
+        revokedJtiCount,
       },
       'User logged out',
     );

@@ -48,7 +48,7 @@ describe('JwtAccessTokenVerifier', () => {
     );
 
     expect(session).toEqual(expect.objectContaining({ sub: 'user-1' }));
-    expect(isRevoked).toHaveBeenCalledWith('jti-1');
+    expect(isRevoked).toHaveBeenCalledWith('jti-1', undefined);
   });
 
   it('should accept the token from the accessToken cookie', async () => {

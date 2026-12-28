@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { BlacklistRepository } from '@/auth/domain/repositories/blacklist.repository';
+import {
+  BlacklistRepository,
+  sessionRevocationKey,
+} from '@/auth/domain/repositories/blacklist.repository';
 import { CleanableRepository } from '@/auth/domain/repositories';
 
 @Injectable()
@@ -9,9 +12,12 @@ export class PrismaBlacklistRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
-  async isRevoked(jti: string): Promise<boolean> {
-    const token = await this.prisma.blacklistedToken.findUnique({
-      where: { jti },
+  async isRevoked(jti: string, sessionId?: string): Promise<boolean> {
+    // One query for both keys
+    const keys = sessionId ? [jti, sessionRevocationKey(sessionId)] : [jti];
+    const token = await this.prisma.blacklistedToken.findFirst({
+      where: { jti: { in: keys } },
+      select: { id: true },
     });
     return !!token;
   }

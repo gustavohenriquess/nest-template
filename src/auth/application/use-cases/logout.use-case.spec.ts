@@ -114,6 +114,7 @@ describe('LogoutUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'jwt-jti-1', expiresAt: new Date(expSeconds * 1000) },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
@@ -173,6 +174,7 @@ describe('LogoutUseCase', () => {
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'old-token-jti', expiresAt: expect.any(Date) as Date },
       { jti: 'current-session-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
@@ -219,7 +221,10 @@ describe('LogoutUseCase', () => {
       exp: 1800000000,
     });
     await useCase.execute({ accessToken: 'valid-raw-jwt' });
-    expect(blacklistIsRevokedMock).toHaveBeenCalledWith('verified-jti');
+    expect(blacklistIsRevokedMock).toHaveBeenCalledWith(
+      'verified-jti',
+      'session-1',
+    );
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
 
     jwtVerifyMock.mockImplementationOnce(() => {
@@ -270,6 +275,7 @@ describe('LogoutUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'shared-jti', expiresAt: new Date(expSeconds * 1000) },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
   });
 

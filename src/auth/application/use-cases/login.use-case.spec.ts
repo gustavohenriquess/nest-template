@@ -516,7 +516,9 @@ describe('LoginUseCase', () => {
 
     expect(blacklistRepository.revokeMany).toHaveBeenCalledWith([
       { jti: 'jti-older-1', expiresAt: expect.any(Date) },
+      { jti: 'sid:sess-older-1', expiresAt: expect.any(Date) },
       { jti: 'jti-oldest', expiresAt: expect.any(Date) },
+      { jti: 'sid:sess-oldest', expiresAt: expect.any(Date) },
     ]);
     expect(refreshTokenRepository.revokeBySessionIds).toHaveBeenCalledWith([
       'sess-older-1',

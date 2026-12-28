@@ -13,6 +13,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import { ForbiddenError, UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
@@ -86,7 +87,10 @@ export class RefreshTokenUseCase {
       const jtisToBlacklist = Array.from(
         new Set([
           storedToken.jti,
-          ...activeSessions.map((session) => session.currentJti),
+          ...activeSessions.flatMap((session) => [
+            session.currentJti,
+            sessionRevocationKey(session.id.toString()),
+          ]),
         ]),
       );
       const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);

@@ -325,6 +325,7 @@ describe('RefreshTokenUseCase', () => {
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'revoked-jti', expiresAt: expect.any(Date) as Date },
       { jti: 'old-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(revokeAllForUserMock).toHaveBeenCalledWith('user-123');
     expect(sessionRevokeAllForUserMock).toHaveBeenCalledWith('user-123');

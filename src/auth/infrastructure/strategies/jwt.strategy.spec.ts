@@ -70,7 +70,7 @@ describe('JwtStrategy', () => {
       await expect(strategy.validate(payload)).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(isRevokedMock).toHaveBeenCalledWith('revoked-jti');
+      expect(isRevokedMock).toHaveBeenCalledWith('revoked-jti', undefined);
     });
 
     it('should return UserSession with jti, sid and exp and populate RequestContext if payload is valid', async () => {
@@ -87,7 +87,7 @@ describe('JwtStrategy', () => {
       await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
 
-        expect(isRevokedMock).toHaveBeenCalledWith('valid-jti');
+        expect(isRevokedMock).toHaveBeenCalledWith('valid-jti', 'valid-sid');
         expect(result).toEqual({
           sub: '123',
           email: 'test@test.com',

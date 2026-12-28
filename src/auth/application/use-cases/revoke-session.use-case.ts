@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
@@ -30,10 +31,12 @@ export class RevokeSessionUseCase {
       throw new EntityNotFoundError('Session not found');
     }
 
-    await this.blacklistRepository.revoke(
-      session.currentJti,
-      new Date(Date.now() + ACCESS_TOKEN_TTL_MS),
-    );
+    const expiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+    // The session key also covers access tokens from earlier refreshes
+    await this.blacklistRepository.revokeMany([
+      { jti: session.currentJti, expiresAt },
+      { jti: sessionRevocationKey(sessionId), expiresAt },
+    ]);
     await this.refreshTokenRepository.revokeBySessionId(sessionId);
     await this.sessionRepository.revoke(sessionId);
   }

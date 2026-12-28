@@ -35,7 +35,7 @@ describe('RevokeSessionUseCase', () => {
       revokeBySessionId: refreshRevokeBySessionIdMock,
     };
     const blacklistRepository: Partial<BlacklistRepository> = {
-      revoke: blacklistRevokeMock,
+      revokeMany: blacklistRevokeMock,
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -67,7 +67,10 @@ describe('RevokeSessionUseCase', () => {
 
     await useCase.execute('user-1', 'sess-1');
 
-    expect(blacklistRevokeMock).toHaveBeenCalledWith('jti-1', expect.any(Date));
+    expect(blacklistRevokeMock).toHaveBeenCalledWith([
+      { jti: 'jti-1', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:sess-1', expiresAt: expect.any(Date) as Date },
+    ]);
     expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('sess-1');
     expect(sessionRevokeMock).toHaveBeenCalledWith('sess-1');
   });

@@ -81,7 +81,9 @@ describe('LogoutAllUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'jti-1', expiresAt: new Date(expSeconds * 1000) },
+      { jti: 'sid:sess-1', expiresAt: expect.any(Date) as Date },
       { jti: 'jti-2', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:sess-2', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeAllMock).toHaveBeenCalledWith('user-1', undefined);
     expect(sessionRevokeAllMock).toHaveBeenCalledWith('user-1', undefined);
@@ -97,6 +99,7 @@ describe('LogoutAllUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'jti-2', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:sess-2', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeAllMock).toHaveBeenCalledWith('user-1', 'sess-1');
     expect(sessionRevokeAllMock).toHaveBeenCalledWith('user-1', 'sess-1');
@@ -110,7 +113,9 @@ describe('LogoutAllUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'jti-1', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:sess-1', expiresAt: expect.any(Date) as Date },
       { jti: 'jti-2', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:sess-2', expiresAt: expect.any(Date) as Date },
       { jti: 'jti-extra', expiresAt: expect.any(Date) as Date },
     ]);
   });

@@ -51,6 +51,7 @@ describe('AuthController (e2e)', () => {
             'multidevice-other@example.com',
             'lru-limit@example.com',
             'logout-all@example.com',
+            'session-wide-revoke@example.com',
           ],
         },
       },
@@ -841,6 +842,78 @@ describe('AuthController (e2e)', () => {
         .get('/api/v1/users')
         .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
         .expect(401);
+    });
+
+    it('should revoke access tokens from earlier refreshes on logout, revoke-session and logout-all', async () => {
+      const email = 'session-wide-revoke@example.com';
+      const { password } = await createActiveAdmin(email);
+      const server = app.getHttpServer() as never;
+
+      // Login plus two refreshes: the session keeps three valid access tokens
+      const openSession = async (deviceName: string) => {
+        const login = await request(server)
+          .post('/api/v1/auth/login')
+          .send({ email, password, deviceName })
+          .expect(200);
+        const accessTokens = [login.body.data.accessToken as string];
+        let refreshToken = login.body.data.refreshToken as string;
+        for (let i = 0; i < 2; i++) {
+          const res = await request(server)
+            .post('/api/v1/auth/refresh')
+            .send({ refreshToken })
+            .expect(200);
+          accessTokens.push(res.body.data.accessToken as string);
+          refreshToken = res.body.data.refreshToken as string;
+        }
+        const sid = (
+          JSON.parse(
+            Buffer.from(accessTokens[0].split('.')[1], 'base64url').toString(),
+          ) as { sid: string }
+        ).sid;
+        return { accessTokens, refreshToken, sid };
+      };
+      const expectStatus = (accessToken: string, status: number) =>
+        request(server)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .expect(status);
+
+      // Logout with the newest pair: the oldest access token is rejected too
+      const loggedOut = await openSession('Logout');
+      await expectStatus(loggedOut.accessTokens[0], 200);
+      await request(server)
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${loggedOut.accessTokens[2]}`)
+        .send({ refreshToken: loggedOut.refreshToken })
+        .expect(204);
+      await expectStatus(loggedOut.accessTokens[0], 401);
+
+      // Remote revoke-session
+      const current = await openSession('Current');
+      const revoked = await openSession('Revoked');
+      await request(server)
+        .delete(`/api/v1/auth/sessions/${revoked.sid}`)
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .expect(204);
+      await expectStatus(revoked.accessTokens[0], 401);
+
+      // logout-all with exceptCurrent keeps every token of the current session
+      const other = await openSession('Other');
+      await request(server)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .send({ exceptCurrent: true })
+        .expect(204);
+      await expectStatus(other.accessTokens[0], 401);
+      await expectStatus(current.accessTokens[0], 200);
+
+      // logout-all without exceptCurrent takes the current session down too
+      await request(server)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .send({ exceptCurrent: false })
+        .expect(204);
+      await expectStatus(current.accessTokens[0], 401);
     });
   });
 });

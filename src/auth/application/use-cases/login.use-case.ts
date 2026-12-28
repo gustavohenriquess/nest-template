@@ -21,6 +21,7 @@ import {
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import { UserLoggedInEvent } from '@/auth/domain/events';
 import {
@@ -135,10 +136,13 @@ export class LoginUseCase {
       const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
 
       await this.blacklistRepository.revokeMany(
-        evictedSessions.map((session) => ({
-          jti: session.currentJti,
-          expiresAt: blacklistExpiresAt,
-        })),
+        evictedSessions.flatMap((session) => [
+          { jti: session.currentJti, expiresAt: blacklistExpiresAt },
+          {
+            jti: sessionRevocationKey(session.id.toString()),
+            expiresAt: blacklistExpiresAt,
+          },
+        ]),
       );
       await this.refreshTokenRepository.revokeBySessionIds(evictedIds);
       await this.sessionRepository.revokeMany(evictedIds);
