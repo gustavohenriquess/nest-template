@@ -29,7 +29,7 @@ export class PrismaRoleRepository implements RoleRepository {
   }
 
   async create(role: Role): Promise<Role> {
-    const data = await this.prisma.role.create({
+    const record = await this.prisma.role.create({
       data: {
         name: role.name,
         description: role.description,
@@ -39,23 +39,23 @@ export class PrismaRoleRepository implements RoleRepository {
       },
       include: { permissions: true },
     });
-    return this.mapToDomain(data);
+    return this.mapToDomain(record);
   }
 
   async findById(id: string): Promise<Role | null> {
-    const data = await this.prisma.role.findUnique({
+    const record = await this.prisma.role.findUnique({
       where: { id },
       include: { permissions: true },
     });
-    return data ? this.mapToDomain(data) : null;
+    return record ? this.mapToDomain(record) : null;
   }
 
   async findByName(name: string): Promise<Role | null> {
-    const data = await this.prisma.role.findUnique({
+    const record = await this.prisma.role.findUnique({
       where: { name },
       include: { permissions: true },
     });
-    return data ? this.mapToDomain(data) : null;
+    return record ? this.mapToDomain(record) : null;
   }
 
   async findAll(
@@ -85,7 +85,7 @@ export class PrismaRoleRepository implements RoleRepository {
   }
 
   async update(id: string, role: Partial<Role>): Promise<Role> {
-    const data = await this.prisma.role.update({
+    const record = await this.prisma.role.update({
       where: { id },
       data: {
         name: role.name,
@@ -96,7 +96,7 @@ export class PrismaRoleRepository implements RoleRepository {
       },
       include: { permissions: true },
     });
-    return this.mapToDomain(data);
+    return this.mapToDomain(record);
   }
 
   async deleteIfUnused(id: string): Promise<boolean> {

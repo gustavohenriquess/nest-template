@@ -5,15 +5,15 @@ export class ValueObject<Props> {
     this.props = props;
   }
 
-  public equals(vo: ValueObject<any>) {
-    if (vo === null || vo === undefined) {
+  public equals(valueObject: ValueObject<any>) {
+    if (valueObject === null || valueObject === undefined) {
       return false;
     }
 
-    if (vo.props === undefined) {
+    if (valueObject.props === undefined) {
       return false;
     }
 
-    return JSON.stringify(this.props) === JSON.stringify(vo.props);
+    return JSON.stringify(this.props) === JSON.stringify(valueObject.props);
   }
 }

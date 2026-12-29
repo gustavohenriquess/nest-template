@@ -62,7 +62,7 @@ export class PrismaUserRepository implements UserRepository {
         omit: { password: true },
       }),
     ]);
-    return { items: users.map((u) => this.mapToDomain(u)), total };
+    return { items: users.map((user) => this.mapToDomain(user)), total };
   }
 
   async findById(id: string): Promise<User | null> {

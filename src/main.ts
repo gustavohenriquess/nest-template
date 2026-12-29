@@ -68,7 +68,7 @@ async function bootstrap() {
   const allowedOrigins =
     allowedOriginsStr === '*'
       ? '*'
-      : allowedOriginsStr.split(',').map((o) => o.trim());
+      : allowedOriginsStr.split(',').map((origin) => origin.trim());
 
   app.enableCors({
     origin: allowedOrigins,

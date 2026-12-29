@@ -65,7 +65,7 @@ export class RoleResponseDto {
     this.updatedAt = role.updatedAt!;
     if (role.permissions) {
       this.permissions = role.permissions.map(
-        (p) => new PermissionResponseDto(p),
+        (permission) => new PermissionResponseDto(permission),
       );
     }
   }

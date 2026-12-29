@@ -23,16 +23,20 @@ import { isOtelEnabled } from './core/config/otel.config';
 class MultiSpanProcessor implements SpanProcessor {
   constructor(private processors: SpanProcessor[]) {}
   onStart(span: Span, parentContext: Context): void {
-    this.processors.forEach((p) => p.onStart(span, parentContext));
+    this.processors.forEach((processor) =>
+      processor.onStart(span, parentContext),
+    );
   }
   onEnd(span: ReadableSpan): void {
-    this.processors.forEach((p) => p.onEnd(span));
+    this.processors.forEach((processor) => processor.onEnd(span));
   }
   async shutdown(): Promise<void> {
-    await Promise.all(this.processors.map((p) => p.shutdown()));
+    await Promise.all(this.processors.map((processor) => processor.shutdown()));
   }
   async forceFlush(): Promise<void> {
-    await Promise.all(this.processors.map((p) => p.forceFlush()));
+    await Promise.all(
+      this.processors.map((processor) => processor.forceFlush()),
+    );
   }
 }
 
