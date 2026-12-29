@@ -4,9 +4,9 @@ import { ROLE_REPOSITORY } from '@/roles/domain/repositories/role.repository';
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 import {
-  PERMISSION_REPOSITORY,
-  type PermissionRepository,
-} from '@/permissions/domain/repositories/permission.repository';
+  PERMISSION_READER,
+  type PermissionReader,
+} from '@/permissions/application/ports/permission-reader.port';
 import { resolvePermissions } from '@/roles/application/helpers/resolve-permissions.helper';
 import type { CreateRoleInput } from './create-role.use-case';
 
@@ -17,8 +17,8 @@ export class UpdateRoleUseCase {
   constructor(
     @Inject(ROLE_REPOSITORY)
     private readonly roleRepository: RoleRepository,
-    @Inject(PERMISSION_REPOSITORY)
-    private readonly permissionRepository: PermissionRepository,
+    @Inject(PERMISSION_READER)
+    private readonly permissionReader: PermissionReader,
   ) {}
 
   async execute(id: string, input: UpdateRoleInput): Promise<Role> {
@@ -35,7 +35,7 @@ export class UpdateRoleUseCase {
     }
 
     const permissions = await resolvePermissions(
-      this.permissionRepository,
+      this.permissionReader,
       input.permissionIds,
     );
     const updated = await this.roleRepository.update(id, {

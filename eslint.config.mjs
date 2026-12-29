@@ -81,6 +81,18 @@ export default tseslint.config(
       }],
     },
   },
+  // Roles reads permissions through the PERMISSION_READER port, not the repository
+  {
+    files: ['src/roles/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [noParentImports, {
+          group: ['@/permissions/domain/repositories/*'],
+          message: 'Read permissions through PERMISSION_READER (@/permissions/application/ports).',
+        }],
+      }],
+    },
+  },
   {
     files: ['src/permissions/**/*.ts'],
     rules: {

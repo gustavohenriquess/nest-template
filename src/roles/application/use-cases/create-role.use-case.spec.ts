@@ -2,7 +2,7 @@ import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/unbound-method */
-import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
+import type { PermissionReader } from '@/permissions/application/ports/permission-reader.port';
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { CreateRoleUseCase } from './create-role.use-case';
 import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
@@ -10,7 +10,7 @@ import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 describe('CreateRoleUseCase', () => {
   let useCase: CreateRoleUseCase;
   let roleRepository: jest.Mocked<RoleRepository>;
-  let permissionRepository: jest.Mocked<PermissionRepository>;
+  let permissionReader: jest.Mocked<PermissionReader>;
 
   beforeEach(() => {
     roleRepository = {
@@ -21,16 +21,10 @@ describe('CreateRoleUseCase', () => {
       update: jest.fn(),
       deleteIfUnused: jest.fn(),
     };
-    permissionRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
+    permissionReader = {
       findByIds: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn(),
     };
-    useCase = new CreateRoleUseCase(roleRepository, permissionRepository);
+    useCase = new CreateRoleUseCase(roleRepository, permissionReader);
   });
 
   it('should throw ConflictError if role name already exists', async () => {
@@ -60,7 +54,7 @@ describe('CreateRoleUseCase', () => {
 
   it('should throw NotFoundError if any permission does not exist', async () => {
     roleRepository.findByName.mockResolvedValue(null);
-    permissionRepository.findByIds.mockResolvedValue([
+    permissionReader.findByIds.mockResolvedValue([
       Permission.create({ name: 'p1' }, new UniqueEntityId('p1')),
     ]);
 
@@ -72,7 +66,7 @@ describe('CreateRoleUseCase', () => {
 
   it('should attach the resolved permissions', async () => {
     roleRepository.findByName.mockResolvedValue(null);
-    permissionRepository.findByIds.mockResolvedValue([
+    permissionReader.findByIds.mockResolvedValue([
       Permission.create({ name: 'p1' }, new UniqueEntityId('p1')),
       Permission.create({ name: 'p2' }, new UniqueEntityId('p2')),
     ]);
