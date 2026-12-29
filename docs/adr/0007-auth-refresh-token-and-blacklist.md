@@ -53,7 +53,7 @@ Originalmente, cogitou-se usar o Redis para essa finalidade. Contudo, pautado em
 4. **Auditoria de Login (Login Audit)**:
    - Será implementado um registro histórico de todas as tentativas de login (sucesso, falha, bloqueio).
    - **Dados Rastreáveis**: Serão salvos o `user_id`, `ip_address`, `user_agent`, `status` da tentativa e o `jti` (ID da sessão/refresh token).
-   - **SOLID e Desacoplamento**: O caso de uso de Login **não** vai instanciar a gravação de auditoria para não travar a resposta HTTP. O Use Case apenas disparará um evento de domínio (ex: `UserLoggedInEvent`), e um *listener* assíncrono (usando o `@nestjs/event-emitter`) capturará esse evento para persistir os dados através de uma interface abstrata `ILoginAuditRepository`.
+   - **SOLID e Desacoplamento**: O caso de uso de Login **não** vai instanciar a gravação de auditoria para não travar a resposta HTTP. O Use Case apenas disparará um evento de domínio (ex: `LoginAttemptedEvent`), e um *listener* assíncrono (usando o `@nestjs/event-emitter`) capturará esse evento para persistir os dados através de uma interface abstrata `ILoginAuditRepository`.
    - **Sinergia com a Blacklist**: Ter esse log estruturado permite construir features como "Ver Dispositivos Ativos", onde o usuário final pode consultar as sessões e clicar em "Desconectar" (o que imediatamente pega o `jti` rastreado na auditoria e joga na *Blacklist*).
 
 ## Consequências

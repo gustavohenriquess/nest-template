@@ -33,10 +33,10 @@ flowchart TD
     FindUser --> Verify["PasswordHasher.verify (usa hash dummy se não houver usuário ou senha)"]
 
     Verify --> CheckCredentials{"Usuário existe e senha confere?"}
-    CheckCredentials -- "Não" --> Audit1["Emite UserLoggedInEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
+    CheckCredentials -- "Não" --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
     CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
 
-    CheckStatus -- "Não" --> Audit2["Emite UserLoggedInEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
+    CheckStatus -- "Não" --> Audit2["Emite LoginAttemptedEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
     CheckStatus -- "Sim" --> ListSessions["SessionRepository.findActiveByUserId"]
 
     ListSessions --> CheckLimit{"Sessões ativas >= AUTH_MAX_ACTIVE_SESSIONS?"}
@@ -44,7 +44,7 @@ flowchart TD
     CheckLimit -- "Não" --> CreateSession["Gera jti e cria Session (7 dias)"]
 
     CreateSession --> Issue["TokenIssuerService.issue: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
-    Issue --> Audit3["Emite UserLoggedInEvent SUCCESS com jti"]
+    Issue --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]
     Audit3 --> End(["Fim: Retorna { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt }"])
 ```
 

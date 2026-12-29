@@ -31,7 +31,10 @@ import {
 } from '@/auth/domain/repositories/blacklist.repository';
 import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
-import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
+import {
+  LOGIN_ATTEMPTED_EVENT,
+  LoginAttemptedEvent,
+} from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
 const UUID_V4_REGEX =
@@ -283,10 +286,10 @@ describe('LoginUseCase', () => {
 
     expect(eventPublisher.publish).toHaveBeenCalledTimes(1);
     const [emittedEvent] = eventPublisher.publish.mock.calls[0];
-    expect(emittedEvent).toBeInstanceOf(UserLoggedInEvent);
+    expect(emittedEvent).toBeInstanceOf(LoginAttemptedEvent);
     expect(emittedEvent).toEqual(
       expect.objectContaining({
-        eventName: USER_LOGGED_IN_EVENT,
+        eventName: LOGIN_ATTEMPTED_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -311,7 +314,7 @@ describe('LoginUseCase', () => {
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventName: USER_LOGGED_IN_EVENT,
+        eventName: LOGIN_ATTEMPTED_EVENT,
         userId: null,
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -349,7 +352,7 @@ describe('LoginUseCase', () => {
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventName: USER_LOGGED_IN_EVENT,
+        eventName: LOGIN_ATTEMPTED_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -386,7 +389,7 @@ describe('LoginUseCase', () => {
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventName: USER_LOGGED_IN_EVENT,
+        eventName: LOGIN_ATTEMPTED_EVENT,
         userId: 'user-id-1',
         ipAddress: '192.168.1.10',
         userAgent: 'Mozilla/5.0',
@@ -437,7 +440,7 @@ describe('LoginUseCase', () => {
     );
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventName: USER_LOGGED_IN_EVENT,
+        eventName: LOGIN_ATTEMPTED_EVENT,
         userId: 'user-id-2',
         ipAddress: null,
         userAgent: null,

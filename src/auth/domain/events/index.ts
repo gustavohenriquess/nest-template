@@ -1,1 +1,1 @@
-export * from './user-logged-in.event';
+export * from './login-attempted.event';
