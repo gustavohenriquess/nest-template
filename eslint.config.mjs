@@ -33,4 +33,39 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  // Module dependencies go one way (ADR 0001, AD-006): Auth -> Users -> core
+  // and Roles -> Permissions. The other direction uses domain events.
+  {
+    files: ['src/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['@/auth/*', '@/users/*', '@/roles/*', '@/permissions/*', '@/health/*'],
+          message: 'core must not import feature modules (ADR 0001, AD-006).',
+        }],
+      }],
+    },
+  },
+  {
+    files: ['src/users/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['@/auth/*'],
+          message: 'Users must not import Auth; emit a domain event instead (ADR 0001, AD-006).',
+        }],
+      }],
+    },
+  },
+  {
+    files: ['src/permissions/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['@/roles/*'],
+          message: 'Permissions must not import Roles; the dependency goes Roles -> Permissions.',
+        }],
+      }],
+    },
+  },
 );

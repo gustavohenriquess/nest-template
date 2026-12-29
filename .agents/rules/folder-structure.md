@@ -41,3 +41,9 @@ src/nome-do-modulo/
 3. **`interface/`**: Não deve conter regras de negócio, apenas recebimento da requisição HTTP, validação de Zod (DTO), passagem de dados para o UseCase e formatação da resposta.
 4. **`infrastructure/`**: Centraliza o código acoplado à tecnologia (Prisma, APIs externas). É a única camada que "conhece" a estrutura do banco de dados e mapeia dados do Prisma para o `domain`.
 5. **Testes**: Testes unitários ficam lado a lado com os arquivos (ex: `application/use-cases/*.spec.ts`). Testes ponta a ponta (E2E) vão para a pasta global `test/` na raiz do projeto.
+
+### Dependências entre Módulos
+
+- A dependência entre módulos vai num sentido só: `Auth -> Users -> core` e `Roles -> Permissions` (ADR 0001, AD-006). O sentido contrário usa evento de domínio (ex.: `users.user.deleted`, que o Auth escuta para revogar sessões).
+- O módulo consumidor pode importar do módulo dono apenas o contrato de domínio (`domain/entities`, `domain/repositories`, `domain/events` e portas como `password-hasher.ts`) e o `*.module.ts` que exporta os providers. Não importe `application/` nem `infrastructure/` de outro módulo.
+- O `eslint.config.mjs` bloqueia os imports no sentido proibido (`core` importando módulos de feature, `users` importando `auth`, `permissions` importando `roles`). Use o alias `@/...` em imports entre módulos, para a regra valer.
