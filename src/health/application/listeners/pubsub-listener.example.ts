@@ -1,24 +1,23 @@
-import {
-  Injectable,
-  OnModuleInit,
-  OnModuleDestroy,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { Message } from '@google-cloud/pubsub';
 
 @Injectable()
 export class PubSubListenerExample implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(PubSubListenerExample.name);
   private initTimeout: NodeJS.Timeout | null = null;
 
-  constructor(private readonly pubsub: PubSubService) {}
+  constructor(
+    private readonly pubsub: PubSubService,
+    @InjectPinoLogger(PubSubListenerExample.name)
+    private readonly logger: PinoLogger,
+  ) {}
 
   onModuleInit() {
     // Envolver em um timeout ou try/catch para garantir que não trave o bootstrap
     // Em um template, é melhor ser resiliente a falhas de infra local
     this.initTimeout = setTimeout(() => {
-      this.logger.log('Initializing PubSub Listener Example (Delayed)...');
+      this.logger.info('Initializing PubSub Listener Example (Delayed)...');
       this.setupListener();
     }, 1000);
   }
@@ -40,19 +39,21 @@ export class PubSubListenerExample implements OnModuleInit, OnModuleDestroy {
         },
       );
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Failed to setup PubSub listener: ${errorMsg}`);
+      this.logger.error({ err: error }, 'Failed to setup PubSub listener');
     }
   }
 
   private handleMessage(message: Message) {
     try {
-      const data = JSON.parse(message.data.toString()) as unknown;
-      this.logger.log(`Received message content: ${JSON.stringify(data)}`);
+      JSON.parse(message.data.toString());
+      // Payloads may carry PII, so only the message id is logged
+      this.logger.info({ messageId: message.id }, 'Received PubSub message');
       message.ack();
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      this.logger.error('Error handling message:', errorMsg);
+      this.logger.error(
+        { err: error, messageId: message.id },
+        'Error handling PubSub message',
+      );
       message.ack();
     }
   }

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, ArgumentsHost } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import { PinoLogger } from 'nestjs-pino';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
   EntityNotFoundError,
@@ -16,6 +17,13 @@ interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
 }
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('GlobalExceptionFilter', () => {
   let filter: GlobalExceptionFilter;
   let mockResponse: Partial<Response>;
@@ -23,7 +31,7 @@ describe('GlobalExceptionFilter', () => {
   let mockArgumentsHost: ArgumentsHost;
 
   beforeEach(() => {
-    filter = new GlobalExceptionFilter();
+    filter = new GlobalExceptionFilter(mockLogger);
     mockResponse = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn().mockReturnThis(),

@@ -7,6 +7,8 @@ export interface RefreshTokenProps {
   sessionId?: string | null;
   jti: string;
   isRevoked: boolean;
+  // Set only when the token was revoked by rotation (not by logout)
+  rotatedAt?: Date | null;
   expiresAt: Date;
   createdAt?: Date;
 }
@@ -40,6 +42,10 @@ export class RefreshToken extends Entity<RefreshTokenProps> {
 
   get isRevoked(): boolean {
     return this.props.isRevoked;
+  }
+
+  get rotatedAt(): Date | null {
+    return this.props.rotatedAt ?? null;
   }
 
   get expiresAt(): Date {

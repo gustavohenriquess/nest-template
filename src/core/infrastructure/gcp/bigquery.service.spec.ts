@@ -1,3 +1,4 @@
+import { PinoLogger } from 'nestjs-pino';
 import { BigQueryService } from './bigquery.service';
 
 jest.mock('@google-cloud/bigquery', () => {
@@ -14,6 +15,13 @@ jest.mock('@google-cloud/bigquery', () => {
   };
 });
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('BigQueryService', () => {
   let service: BigQueryService;
   let bigqueryMock: {
@@ -24,7 +32,7 @@ describe('BigQueryService', () => {
   const projectId = 'test-project';
 
   beforeEach(() => {
-    service = new BigQueryService(projectId);
+    service = new BigQueryService(projectId, mockLogger);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     bigqueryMock = (service as any).bigquery as {
       createDataset: jest.Mock;

@@ -17,12 +17,12 @@ const user = RequestContext.user;
 console.log(user.sub);
 ```
 
-### ContextMiddleware (`src/core/infrastructure/context/context.middleware.ts`)
-Middleware global que inicializa o ciclo de vida do contexto para cada nova requisição.
+### CorrelationIdMiddleware (`src/core/infrastructure/middleware/correlation-id.middleware.ts`)
+Middleware global que abre o contexto de cada nova requisição, já com o `correlationId` (o mesmo usado nos logs, nos traces e no envelope da resposta).
 
 ```typescript
 // Registrado automaticamente no AppModule
-consumer.apply(ContextMiddleware).forRoutes('*');
+consumer.apply(CorrelationIdMiddleware).forRoutes('*');
 ```
 
 ## 3. Integração com Autenticação

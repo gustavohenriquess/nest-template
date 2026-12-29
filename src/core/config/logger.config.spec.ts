@@ -1,6 +1,6 @@
 import { Params } from 'nestjs-pino';
 import { loggerConfig } from './logger.config';
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 
 interface PinoTransportTarget {
   target: string;
@@ -27,14 +27,11 @@ interface PinoHttpOptions {
   customSuccessMessage?: (req: any, res: any, time: number) => string;
   customErrorMessage?: (req: any, res: any, err: Error) => string;
   transport?: PinoTransportOptions;
-  serializers?: Record<string, (val: any) => any>;
   redact?: {
     paths: string[];
     censor: string;
   };
 }
-
-jest.mock('../utils/trace-context');
 
 describe('loggerConfig', () => {
   const mockReq = {
@@ -72,15 +69,6 @@ describe('loggerConfig', () => {
       });
     });
 
-    describe('serializers', () => {
-      it('should partially mask values using maskValue logic', () => {
-        const mask = pinoHttp.serializers?.serialized;
-        expect(mask).toBeDefined();
-        expect(mask!('123456')).toBe('****56****');
-        expect(mask!(123)).toBe(123);
-      });
-    });
-
     describe('genReqId', () => {
       it('should return x-correlation-id from headers if present', () => {
         const req = {
@@ -104,12 +92,11 @@ describe('loggerConfig', () => {
     });
 
     describe('mixin', () => {
-      it('should return correlationId from TraceContext', () => {
-        (TraceContext.getCorrelationId as jest.Mock).mockReturnValue('mock-id');
-        const result = pinoHttp.mixin!(undefined as any, undefined as any);
+      it('should return correlationId from RequestContext', () => {
+        const result = RequestContext.run({ correlationId: 'mock-id' }, () =>
+          pinoHttp.mixin!(undefined as any, undefined as any),
+        );
         expect(result).toEqual({ correlationId: 'mock-id' });
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        expect(TraceContext.getCorrelationId).toHaveBeenCalled();
       });
     });
 
@@ -180,19 +167,52 @@ describe('loggerConfig', () => {
         });
       });
 
-      it('should always include the otlp-http transport', () => {
+      it('should leave out the otlp transport outside production by default', () => {
         const targets = (
           (loggerConfig.pinoHttp as PinoHttpOptions)
             .transport as PinoTransportOptions
         ).targets;
-        const otlpTarget = targets.find((t) =>
+        expect(
+          targets.find((t) =>
+            t.target.includes('pino-opentelemetry-transport'),
+          ),
+        ).toBeUndefined();
+      });
+
+      it('should keep only stdout in production when OTEL_ENABLED=false', () => {
+        process.env.NODE_ENV = 'production';
+        process.env.OTEL_ENABLED = 'false';
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { loggerConfig: config } = require('./logger.config') as {
+            loggerConfig: Params;
+          };
+          const targets = (config.pinoHttp as PinoHttpOptions).transport!
+            .targets;
+          expect(targets).toEqual([
+            {
+              target: 'pino/file',
+              level: 'info',
+              options: { destination: 1 },
+            },
+          ]);
+        } finally {
+          delete process.env.OTEL_ENABLED;
+        }
+      });
+
+      it('should include the otlp transport in production by default', () => {
+        process.env.NODE_ENV = 'production';
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { loggerConfig: config } = require('./logger.config') as {
+          loggerConfig: Params;
+        };
+        const otlpTarget = (
+          config.pinoHttp as PinoHttpOptions
+        ).transport!.targets.find((t) =>
           t.target.includes('pino-opentelemetry-transport'),
         );
-        if (!otlpTarget) {
-          throw new Error('OTLP transport not found');
-        }
-        expect(otlpTarget).toBeDefined();
-        expect(otlpTarget.level).toBe('info');
+        expect(otlpTarget?.level).toBe('info');
       });
 
       describe('OTLP transport options branches', () => {
@@ -200,6 +220,7 @@ describe('loggerConfig', () => {
 
         beforeEach(() => {
           jest.resetModules();
+          process.env.OTEL_ENABLED = 'true';
         });
 
         afterEach(() => {

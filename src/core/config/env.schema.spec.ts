@@ -124,4 +124,20 @@ describe('envSchema', () => {
     expect(result2.STORAGE_ENABLED).toBe(true);
     expect(result2.CACHE_ENABLED).toBe(false);
   });
+
+  it('should keep OTEL_ENABLED unset when missing or empty and parse it otherwise', () => {
+    expect(validate(validConfig).OTEL_ENABLED).toBeUndefined();
+    expect(validate({ ...validConfig, OTEL_ENABLED: '' }).OTEL_ENABLED).toBe(
+      undefined,
+    );
+    expect(
+      validate({ ...validConfig, OTEL_ENABLED: 'TRUE' }).OTEL_ENABLED,
+    ).toBe(true);
+    expect(validate({ ...validConfig, OTEL_ENABLED: 'no' }).OTEL_ENABLED).toBe(
+      false,
+    );
+    expect(validate({ ...validConfig, OTEL_ENABLED: false }).OTEL_ENABLED).toBe(
+      false,
+    );
+  });
 });

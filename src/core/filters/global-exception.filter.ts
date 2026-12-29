@@ -4,8 +4,8 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../errors/domain.error';
 
 import { ErrorCode } from '../errors/error-codes';
-import { TraceContext } from '../utils/trace-context';
+import { RequestContext } from '../infrastructure/context/request-context';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
@@ -26,7 +26,10 @@ interface RequestWithMeta extends Request {
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(GlobalExceptionFilter.name);
+  constructor(
+    @InjectPinoLogger(GlobalExceptionFilter.name)
+    private readonly logger: PinoLogger,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -79,8 +82,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // Log error for internal tracking (exclude common user errors from levels like 'error' if desired)
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
+        { err: exception },
         `${request.method} ${request.url} ${status} - ${logMessage}`,
-        exception instanceof Error ? exception.stack : undefined,
       );
     } else {
       this.logger.warn(
@@ -96,7 +99,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         timestamp: new Date().toISOString(),
         path: request.url,
         statusCode: status,
-        correlationId: TraceContext.getCorrelationId(),
+        correlationId: RequestContext.correlationId,
         filters,
         ...customMeta,
       },

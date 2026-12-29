@@ -33,7 +33,7 @@ describe('LogoutUseCase', () => {
   let sessionRevokeMock: jest.Mock;
   let sessionRevokeByCurrentJtiMock: jest.Mock;
   let jwtVerifyMock: jest.Mock;
-  let mockLogger: { warn: jest.Mock; error: jest.Mock };
+  let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
   beforeEach(async () => {
     blacklistIsRevokedMock = jest
@@ -52,7 +52,7 @@ describe('LogoutUseCase', () => {
     sessionRevokeMock = jest.fn().mockResolvedValue(undefined);
     sessionRevokeByCurrentJtiMock = jest.fn().mockResolvedValue(undefined);
     jwtVerifyMock = jest.fn();
-    mockLogger = { warn: jest.fn(), error: jest.fn() };
+    mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: blacklistIsRevokedMock,
@@ -64,6 +64,7 @@ describe('LogoutUseCase', () => {
       create: jest.fn(),
       findByToken: findByTokenMock,
       rotate: jest.fn(),
+      issueWithinReuseInterval: jest.fn(),
       revoke: refreshRevokeMock,
       revokeByJti: refreshRevokeByJtiMock,
       revokeBySessionId: refreshRevokeBySessionIdMock,
@@ -113,9 +114,19 @@ describe('LogoutUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'jwt-jti-1', expiresAt: new Date(expSeconds * 1000) },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {
+        userId: 'user-1',
+        sessionId: 'session-1',
+        jti: 'jwt-jti-1',
+        revokedJtiCount: 1,
+      },
+      'User logged out',
+    );
   });
 
   it('should fall back to revokeByCurrentJti/revokeByJti for legacy JWT without sid', async () => {
@@ -163,6 +174,7 @@ describe('LogoutUseCase', () => {
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'old-token-jti', expiresAt: expect.any(Date) as Date },
       { jti: 'current-session-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(refreshRevokeBySessionIdMock).toHaveBeenCalledWith('session-1');
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
@@ -187,6 +199,18 @@ describe('LogoutUseCase', () => {
     expect(refreshRevokeMock).toHaveBeenCalledWith('rt-legacy');
     expect(refreshRevokeByJtiMock).toHaveBeenCalledWith('legacy-rt-jti');
     expect(sessionRevokeByCurrentJtiMock).toHaveBeenCalledWith('legacy-rt-jti');
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {
+        userId: 'user-1',
+        sessionId: undefined,
+        jti: 'legacy-rt-jti',
+        revokedJtiCount: 1,
+      },
+      'User logged out',
+    );
+    expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(
+      'legacy-refresh',
+    );
   });
 
   it('should verify raw accessToken when jti is omitted and succeed even if accessToken is expired when refreshToken is valid', async () => {
@@ -197,7 +221,10 @@ describe('LogoutUseCase', () => {
       exp: 1800000000,
     });
     await useCase.execute({ accessToken: 'valid-raw-jwt' });
-    expect(blacklistIsRevokedMock).toHaveBeenCalledWith('verified-jti');
+    expect(blacklistIsRevokedMock).toHaveBeenCalledWith(
+      'verified-jti',
+      'session-1',
+    );
     expect(sessionRevokeMock).toHaveBeenCalledWith('session-1');
 
     jwtVerifyMock.mockImplementationOnce(() => {
@@ -248,6 +275,7 @@ describe('LogoutUseCase', () => {
 
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'shared-jti', expiresAt: new Date(expSeconds * 1000) },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
   });
 
@@ -287,6 +315,11 @@ describe('LogoutUseCase', () => {
   it('should throw UnauthorizedError when neither valid JWT nor existing refreshToken is provided', async () => {
     findByTokenMock.mockResolvedValue(null);
     await expect(useCase.execute({})).rejects.toThrow(UnauthorizedError);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { hasAccessToken: false, hasRefreshToken: false },
+      'Logout rejected: no valid session or refresh token',
+    );
+    expect(mockLogger.info).not.toHaveBeenCalled();
 
     blacklistIsRevokedMock.mockResolvedValueOnce(true);
     jwtVerifyMock.mockReturnValueOnce({ jti: 'revoked-jti' });

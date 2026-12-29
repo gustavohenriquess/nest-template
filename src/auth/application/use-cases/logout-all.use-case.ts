@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
@@ -47,6 +48,11 @@ export class LogoutAllUseCase {
 
     for (const session of targetSessions) {
       blacklistEntries.set(session.currentJti, fallbackExpiresAt);
+      // Also access tokens from the session's earlier refreshes
+      blacklistEntries.set(
+        sessionRevocationKey(session.id.toString()),
+        fallbackExpiresAt,
+      );
     }
 
     if (!input.exceptCurrent && input.currentJti) {

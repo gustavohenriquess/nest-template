@@ -4,6 +4,7 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
+  sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
@@ -69,7 +70,10 @@ export class LogoutUseCase {
         return null;
       }
 
-      const isRevoked = await this.blacklistRepository.isRevoked(payload.jti);
+      const isRevoked = await this.blacklistRepository.isRevoked(
+        payload.jti,
+        typeof payload.sid === 'string' ? payload.sid : undefined,
+      );
       if (isRevoked) {
         return null;
       }
@@ -108,6 +112,13 @@ export class LogoutUseCase {
     }
 
     if (!jwtClaims && !effectiveToken) {
+      this.logger.warn(
+        {
+          hasAccessToken: Boolean(input.jti || input.accessToken),
+          hasRefreshToken: Boolean(input.refreshToken),
+        },
+        'Logout rejected: no valid session or refresh token',
+      );
       throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
@@ -137,6 +148,16 @@ export class LogoutUseCase {
       }
     }
 
+    const targetSessionId = jwtClaims?.sid ?? effectiveToken?.sessionId ?? null;
+    const revokedJtiCount = blacklistEntries.size;
+    // Also revokes the session's older access tokens (earlier refreshes)
+    if (targetSessionId) {
+      blacklistEntries.set(
+        sessionRevocationKey(targetSessionId),
+        fallbackExpiresAt,
+      );
+    }
+
     await this.blacklistRepository.revokeMany(
       Array.from(blacklistEntries.entries()).map(([jti, expiresAt]) => ({
         jti,
@@ -144,23 +165,31 @@ export class LogoutUseCase {
       })),
     );
 
-    const targetSessionId = jwtClaims?.sid ?? effectiveToken?.sessionId ?? null;
-
     if (targetSessionId) {
       await this.refreshTokenRepository.revokeBySessionId(targetSessionId);
       await this.sessionRepository.revoke(targetSessionId);
-      return;
+    } else {
+      if (jwtClaims) {
+        await this.refreshTokenRepository.revokeByJti(jwtClaims.jti);
+        await this.sessionRepository.revokeByCurrentJti(jwtClaims.jti);
+      }
+
+      if (effectiveToken) {
+        await this.refreshTokenRepository.revoke(effectiveToken.id.toString());
+        await this.refreshTokenRepository.revokeByJti(effectiveToken.jti);
+        await this.sessionRepository.revokeByCurrentJti(effectiveToken.jti);
+      }
     }
 
-    if (jwtClaims) {
-      await this.refreshTokenRepository.revokeByJti(jwtClaims.jti);
-      await this.sessionRepository.revokeByCurrentJti(jwtClaims.jti);
-    }
-
-    if (effectiveToken) {
-      await this.refreshTokenRepository.revoke(effectiveToken.id.toString());
-      await this.refreshTokenRepository.revokeByJti(effectiveToken.jti);
-      await this.sessionRepository.revokeByCurrentJti(effectiveToken.jti);
-    }
+    // Audit trail: ids only, never the raw tokens
+    this.logger.info(
+      {
+        userId: jwtClaims?.sub ?? effectiveToken?.userId,
+        sessionId: targetSessionId ?? undefined,
+        jti: jwtClaims?.jti ?? effectiveToken?.jti,
+        revokedJtiCount,
+      },
+      'User logged out',
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { PinoLogger } from 'nestjs-pino';
 import { PrismaService } from './prisma.service';
 
 // Mocking pg
@@ -27,13 +28,20 @@ jest.mock('@prisma/client', () => {
   };
 });
 
+const mockLogger = {
+  setContext: jest.fn(),
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+} as unknown as PinoLogger;
+
 describe('PrismaService', () => {
   let service: PrismaService;
   const dbUrl = 'postgresql://user:password@localhost:5432/db';
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new PrismaService(dbUrl);
+    service = new PrismaService(dbUrl, mockLogger);
   });
 
   it('should be defined', () => {

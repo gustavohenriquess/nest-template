@@ -44,12 +44,14 @@ describe('AuthController (e2e)', () => {
             'blacklist-test@example.com',
             'refresh-test@example.com',
             'refresh-concurrent@example.com',
+            'refresh-after-logout@example.com',
             'logout-test@example.com',
             'logout-concurrent@example.com',
             'multidevice@example.com',
             'multidevice-other@example.com',
             'lru-limit@example.com',
             'logout-all@example.com',
+            'session-wide-revoke@example.com',
           ],
         },
       },
@@ -237,7 +239,7 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('/api/v1/auth/refresh (POST)', () => {
-    it('should rotate refresh token, set new cookies, and detect reuse of revoked token', async () => {
+    it('should rotate refresh token, tolerate reuse inside the reuse interval, and revoke the family outside it', async () => {
       const password = 'StrongPassword123!';
       const hashedPassword = await argon2.hash(password);
 
@@ -298,7 +300,25 @@ describe('AuthController (e2e)', () => {
       expect(oldStored?.isRevoked).toBe(true);
       expect(newStored?.isRevoked).toBe(false);
 
-      // Reuse detection: replaying the already-rotated token returns 401 and revokes all user tokens
+      // Inside the reuse interval (parallel tabs): a new pair, nothing revoked
+      const toleratedResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(200);
+      expect(toleratedResponse.body.data.refreshToken).not.toBe(
+        newRefreshToken,
+      );
+      const newStoredAfterTolerance = await prisma.refreshToken.findUnique({
+        where: { token: hashOpaqueToken(newRefreshToken) },
+      });
+      expect(newStoredAfterTolerance?.isRevoked).toBe(false);
+
+      // Outside the window (rotation moved back past the interval): reuse
+      // detection returns 401 and revokes all user tokens
+      await prisma.refreshToken.update({
+        where: { token: hashOpaqueToken(initialRefreshToken) },
+        data: { rotatedAt: new Date(Date.now() - 60_000) },
+      });
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
         .send({ refreshToken: initialRefreshToken })
@@ -310,7 +330,7 @@ describe('AuthController (e2e)', () => {
       expect(newStoredAfterReuse?.isRevoked).toBe(true);
     });
 
-    it('should allow only one success (200) and one 401 for concurrent refreshes with the same token', async () => {
+    it('should keep both tabs logged in when they refresh the same token concurrently', async () => {
       const password = 'StrongPassword123!';
       const hashedPassword = await argon2.hash(password);
 
@@ -344,22 +364,73 @@ describe('AuthController (e2e)', () => {
           .send({ refreshToken: initialRefreshToken }),
       ]);
 
-      const statuses = [first.status, second.status].sort((a, b) => a - b);
-      expect(statuses).toEqual([200, 401]);
+      // Reuse interval: the loser gets a new pair in the same session
+      expect([first.status, second.status]).toEqual([200, 200]);
 
-      // Never two valid pairs. If the loser reads the token after the winner
-      // revoked it, it takes the reuse path and revokes the whole family, so
-      // the winner's token may be revoked too; both outcomes are valid.
-      const winner = first.status === 200 ? first : second;
       const activeTokens = await prisma.refreshToken.findMany({
         where: { userId: user.id, isRevoked: false },
       });
-      expect(activeTokens.length).toBeLessThanOrEqual(1);
-      for (const token of activeTokens) {
-        expect(token.token).toBe(
-          hashOpaqueToken(winner.body.data.refreshToken as string),
-        );
+      expect(activeTokens).toHaveLength(2);
+      expect(new Set(activeTokens.map((t) => t.sessionId)).size).toBe(1);
+
+      // Neither tab was logged out: both new refresh tokens still work
+      for (const response of [first, second]) {
+        await request(app.getHttpServer() as never)
+          .post('/api/v1/auth/refresh')
+          .send({ refreshToken: response.body.data.refreshToken as string })
+          .expect(200);
       }
+      // The tolerance was spent: a third presentation of the old token is
+      // reuse and revokes the whole family
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(401);
+      const stillActive = await prisma.refreshToken.count({
+        where: { userId: user.id, isRevoked: false },
+      });
+      expect(stillActive).toBe(0);
+    });
+
+    it('should return 401 for a rotated token reused inside the window after logout', async () => {
+      const password = 'StrongPassword123!';
+      await prisma.user.create({
+        data: {
+          email: 'refresh-after-logout@example.com',
+          name: 'Refresh After Logout User',
+          password: await argon2.hash(password),
+          status: 'ACTIVE',
+        },
+      });
+
+      const loginResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({ email: 'refresh-after-logout@example.com', password })
+        .expect(200);
+      const initialRefreshToken = loginResponse.body.data
+        .refreshToken as string;
+
+      const refreshResponse = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(200);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/logout')
+        .set(
+          'Authorization',
+          `Bearer ${refreshResponse.body.data.accessToken as string}`,
+        )
+        .send({
+          refreshToken: refreshResponse.body.data.refreshToken as string,
+        })
+        .expect(204);
+
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: initialRefreshToken })
+        .expect(401);
     });
 
     it('should return 401 when refresh token is missing', async () => {
@@ -781,6 +852,78 @@ describe('AuthController (e2e)', () => {
         .get('/api/v1/users')
         .set('Authorization', `Bearer ${d1.body.data.accessToken as string}`)
         .expect(401);
+    });
+
+    it('should revoke access tokens from earlier refreshes on logout, revoke-session and logout-all', async () => {
+      const email = 'session-wide-revoke@example.com';
+      const { password } = await createActiveAdmin(email);
+      const server = app.getHttpServer() as never;
+
+      // Login plus two refreshes: the session keeps three valid access tokens
+      const openSession = async (deviceName: string) => {
+        const login = await request(server)
+          .post('/api/v1/auth/login')
+          .send({ email, password, deviceName })
+          .expect(200);
+        const accessTokens = [login.body.data.accessToken as string];
+        let refreshToken = login.body.data.refreshToken as string;
+        for (let i = 0; i < 2; i++) {
+          const res = await request(server)
+            .post('/api/v1/auth/refresh')
+            .send({ refreshToken })
+            .expect(200);
+          accessTokens.push(res.body.data.accessToken as string);
+          refreshToken = res.body.data.refreshToken as string;
+        }
+        const sid = (
+          JSON.parse(
+            Buffer.from(accessTokens[0].split('.')[1], 'base64url').toString(),
+          ) as { sid: string }
+        ).sid;
+        return { accessTokens, refreshToken, sid };
+      };
+      const expectStatus = (accessToken: string, status: number) =>
+        request(server)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${accessToken}`)
+          .expect(status);
+
+      // Logout with the newest pair: the oldest access token is rejected too
+      const loggedOut = await openSession('Logout');
+      await expectStatus(loggedOut.accessTokens[0], 200);
+      await request(server)
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${loggedOut.accessTokens[2]}`)
+        .send({ refreshToken: loggedOut.refreshToken })
+        .expect(204);
+      await expectStatus(loggedOut.accessTokens[0], 401);
+
+      // Remote revoke-session
+      const current = await openSession('Current');
+      const revoked = await openSession('Revoked');
+      await request(server)
+        .delete(`/api/v1/auth/sessions/${revoked.sid}`)
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .expect(204);
+      await expectStatus(revoked.accessTokens[0], 401);
+
+      // logout-all with exceptCurrent keeps every token of the current session
+      const other = await openSession('Other');
+      await request(server)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .send({ exceptCurrent: true })
+        .expect(204);
+      await expectStatus(other.accessTokens[0], 401);
+      await expectStatus(current.accessTokens[0], 200);
+
+      // logout-all without exceptCurrent takes the current session down too
+      await request(server)
+        .post('/api/v1/auth/logout-all')
+        .set('Authorization', `Bearer ${current.accessTokens[2]}`)
+        .send({ exceptCurrent: false })
+        .expect(204);
+      await expectStatus(current.accessTokens[0], 401);
     });
   });
 });

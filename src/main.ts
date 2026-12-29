@@ -1,4 +1,5 @@
-import { otelSDK, startHostMetrics } from './tracing';
+import './load-env';
+import { startOtel, shutdownOtel } from './tracing';
 import { NestFactory } from '@nestjs/core';
 import { VersioningType } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -12,9 +13,8 @@ import { AppModule } from './app.module';
 import { API_KEY_SECURITY_NAME } from './core/auth/decorators/api-key.decorator';
 
 async function bootstrap() {
-  // Start the OpenTelemetry SDK
-  otelSDK.start();
-  startHostMetrics();
+  // Starts the OpenTelemetry SDK unless OTEL_ENABLED=false
+  startOtel();
 
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
@@ -37,7 +37,7 @@ async function bootstrap() {
     void app
       .close()
       .catch(() => undefined)
-      .then(() => otelSDK.shutdown())
+      .then(() => shutdownOtel())
       .catch(() => undefined)
       .then(
         () =>
@@ -86,7 +86,9 @@ async function bootstrap() {
   app.use(helmet());
   app.use(compression());
   app.use(cookieParser());
-  app.enableShutdownHooks();
+  // process.exit (not re-raising the signal) lets the pino transport worker
+  // flush, so shutdown logs still reach stdout when OTel is off
+  app.enableShutdownHooks(undefined, { useProcessExit: true });
 
   const config = new DocumentBuilder()
     .setTitle('NestJS Enterprise Template')

@@ -1,13 +1,17 @@
-import { Logger } from '@nestjs/common';
+import { PinoLogger } from 'nestjs-pino';
 import { PubSub, Topic, Message } from '@google-cloud/pubsub';
 
 export class PubSubService {
   private pubsub: PubSub;
-  private readonly logger = new Logger(PubSubService.name);
 
-  constructor(projectId: string) {
+  // Built by a factory provider, so the logger comes from the factory
+  constructor(
+    projectId: string,
+    private readonly logger: PinoLogger,
+  ) {
+    this.logger.setContext(PubSubService.name);
     this.pubsub = new PubSub({ projectId });
-    this.logger.log(`PubSubService initialized for project: ${projectId}`);
+    this.logger.info(`PubSubService initialized for project: ${projectId}`);
   }
 
   async publishMessage(topicName: string, data: unknown): Promise<string> {
@@ -16,14 +20,12 @@ export class PubSubService {
       const messageId = await this.pubsub
         .topic(topicName)
         .publishMessage({ data: dataBuffer });
-      this.logger.log(`Message ${messageId} published to topic ${topicName}`);
+      this.logger.info(`Message ${messageId} published to topic ${topicName}`);
       return messageId;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Error publishing message to ${topicName}: ${message}`,
-        stack,
+        { err: error },
+        `Error publishing message to ${topicName}`,
       );
       throw error;
     }
@@ -32,12 +34,10 @@ export class PubSubService {
   async createTopic(topicName: string): Promise<Topic> {
     try {
       const [topic] = await this.pubsub.createTopic(topicName);
-      this.logger.log(`Topic ${topic.name} created.`);
+      this.logger.info(`Topic ${topic.name} created.`);
       return topic;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
-      this.logger.error(`Error creating topic ${topicName}: ${message}`, stack);
+      this.logger.error({ err: error }, `Error creating topic ${topicName}`);
       throw error;
     }
   }
@@ -52,28 +52,24 @@ export class PubSubService {
       );
 
       subscription.on('message', (message: Message) => {
-        this.logger.log(`Received message ${message.id}:`);
+        this.logger.info(`Received message ${message.id}:`);
         messageHandler(message);
       });
 
       subscription.on('error', (error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        const stack = error instanceof Error ? error.stack : undefined;
         this.logger.error(
-          `Received error from subscription ${subscriptionName}: ${message}`,
-          stack,
+          { err: error },
+          `Received error from subscription ${subscriptionName}`,
         );
       });
 
-      this.logger.log(
+      this.logger.info(
         `Listening for messages on subscription: ${subscriptionName}`,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Failed to initialize listener for ${subscriptionName}: ${message}`,
-        stack,
+        { err: error },
+        `Failed to initialize listener for ${subscriptionName}`,
       );
     }
   }

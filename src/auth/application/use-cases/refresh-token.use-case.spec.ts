@@ -36,6 +36,11 @@ describe('RefreshTokenUseCase', () => {
     Promise<boolean>,
     [string, RefreshTokenRotationInput]
   >;
+  let issueWithinReuseIntervalMock: jest.Mock<
+    Promise<boolean>,
+    [string, RefreshTokenRotationInput, Date]
+  >;
+  let reuseIntervalSeconds: number | undefined;
   let revokeMock: jest.Mock<Promise<void>, [string]>;
   let revokeAllForUserMock: jest.Mock<Promise<void>, [string, string?]>;
   let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
@@ -50,7 +55,7 @@ describe('RefreshTokenUseCase', () => {
   >;
   let signMock: jest.Mock<string, [Record<string, unknown>]>;
   let decodeMock: jest.Mock<{ exp?: number } | null, [string]>;
-  let mockLogger: { warn: jest.Mock; error: jest.Mock };
+  let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
   const activeUser = new User({
     id: 'user-123',
@@ -98,6 +103,10 @@ describe('RefreshTokenUseCase', () => {
     rotateMock = jest
       .fn<Promise<boolean>, [string, RefreshTokenRotationInput]>()
       .mockResolvedValue(true);
+    issueWithinReuseIntervalMock = jest
+      .fn<Promise<boolean>, [string, RefreshTokenRotationInput, Date]>()
+      .mockResolvedValue(false);
+    reuseIntervalSeconds = undefined;
     revokeMock = jest
       .fn<Promise<void>, [string]>()
       .mockResolvedValue(undefined);
@@ -138,6 +147,7 @@ describe('RefreshTokenUseCase', () => {
       create: createTokenMock,
       findByToken: findByTokenMock,
       rotate: rotateMock,
+      issueWithinReuseInterval: issueWithinReuseIntervalMock,
       revoke: revokeMock,
       revokeByJti: jest.fn(),
       revokeBySessionId: jest.fn(),
@@ -167,6 +177,7 @@ describe('RefreshTokenUseCase', () => {
     };
 
     mockLogger = {
+      info: jest.fn(),
       warn: jest.fn(),
       error: jest.fn(),
     };
@@ -203,6 +214,8 @@ describe('RefreshTokenUseCase', () => {
             get: jest.fn((key: string) => {
               if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
               if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
+              if (key === 'AUTH_REFRESH_REUSE_INTERVAL_SECONDS')
+                return reuseIntervalSeconds;
               return undefined;
             }),
           },
@@ -312,6 +325,7 @@ describe('RefreshTokenUseCase', () => {
     expect(blacklistRevokeManyMock).toHaveBeenCalledWith([
       { jti: 'revoked-jti', expiresAt: expect.any(Date) as Date },
       { jti: 'old-jti', expiresAt: expect.any(Date) as Date },
+      { jti: 'sid:session-1', expiresAt: expect.any(Date) as Date },
     ]);
     expect(revokeAllForUserMock).toHaveBeenCalledWith('user-123');
     expect(sessionRevokeAllForUserMock).toHaveBeenCalledWith('user-123');
@@ -443,5 +457,130 @@ describe('RefreshTokenUseCase', () => {
       ForbiddenError,
     );
     expect(createTokenMock).not.toHaveBeenCalled();
+  });
+
+  describe('reuse interval', () => {
+    const rotatedToken = (rotatedAgoMs: number, sessionId: string | null) =>
+      RefreshToken.create(
+        {
+          token: hashOpaqueToken('rotated-token'),
+          userId: 'user-123',
+          sessionId,
+          jti: 'rotated-jti',
+          isRevoked: true,
+          rotatedAt: new Date(Date.now() - rotatedAgoMs),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+        new UniqueEntityId('token-rotated'),
+      );
+
+    const expectFamilyRevoked = () => {
+      expect(revokeAllForUserMock).toHaveBeenCalledWith('user-123');
+      expect(sessionRevokeAllForUserMock).toHaveBeenCalledWith('user-123');
+      expect(issueWithinReuseIntervalMock).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    });
+
+    it('issues a new pair in the same session for a token rotated inside the window', async () => {
+      findByTokenMock.mockResolvedValue(rotatedToken(5_000, 'session-1'));
+      issueWithinReuseIntervalMock.mockResolvedValue(true);
+
+      const result = await useCase.execute('rotated-token');
+
+      expect(rotateMock).not.toHaveBeenCalled();
+      expect(issueWithinReuseIntervalMock).toHaveBeenCalledWith(
+        'token-rotated',
+        expect.objectContaining({ sessionId: 'session-1', userId: 'user-123' }),
+        expect.any(Date),
+      );
+      const rotatedSince = issueWithinReuseIntervalMock.mock.calls[0][2];
+      expect(Date.now() - rotatedSince.getTime()).toBeGreaterThanOrEqual(
+        20_000,
+      );
+      expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(revokeAllForUserMock).not.toHaveBeenCalled();
+      expect(sessionRevokeAllForUserMock).not.toHaveBeenCalled();
+      expect(sessionUpdateActivityMock).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({ currentJti: expect.any(String) as string }),
+      );
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          userId: 'user-123',
+          tokenId: 'token-rotated',
+          sessionId: 'session-1',
+        },
+        'Refresh token reused within the reuse interval; issued a new pair for the same session',
+      );
+    });
+
+    it('revokes the family for a token rotated outside the window', async () => {
+      findByTokenMock.mockResolvedValue(rotatedToken(21_000, 'session-1'));
+
+      await expect(useCase.execute('rotated-token')).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expectFamilyRevoked();
+    });
+
+    it('honours AUTH_REFRESH_REUSE_INTERVAL_SECONDS and turns off with 0', async () => {
+      reuseIntervalSeconds = 0;
+      findByTokenMock.mockResolvedValue(rotatedToken(0, 'session-1'));
+
+      await expect(useCase.execute('rotated-token')).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expectFamilyRevoked();
+    });
+
+    it('gives no tolerance to legacy tokens without a session', async () => {
+      findByTokenMock.mockResolvedValue(rotatedToken(1_000, null));
+
+      await expect(useCase.execute('rotated-token')).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expectFamilyRevoked();
+    });
+
+    it('returns 401 without issuing when the session was revoked (logout after rotation)', async () => {
+      findByTokenMock.mockResolvedValue(rotatedToken(1_000, 'session-1'));
+      sessionFindByIdMock.mockResolvedValue(null);
+
+      await expect(useCase.execute('rotated-token')).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(issueWithinReuseIntervalMock).not.toHaveBeenCalled();
+      expect(revokeAllForUserMock).not.toHaveBeenCalled();
+    });
+
+    it('gives the loser of a parallel rotation a pair through the reuse interval', async () => {
+      findByTokenMock.mockResolvedValue(validStoredToken);
+      rotateMock.mockResolvedValue(false);
+      issueWithinReuseIntervalMock.mockResolvedValue(true);
+
+      const result = await useCase.execute('raw-refresh-token');
+
+      expect(rotateMock).toHaveBeenCalledTimes(1);
+      expect(issueWithinReuseIntervalMock).toHaveBeenCalledWith(
+        'token-1',
+        expect.objectContaining({ sessionId: 'session-1' }),
+        expect.any(Date),
+      );
+      expect(result.accessToken).toBe('new-access-token');
+    });
+
+    it('returns 401 when the atomic recheck fails inside the window', async () => {
+      findByTokenMock.mockResolvedValue(rotatedToken(5_000, 'session-1'));
+      issueWithinReuseIntervalMock.mockResolvedValue(false);
+
+      await expect(useCase.execute('rotated-token')).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(revokeAllForUserMock).not.toHaveBeenCalled();
+      expect(sessionUpdateActivityMock).not.toHaveBeenCalled();
+    });
   });
 });

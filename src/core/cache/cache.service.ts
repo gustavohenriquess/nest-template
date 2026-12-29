@@ -1,16 +1,20 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
 /* istanbul ignore next */
 @Injectable()
 export class CacheService implements OnModuleDestroy {
-  private readonly logger = new Logger(CacheService.name);
   private redisClient: Redis | undefined;
   private readonly isEnabled: boolean;
 
   /* istanbul ignore next */
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    @InjectPinoLogger(CacheService.name)
+    private readonly logger: PinoLogger,
+  ) {
     this.isEnabled = this.configService.get<boolean>('CACHE_ENABLED') ?? false;
 
     if (this.isEnabled) {
@@ -26,18 +30,18 @@ export class CacheService implements OnModuleDestroy {
       });
 
       this.redisClient.on('connect', () => {
-        this.logger.log('Redis client connected');
+        this.logger.info('Redis client connected');
       });
 
       this.redisClient.on('error', (err) => {
-        this.logger.error('Redis connection error', err);
+        this.logger.error({ err }, 'Redis connection error');
       });
 
       // Initially connect to fail fast or at least establish the connection
-      this.redisClient.connect().catch((err) => {
+      this.redisClient.connect().catch((err: unknown) => {
         this.logger.error(
+          { err },
           'Failed to connect to Redis during initialization',
-          err,
         );
       });
     } else {
@@ -55,7 +59,7 @@ export class CacheService implements OnModuleDestroy {
       if (!data) return null;
       return JSON.parse(data) as T;
     } catch (err) {
-      this.logger.error(`Error getting key ${key} from Redis`, err);
+      this.logger.error({ err, key }, 'Error getting key from Redis');
       return null;
     }
   }
@@ -73,7 +77,7 @@ export class CacheService implements OnModuleDestroy {
         await this.redisClient.set(key, serialized);
       }
     } catch (err) {
-      this.logger.error(`Error setting key ${key} in Redis`, err);
+      this.logger.error({ err, key }, 'Error setting key in Redis');
     }
   }
 
@@ -85,7 +89,7 @@ export class CacheService implements OnModuleDestroy {
     try {
       await this.redisClient.del(key);
     } catch (err) {
-      this.logger.error(`Error deleting key ${key} from Redis`, err);
+      this.logger.error({ err, key }, 'Error deleting key from Redis');
     }
   }
 
@@ -99,8 +103,8 @@ export class CacheService implements OnModuleDestroy {
       return versionStr ? parseInt(versionStr, 10) : 0;
     } catch (err) {
       this.logger.error(
-        `Error getting version for namespace ${namespace}`,
-        err,
+        { err, namespace },
+        'Error getting namespace version from Redis',
       );
       return 0;
     }
@@ -115,8 +119,8 @@ export class CacheService implements OnModuleDestroy {
       await this.redisClient.incr(`version:${namespace}`);
     } catch (err) {
       this.logger.error(
-        `Error incrementing version for namespace ${namespace}`,
-        err,
+        { err, namespace },
+        'Error incrementing namespace version in Redis',
       );
     }
   }

@@ -36,7 +36,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     if (typeof payload.jti === 'string') {
-      const isRevoked = await this.blacklistRepository.isRevoked(payload.jti);
+      const isRevoked = await this.blacklistRepository.isRevoked(
+        payload.jti,
+        typeof payload.sid === 'string' ? payload.sid : undefined,
+      );
       if (isRevoked) {
         throw new UnauthorizedException('Token has been revoked');
       }

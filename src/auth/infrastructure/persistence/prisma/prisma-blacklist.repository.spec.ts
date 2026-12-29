@@ -14,7 +14,7 @@ describe('PrismaBlacklistRepository', () => {
   beforeEach(() => {
     prismaService = {
       blacklistedToken: {
-        findUnique: jest.fn(),
+        findFirst: jest.fn(),
         upsert: jest.fn(),
         createMany: jest.fn(),
         deleteMany: jest.fn(),
@@ -32,21 +32,31 @@ describe('PrismaBlacklistRepository', () => {
 
   describe('isRevoked', () => {
     it('should return true if token is found', async () => {
-      prismaService.blacklistedToken.findUnique.mockResolvedValue({ id: '1' });
+      prismaService.blacklistedToken.findFirst.mockResolvedValue({ id: '1' });
       const result = await repository.isRevoked('jti-123');
       expect(result).toBe(true);
-      expect(prismaService.blacklistedToken.findUnique).toHaveBeenCalledWith({
-        where: { jti: 'jti-123' },
+      expect(prismaService.blacklistedToken.findFirst).toHaveBeenCalledWith({
+        where: { jti: { in: ['jti-123'] } },
+        select: { id: true },
+      });
+    });
+
+    it('should check the jti and the session key in a single query', async () => {
+      prismaService.blacklistedToken.findFirst.mockResolvedValue({ id: '2' });
+      await expect(repository.isRevoked('jti-123', 'session-1')).resolves.toBe(
+        true,
+      );
+      expect(prismaService.blacklistedToken.findFirst).toHaveBeenCalledTimes(1);
+      expect(prismaService.blacklistedToken.findFirst).toHaveBeenCalledWith({
+        where: { jti: { in: ['jti-123', 'sid:session-1'] } },
+        select: { id: true },
       });
     });
 
     it('should return false if token is not found', async () => {
-      prismaService.blacklistedToken.findUnique.mockResolvedValue(null);
+      prismaService.blacklistedToken.findFirst.mockResolvedValue(null);
       const result = await repository.isRevoked('jti-123');
       expect(result).toBe(false);
-      expect(prismaService.blacklistedToken.findUnique).toHaveBeenCalledWith({
-        where: { jti: 'jti-123' },
-      });
     });
   });
 
