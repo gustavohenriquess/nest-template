@@ -11,8 +11,8 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   RoleRepository,
   RoleSortField,
-} from '../../../domain/repositories/role.repository';
-import { Role } from '../../../domain/entities/role.entity';
+} from '@/roles/domain/repositories/role.repository';
+import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 @Injectable()

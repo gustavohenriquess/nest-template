@@ -4,7 +4,7 @@ import {
   createPaginationQuerySchema,
   createPaginationQueryDto,
 } from './pagination-query.dto';
-import { ZOD_SCHEMA_KEY } from '../decorators/zod.decorator';
+import { ZOD_SCHEMA_KEY } from '@/core/decorators/zod.decorator';
 import type { ZodType } from 'zod';
 
 describe('PaginationQueryDto', () => {

@@ -6,8 +6,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import * as zod from 'zod';
-import { ZOD_SCHEMA_KEY } from '../decorators/zod.decorator';
-import { ErrorCode } from '../errors/error-codes';
+import { ZOD_SCHEMA_KEY } from '@/core/decorators/zod.decorator';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 @Injectable()
 export class ZodValidationPipe implements PipeTransform {

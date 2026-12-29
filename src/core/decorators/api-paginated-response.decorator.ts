@@ -1,7 +1,7 @@
 import { applyDecorators, type Type } from '@nestjs/common';
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from '@nestjs/swagger';
-import { MetaDto } from '../dto/api-response.dto';
-import { PaginationMeta } from '../dto/paginated-response.dto';
+import { MetaDto } from '@/core/dto/api-response.dto';
+import { PaginationMeta } from '@/core/dto/paginated-response.dto';
 
 /**
  * Documents a 200 paginated list the way TransformInterceptor sends it:

@@ -8,8 +8,8 @@ import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
-import { RequestContext } from './core/infrastructure/context/request-context';
-import { isOtelEnabled } from './core/config/otel.config';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { isOtelEnabled } from '@/core/config/otel.config';
 
 // sdk-node re-exports sdk-trace-base, so the processors match the SDK's copy
 type SpanProcessor = tracing.SpanProcessor;

@@ -18,7 +18,7 @@ import {
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
-} from '../../application/ports/health-integrations.port';
+} from '@/health/application/ports/health-integrations.port';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 

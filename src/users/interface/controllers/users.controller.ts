@@ -22,17 +22,17 @@ import {
   UpdateUserDto,
   UserResponseDto,
   UsersQueryDto,
-} from '../dto/user.dto';
+} from '@/users/interface/dto/user.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { ErrorResponseDto } from '@/core/dto/api-response.dto';
 import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
 import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
-import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
-import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
-import { GetUserUseCase } from '../../application/use-cases/get-user.use-case';
-import { UpdateUserUseCase } from '../../application/use-cases/update-user.use-case';
-import { DeleteUserUseCase } from '../../application/use-cases/delete-user.use-case';
+import { CreateUserUseCase } from '@/users/application/use-cases/create-user.use-case';
+import { GetUsersUseCase } from '@/users/application/use-cases/get-users.use-case';
+import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case';
+import { UpdateUserUseCase } from '@/users/application/use-cases/update-user.use-case';
+import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
 import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';

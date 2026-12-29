@@ -1,5 +1,5 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
-import type { UserSession } from '../interfaces/user-session.interface';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 export const CurrentUser = createParamDecorator(
   (data: keyof UserSession | undefined, ctx: ExecutionContext) => {

@@ -2,7 +2,7 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import { type User } from '../entities/user.entity';
+import { type User } from '@/users/domain/entities/user.entity';
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 

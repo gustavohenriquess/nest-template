@@ -1,6 +1,6 @@
 import { type Params } from 'nestjs-pino';
 import { loggerConfig } from './logger.config';
-import { RequestContext } from '../infrastructure/context/request-context';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 interface PinoTransportTarget {
   target: string;

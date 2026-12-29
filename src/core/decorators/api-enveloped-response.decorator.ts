@@ -1,6 +1,6 @@
 import { applyDecorators, HttpStatus, type Type } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
-import { MetaDto } from '../dto/api-response.dto';
+import { MetaDto } from '@/core/dto/api-response.dto';
 
 /**
  * Documents a success response the way TransformInterceptor sends it:

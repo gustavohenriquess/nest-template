@@ -10,7 +10,7 @@ import {
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
-} from '../../application/ports/health-integrations.port';
+} from '@/health/application/ports/health-integrations.port';
 
 describe('HealthController', () => {
   let controller: HealthController;

@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { PERMISSION_REPOSITORY } from '../../domain/repositories/permission.repository';
-import type { PermissionRepository } from '../../domain/repositories/permission.repository';
-import { Permission } from '../../domain/entities/permission.entity';
+import { PERMISSION_REPOSITORY } from '@/permissions/domain/repositories/permission.repository';
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { ConflictError } from '@/core/errors/domain.error';
 
 export interface CreatePermissionInput {

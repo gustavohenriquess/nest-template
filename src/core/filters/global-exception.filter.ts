@@ -15,10 +15,10 @@ import {
   ConflictError,
   UnauthorizedError,
   ForbiddenError,
-} from '../errors/domain.error';
+} from '@/core/errors/domain.error';
 
-import { ErrorCode } from '../errors/error-codes';
-import { RequestContext } from '../infrastructure/context/request-context';
+import { ErrorCode } from '@/core/errors/error-codes';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;

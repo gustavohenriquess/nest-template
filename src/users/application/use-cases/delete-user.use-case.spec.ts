@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeleteUserUseCase } from './delete-user.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
-import { UserDeletedEvent } from '../../domain/events/user-deleted.event';
+import { UserDeletedEvent } from '@/users/domain/events/user-deleted.event';
 
 describe('DeleteUserUseCase', () => {
   let useCase: DeleteUserUseCase;

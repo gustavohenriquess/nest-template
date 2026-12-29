@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import type { PasswordHasher } from '../../domain/password-hasher';
+import type { PasswordHasher } from '@/users/domain/password-hasher';
 
 // Hash of a discarded random value, using the same argon2 parameters as real ones
 export const DUMMY_PASSWORD_HASH =

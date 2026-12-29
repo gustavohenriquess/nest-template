@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
-import { ROLE_SORT_FIELDS } from '../../domain/repositories/role.repository';
+import { ROLE_SORT_FIELDS } from '@/roles/domain/repositories/role.repository';
 import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
-import { Role } from '../../domain/entities/role.entity';
+import { Role } from '@/roles/domain/entities/role.entity';
 
 export const CreateRoleSchema = z.object({
   name: z.string().min(3).max(255),

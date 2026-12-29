@@ -3,7 +3,7 @@ import {
   RoleResponseDto,
   UpdateRoleSchema,
 } from './role.dto';
-import { Role } from '../../domain/entities/role.entity';
+import { Role } from '@/roles/domain/entities/role.entity';
 import { Test } from '@nestjs/testing';
 import { Controller, Get } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';

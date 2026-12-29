@@ -2,8 +2,8 @@ import { ZodValidationPipe } from './zod-validation.pipe';
 import * as zod from 'zod';
 import { BadRequestException, ArgumentMetadata } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { UseZodSchema } from '../decorators/zod.decorator';
-import { ErrorCode } from '../errors/error-codes';
+import { UseZodSchema } from '@/core/decorators/zod.decorator';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 describe('ZodValidationPipe', () => {
   let pipe: ZodValidationPipe;

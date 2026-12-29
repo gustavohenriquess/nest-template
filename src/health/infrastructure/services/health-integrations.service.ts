@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaHealthIndicator } from '../indicators/prisma.health-indicator';
-import { PubSubHealthIndicator } from '../indicators/pubsub.health-indicator';
-import { BigQueryHealthIndicator } from '../indicators/bigquery.health-indicator';
-import { StorageHealthIndicator } from '../indicators/storage.health-indicator';
-import { RedisHealthIndicator } from '../indicators/redis.health-indicator';
-import type { HealthIntegrations } from '../../application/ports/health-integrations.port';
+import { PrismaHealthIndicator } from '@/health/infrastructure/indicators/prisma.health-indicator';
+import { PubSubHealthIndicator } from '@/health/infrastructure/indicators/pubsub.health-indicator';
+import { BigQueryHealthIndicator } from '@/health/infrastructure/indicators/bigquery.health-indicator';
+import { StorageHealthIndicator } from '@/health/infrastructure/indicators/storage.health-indicator';
+import { RedisHealthIndicator } from '@/health/infrastructure/indicators/redis.health-indicator';
+import type { HealthIntegrations } from '@/health/application/ports/health-integrations.port';
 
 @Injectable()
 export class HealthIntegrationsService implements HealthIntegrations {

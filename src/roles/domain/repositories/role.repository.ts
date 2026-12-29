@@ -2,7 +2,7 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Role } from '../entities/role.entity';
+import type { Role } from '@/roles/domain/entities/role.entity';
 
 export const ROLE_REPOSITORY = Symbol('ROLE_REPOSITORY');
 

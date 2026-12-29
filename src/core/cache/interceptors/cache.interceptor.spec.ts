@@ -2,11 +2,11 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheInterceptor } from './cache.interceptor';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import { CacheService } from '../cache.service';
+import { CacheService } from '@/core/cache/cache.service';
 import { type ExecutionContext, type CallHandler } from '@nestjs/common';
 import { of, firstValueFrom } from 'rxjs';
-import { CACHE_METADATA_KEY } from '../decorators/cache.decorator';
-import { INVALIDATE_CACHE_METADATA_KEY } from '../decorators/invalidate-cache.decorator';
+import { CACHE_METADATA_KEY } from '@/core/cache/decorators/cache.decorator';
+import { INVALIDATE_CACHE_METADATA_KEY } from '@/core/cache/decorators/invalidate-cache.decorator';
 
 describe('CacheInterceptor', () => {
   let interceptor: CacheInterceptor;

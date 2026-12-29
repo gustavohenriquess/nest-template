@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { Logger, PinoLogger } from 'nestjs-pino';
 import pino from 'pino';
 import { AppModule } from './app.module';
-import { API_KEY_SECURITY_NAME } from './core/auth/decorators/api-key.decorator';
+import { API_KEY_SECURITY_NAME } from '@/core/auth/decorators/api-key.decorator';
 
 async function bootstrap() {
   // Starts the OpenTelemetry SDK unless OTEL_ENABLED=false

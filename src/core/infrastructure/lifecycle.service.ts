@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { shutdownOtel } from '../../tracing';
+import { shutdownOtel } from '@/tracing';
 
 @Injectable()
 export class LifecycleService implements OnApplicationShutdown {

@@ -10,8 +10,8 @@ import {
   UnauthorizedError,
   ForbiddenError,
   DomainError,
-} from '../errors/domain.error';
-import { ErrorCode } from '../errors/error-codes';
+} from '@/core/errors/domain.error';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;

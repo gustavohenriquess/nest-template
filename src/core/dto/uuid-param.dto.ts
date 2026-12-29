@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiProperty } from '@nestjs/swagger';
-import { UseZodSchema } from '../decorators/zod.decorator';
+import { UseZodSchema } from '@/core/decorators/zod.decorator';
 
 export const UuidParamSchema = z.object({
   id: z.uuid(),
