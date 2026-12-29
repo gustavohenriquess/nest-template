@@ -46,4 +46,4 @@ src/nome-do-modulo/
 
 - A dependência entre módulos vai num sentido só: `Auth -> Users -> core` e `Roles -> Permissions` (ADR 0001, AD-006). O sentido contrário usa evento de domínio (ex.: `users.user.deleted`, que o Auth escuta para revogar sessões).
 - O módulo consumidor pode importar do módulo dono apenas o contrato de domínio (`domain/entities`, `domain/repositories`, `domain/events` e portas como `password-hasher.ts`) e o `*.module.ts` que exporta os providers. Não importe `application/` nem `infrastructure/` de outro módulo.
-- O `eslint.config.mjs` bloqueia os imports no sentido proibido (`core` importando módulos de feature, `users` importando `auth`, `permissions` importando `roles`). Use o alias `@/...` em imports entre módulos, para a regra valer.
+- O `eslint.config.mjs` bloqueia os imports no sentido proibido (`core` importando módulos de feature, `users` importando `auth`, `permissions` importando `roles`). O mesmo arquivo proíbe imports relativos que sobem de pasta (`../`) em `src/` e `test/`, então imports entre pastas usam sempre o alias `@/...` e a regra de direção não tem como ser contornada; `./` (mesma pasta ou abaixo) continua permitido.
