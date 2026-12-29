@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ApplicationConfig } from '@nestjs/core';
+import { type ApplicationConfig } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';

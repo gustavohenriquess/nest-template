@@ -1,9 +1,9 @@
-import { Request, Response } from 'express';
+import { type Request, type Response } from 'express';
 import { RequestContext } from './request-context';
-import { CorrelationIdMiddleware } from '../middleware/correlation-id.middleware';
-import { loggerConfig } from '../../config/logger.config';
-import { formatSuccessResponse } from '../../interceptors/transform-response.helper';
-import type { UserSession } from '../../auth/interfaces/user-session.interface';
+import { CorrelationIdMiddleware } from '@/core/infrastructure/middleware/correlation-id.middleware';
+import { loggerConfig } from '@/core/config/logger.config';
+import { formatSuccessResponse } from '@/core/interceptors/transform-response.helper';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 describe('RequestContext', () => {
   it('should store and retrieve user session', () => {

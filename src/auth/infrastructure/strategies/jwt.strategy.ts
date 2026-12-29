@@ -11,7 +11,6 @@ import {
 } from '@/auth/domain/repositories';
 import { extractAccessToken } from './access-token.extractor';
 
-/* istanbul ignore next */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   private configService: ConfigService;
@@ -65,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       exp: typeof payload.exp === 'number' ? payload.exp : undefined,
     };
 
-    // Populamos o contexto global da requisição
+    // Populate the request-wide context
     RequestContext.user = user;
 
     return user;

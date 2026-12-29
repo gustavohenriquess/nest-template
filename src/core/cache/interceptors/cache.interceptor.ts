@@ -9,24 +9,22 @@ import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { Observable, of } from 'rxjs';
 import { mergeMap, tap } from 'rxjs/operators';
-import { CacheService } from '../cache.service';
+import { CacheService } from '@/core/cache/cache.service';
 import {
   CACHE_METADATA_KEY,
   CacheMetadata,
-} from '../decorators/cache.decorator';
+} from '@/core/cache/decorators/cache.decorator';
 import {
   INVALIDATE_CACHE_METADATA_KEY,
   InvalidateCacheMetadata,
-} from '../decorators/invalidate-cache.decorator';
+} from '@/core/cache/decorators/invalidate-cache.decorator';
 
 interface RequestWithCache extends Request {
   isCached?: boolean;
 }
 
-/* istanbul ignore next */
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
-  /* istanbul ignore next */
   constructor(
     private reflector: Reflector,
     private cacheService: CacheService,

@@ -31,3 +31,5 @@ flowchart TD
     ExtractPagination --> FetchDB[Busca usuários paginados via UserRepository.findAll]
     FetchDB --> End(["Fim: Retorna PaginatedResult<User>"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-users-use-case" -->

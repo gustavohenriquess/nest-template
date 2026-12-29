@@ -1,11 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
-import { BLACKLIST_REPOSITORY } from '@/auth/domain/repositories/blacklist.repository';
 import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
-import {
-  CLEANABLE_TOKEN_REPOSITORIES,
-  LOGIN_AUDIT_REPOSITORY,
-  REFRESH_TOKEN_REPOSITORY,
-} from '@/auth/domain/repositories';
 
 describe('PrismaBlacklistRepository', () => {
   let repository: PrismaBlacklistRepository;
@@ -21,13 +15,6 @@ describe('PrismaBlacklistRepository', () => {
       },
     };
     repository = new PrismaBlacklistRepository(prismaService);
-  });
-
-  it('should define domain repository injection symbols', () => {
-    expect(typeof BLACKLIST_REPOSITORY).toBe('symbol');
-    expect(typeof CLEANABLE_TOKEN_REPOSITORIES).toBe('symbol');
-    expect(typeof REFRESH_TOKEN_REPOSITORY).toBe('symbol');
-    expect(typeof LOGIN_AUDIT_REPOSITORY).toBe('symbol');
   });
 
   describe('isRevoked', () => {

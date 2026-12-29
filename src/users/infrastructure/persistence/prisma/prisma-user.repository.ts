@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  Prisma,
+  type Permission as PrismaPermission,
+  type Role as PrismaRole,
+  type User as PrismaUser,
+} from '@prisma/client';
 import { NotFoundError } from '@/core/errors/domain.error';
 import type {
   ListSort,
@@ -9,8 +14,15 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   UserRepository,
   UserSortField,
-} from '../../../domain/repositories/user.repository';
-import { User, UserStatus } from '../../../domain/entities/user.entity';
+} from '@/users/domain/repositories/user.repository';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
+
+// Most queries omit the hash; only the login query includes roles and permissions
+type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
+  password?: string;
+  roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
+  permissions?: PrismaPermission[];
+};
 
 @Injectable()
 export class PrismaUserRepository implements UserRepository {
@@ -50,7 +62,7 @@ export class PrismaUserRepository implements UserRepository {
         omit: { password: true },
       }),
     ]);
-    return { items: users.map((u) => this.mapToDomain(u)), total };
+    return { items: users.map((user) => this.mapToDomain(user)), total };
   }
 
   async findById(id: string): Promise<User | null> {
@@ -122,8 +134,7 @@ export class PrismaUserRepository implements UserRepository {
       .catch(rethrowNotFound);
   }
 
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
-  private mapToDomain(prismaUser: any): User {
+  private mapToDomain(prismaUser: PrismaUserRecord): User {
     return new User({
       id: prismaUser.id,
       name: prismaUser.name,

@@ -1,6 +1,6 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
-import { PrismaHealthIndicator } from './prisma.health';
+import { PrismaHealthIndicator } from './prisma.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 

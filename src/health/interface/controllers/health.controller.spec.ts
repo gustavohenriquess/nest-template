@@ -1,16 +1,16 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
   MemoryHealthIndicator,
-  HealthCheckResult,
+  type HealthCheckResult,
 } from '@nestjs/terminus';
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
-} from '../../application/ports/health-integrations.port';
+} from '@/health/application/ports/health-integrations.port';
 
 describe('HealthController', () => {
   let controller: HealthController;
@@ -46,7 +46,7 @@ describe('HealthController', () => {
     expect(controller).toBeDefined();
   });
 
-  describe('handle', () => {
+  describe('checkHealth', () => {
     it('should call health.check with memory indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
       health.check.mockImplementation(async (fns: Array<() => unknown>) => {
@@ -54,7 +54,7 @@ describe('HealthController', () => {
         return mockResult;
       });
 
-      const result = await controller.handle();
+      const result = await controller.checkHealth();
 
       expect(result).toEqual(mockResult);
 
@@ -78,7 +78,7 @@ describe('HealthController', () => {
         return { status: 'ok', details: {} } as HealthCheckResult;
       });
 
-      await configured.handle();
+      await configured.checkHealth();
 
       const MB = 1024 * 1024;
       expect(memory.checkHeap).toHaveBeenCalledWith('memory_heap', 256 * MB);
@@ -86,11 +86,11 @@ describe('HealthController', () => {
     });
   });
 
-  describe('handleIntegrations', () => {
+  describe('checkIntegrations', () => {
     it('should be protected by @ApiKey(HEALTH_API_KEY)', () => {
       const handler = Object.getOwnPropertyDescriptor(
         HealthController.prototype,
-        'handleIntegrations',
+        'checkIntegrations',
       )?.value as object;
 
       expect(Reflect.getMetadata(API_KEY_ENV_KEY, handler)).toBe(
@@ -105,7 +105,7 @@ describe('HealthController', () => {
 
       health.check.mockResolvedValue(mockResult);
 
-      const result = await controller.handleIntegrations();
+      const result = await controller.checkIntegrations();
 
       expect(result).toEqual(mockResult);
 

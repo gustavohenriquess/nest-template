@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import 'reflect-metadata';
 import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter';
-import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
+import {
+  LOGIN_ATTEMPTED_EVENT,
+  LoginAttemptedEvent,
+} from '@/auth/domain/events';
 import { LoginAuditListener } from './login-audit.listener';
 
 describe('LoginAuditListener', () => {
@@ -22,16 +25,16 @@ describe('LoginAuditListener', () => {
     listener = new LoginAuditListener(loginAuditRepository, logger);
   });
 
-  it('should register handleUserLoggedIn as an async @OnEvent listener', () => {
+  it('should register handleLoginAttempted as an async @OnEvent listener', () => {
     const handler = Object.getOwnPropertyDescriptor(
       LoginAuditListener.prototype,
-      'handleUserLoggedIn',
+      'handleLoginAttempted',
     )?.value;
     const metadata = Reflect.getMetadata(EVENT_LISTENER_METADATA, handler);
 
     expect(metadata).toEqual([
       {
-        event: USER_LOGGED_IN_EVENT,
+        event: LOGIN_ATTEMPTED_EVENT,
         options: { async: true },
       },
     ]);
@@ -39,7 +42,7 @@ describe('LoginAuditListener', () => {
 
   it('should persist a SUCCESS login audit event with full payload', async () => {
     loginAuditRepository.logAttempt.mockResolvedValue(undefined);
-    const event = new UserLoggedInEvent({
+    const event = new LoginAttemptedEvent({
       userId: 'user-123',
       ipAddress: '192.168.0.1',
       userAgent: 'Mozilla/5.0',
@@ -47,7 +50,7 @@ describe('LoginAuditListener', () => {
       jti: 'jti-123',
     });
 
-    await listener.handleUserLoggedIn(event);
+    await listener.handleLoginAttempted(event);
 
     expect(loginAuditRepository.logAttempt).toHaveBeenCalledTimes(1);
     expect(loginAuditRepository.logAttempt).toHaveBeenCalledWith({
@@ -62,7 +65,7 @@ describe('LoginAuditListener', () => {
 
   it('should persist a FAILED login audit event normalizing omitted fields to null', async () => {
     loginAuditRepository.logAttempt.mockResolvedValue(undefined);
-    const event = new UserLoggedInEvent({
+    const event = new LoginAttemptedEvent({
       status: 'FAILED',
     });
 
@@ -71,7 +74,7 @@ describe('LoginAuditListener', () => {
     expect(event.userAgent).toBeNull();
     expect(event.jti).toBeNull();
 
-    await listener.handleUserLoggedIn(event);
+    await listener.handleLoginAttempted(event);
 
     expect(loginAuditRepository.logAttempt).toHaveBeenCalledTimes(1);
     expect(loginAuditRepository.logAttempt).toHaveBeenCalledWith({
@@ -87,7 +90,7 @@ describe('LoginAuditListener', () => {
   it('should catch database Error failures and log without throwing', async () => {
     const dbError = new Error('Database unreachable');
     loginAuditRepository.logAttempt.mockRejectedValue(dbError);
-    const event = new UserLoggedInEvent({
+    const event = new LoginAttemptedEvent({
       userId: 'user-123',
       ipAddress: '192.168.0.1',
       userAgent: 'Mozilla/5.0',
@@ -95,7 +98,7 @@ describe('LoginAuditListener', () => {
       jti: 'jti-123',
     });
 
-    await expect(listener.handleUserLoggedIn(event)).resolves.toBeUndefined();
+    await expect(listener.handleLoginAttempted(event)).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
@@ -111,11 +114,11 @@ describe('LoginAuditListener', () => {
 
   it('should catch non-Error rejections and log without throwing', async () => {
     loginAuditRepository.logAttempt.mockRejectedValue('Connection timeout');
-    const event = new UserLoggedInEvent({
+    const event = new LoginAttemptedEvent({
       status: 'FAILED',
     });
 
-    await expect(listener.handleUserLoggedIn(event)).resolves.toBeUndefined();
+    await expect(listener.handleLoginAttempted(event)).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(

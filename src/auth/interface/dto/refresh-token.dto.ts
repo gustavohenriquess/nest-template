@@ -4,7 +4,7 @@ import { UseZodSchema } from '@/core/decorators/zod.decorator';
 
 export const RefreshTokenSchema = z
   .object({
-    refreshToken: z.string().min(1, 'Refresh token inválido').optional(),
+    refreshToken: z.string().min(1, 'Invalid refresh token').optional(),
   })
   .optional()
   .default({});

@@ -6,11 +6,11 @@
 
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheService } from './cache.service';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import { getLoggerToken, PinoLogger } from 'nestjs-pino';
+import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 
 jest.mock('ioredis', () => {
   return jest.fn().mockImplementation(() => {

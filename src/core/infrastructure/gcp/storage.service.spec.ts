@@ -1,4 +1,4 @@
-import { PinoLogger } from 'nestjs-pino';
+import { type PinoLogger } from 'nestjs-pino';
 import { StorageService } from './storage.service';
 
 jest.mock('@google-cloud/storage', () => {

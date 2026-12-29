@@ -74,12 +74,15 @@ export class TokenIssuerService {
       this.configService.get<string>('AUTH_PERMISSIONS_CLAIM_PATH') ||
       'permissions';
 
-    const roleNames = user.roles ? user.roles.map((r) => r.name) : [];
+    const roleNames = user.roles ? user.roles.map((role) => role.name) : [];
     const rolePermissions = user.roles
-      ? user.roles.flatMap((r) => r.permissions?.map((p) => p.name) || [])
+      ? user.roles.flatMap(
+          (role) =>
+            role.permissions?.map((permission) => permission.name) || [],
+        )
       : [];
     const directPermissions = user.permissions
-      ? user.permissions.map((p) => p.name)
+      ? user.permissions.map((permission) => permission.name)
       : [];
 
     const allPermissions = Array.from(

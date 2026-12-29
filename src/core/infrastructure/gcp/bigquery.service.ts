@@ -1,5 +1,5 @@
-import { PinoLogger } from 'nestjs-pino';
-import { BigQuery, Dataset } from '@google-cloud/bigquery';
+import { type PinoLogger } from 'nestjs-pino';
+import { BigQuery, type Dataset } from '@google-cloud/bigquery';
 
 export class BigQueryService {
   private bigquery: BigQuery;

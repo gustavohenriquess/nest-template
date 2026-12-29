@@ -1,6 +1,6 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { getLoggerToken, PinoLogger } from 'nestjs-pino';
-import { StorageHealthIndicator } from './storage.health';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
+import { StorageHealthIndicator } from './storage.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 

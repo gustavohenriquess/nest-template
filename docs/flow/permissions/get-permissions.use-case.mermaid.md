@@ -30,3 +30,5 @@ flowchart TD
     
     FetchDB --> End(["Fim: Retorna PaginatedResult<Permission>"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-permissions-use-case" -->

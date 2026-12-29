@@ -7,35 +7,35 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   PermissionRepository,
   PermissionSortField,
-} from '../../../domain/repositories/permission.repository';
-import { Permission } from '../../../domain/entities/permission.entity';
+} from '@/permissions/domain/repositories/permission.repository';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 @Injectable()
 export class PrismaPermissionRepository implements PermissionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(permission: Permission): Promise<Permission> {
-    const data = await this.prisma.permission.create({
+    const record = await this.prisma.permission.create({
       data: {
         name: permission.name,
         description: permission.description,
       },
     });
-    return new Permission(data);
+    return new Permission(record);
   }
 
   async findById(id: string): Promise<Permission | null> {
-    const data = await this.prisma.permission.findUnique({
+    const record = await this.prisma.permission.findUnique({
       where: { id },
     });
-    return data ? new Permission(data) : null;
+    return record ? new Permission(record) : null;
   }
 
   async findByName(name: string): Promise<Permission | null> {
-    const data = await this.prisma.permission.findUnique({
+    const record = await this.prisma.permission.findUnique({
       where: { name },
     });
-    return data ? new Permission(data) : null;
+    return record ? new Permission(record) : null;
   }
 
   async findByIds(ids: string[]): Promise<Permission[]> {
@@ -74,14 +74,14 @@ export class PrismaPermissionRepository implements PermissionRepository {
     id: string,
     permission: Partial<Permission>,
   ): Promise<Permission> {
-    const data = await this.prisma.permission.update({
+    const record = await this.prisma.permission.update({
       where: { id },
       data: {
         name: permission.name,
         description: permission.description,
       },
     });
-    return new Permission(data);
+    return new Permission(record);
   }
 
   async deleteIfUnused(id: string): Promise<boolean> {

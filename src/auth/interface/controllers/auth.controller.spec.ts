@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
@@ -10,7 +10,7 @@ import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { GetSessionsUseCase } from '@/auth/application/use-cases/get-sessions.use-case';
 import { RevokeSessionUseCase } from '@/auth/application/use-cases/revoke-session.use-case';
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
-import { LoginDto } from '@/auth/interface/dto/login.dto';
+import { type LoginDto } from '@/auth/interface/dto/login.dto';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 describe('AuthController', () => {

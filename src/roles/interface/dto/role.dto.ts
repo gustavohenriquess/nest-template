@@ -2,19 +2,19 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
-import { ROLE_SORT_FIELDS } from '../../domain/repositories/role.repository';
+import { ROLE_SORT_FIELDS } from '@/roles/domain/repositories/role.repository';
 import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
-import { Role } from '../../domain/entities/role.entity';
+import { Role } from '@/roles/domain/entities/role.entity';
 
-export const createRoleSchema = z.object({
+export const CreateRoleSchema = z.object({
   name: z.string().min(3).max(255),
   description: z.string().optional().nullable(),
   permissionIds: z.array(z.string().uuid()).optional(),
 });
 
-export const updateRoleSchema = createRoleSchema.partial();
+export const UpdateRoleSchema = CreateRoleSchema.partial();
 
-@UseZodSchema(createRoleSchema)
+@UseZodSchema(CreateRoleSchema)
 export class CreateRoleDto {
   @ApiProperty()
   name!: string;
@@ -26,7 +26,7 @@ export class CreateRoleDto {
   permissionIds?: string[];
 }
 
-@UseZodSchema(updateRoleSchema)
+@UseZodSchema(UpdateRoleSchema)
 export class UpdateRoleDto {
   @ApiPropertyOptional()
   name?: string;
@@ -65,7 +65,7 @@ export class RoleResponseDto {
     this.updatedAt = role.updatedAt!;
     if (role.permissions) {
       this.permissions = role.permissions.map(
-        (p) => new PermissionResponseDto(p),
+        (permission) => new PermissionResponseDto(permission),
       );
     }
   }

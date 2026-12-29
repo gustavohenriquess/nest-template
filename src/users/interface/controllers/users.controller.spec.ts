@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
-import { UserResponseDto } from '../dto/user.dto';
+import { UserResponseDto } from '@/users/interface/dto/user.dto';
 import { UsersController } from './users.controller';
 
 describe('UsersController', () => {

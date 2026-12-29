@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
-import { PermissionResponseDto } from '../dto/permission.dto';
+import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
 import { PermissionsController } from './permissions.controller';
-import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
-import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
-import { GetPermissionUseCase } from '../../application/use-cases/get-permission.use-case';
-import { UpdatePermissionUseCase } from '../../application/use-cases/update-permission.use-case';
-import { DeletePermissionUseCase } from '../../application/use-cases/delete-permission.use-case';
+import { CreatePermissionUseCase } from '@/permissions/application/use-cases/create-permission.use-case';
+import { GetPermissionsUseCase } from '@/permissions/application/use-cases/get-permissions.use-case';
+import { GetPermissionUseCase } from '@/permissions/application/use-cases/get-permission.use-case';
+import { UpdatePermissionUseCase } from '@/permissions/application/use-cases/update-permission.use-case';
+import { DeletePermissionUseCase } from '@/permissions/application/use-cases/delete-permission.use-case';
 
 describe('PermissionsController', () => {
   let controller: PermissionsController;

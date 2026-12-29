@@ -1,13 +1,13 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { Role } from '../../domain/entities/role.entity';
-import { ROLE_REPOSITORY } from '../../domain/repositories/role.repository';
-import type { RoleRepository } from '../../domain/repositories/role.repository';
+import type { Role } from '@/roles/domain/entities/role.entity';
+import { ROLE_REPOSITORY } from '@/roles/domain/repositories/role.repository';
+import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 import {
   PERMISSION_REPOSITORY,
   type PermissionRepository,
 } from '@/permissions/domain/repositories/permission.repository';
-import { resolvePermissions } from '../helpers/resolve-permissions.helper';
+import { resolvePermissions } from '@/roles/application/helpers/resolve-permissions.helper';
 import type { CreateRoleInput } from './create-role.use-case';
 
 export type UpdateRoleInput = Partial<CreateRoleInput>;

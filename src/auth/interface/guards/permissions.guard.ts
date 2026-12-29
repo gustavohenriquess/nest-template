@@ -8,7 +8,11 @@ import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '@/core/auth/decorators/permissions.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
-/* istanbul ignore next */
+/**
+ * Opt-in guard: runs only where a route adds @UseGuards(PermissionsGuard). The global
+ * PolicyGuard already enforces @Permissions; pair this guard with the other one when a
+ * route needs role AND permission. See docs/guides/en/authentication.md.
+ */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}

@@ -69,19 +69,21 @@ When a validation fails, the system automatically returns a `400 Bad Request` er
 
 ```json
 {
-  "success": false,
+  "meta": {
+    "timestamp": "2026-04-22T12:00:00.000Z",
+    "path": "/api/v1/users",
+    "statusCode": 400,
+    "correlationId": "req-1234-abcd",
+    "filters": {}
+  },
   "error": {
-    "code": "APP-400",
+    "statusCode": 400,
+    "code": "APP-002",
     "message": "Validation failed",
     "details": {
-      "email": ["Invalid e-mail"],
-      "password": ["Password must have at least 8 characters"]
+      "email": ["Invalid email address"],
+      "password": ["Too small: expected string to have >=8 characters"]
     }
-  },
-  "meta": {
-    "timestamp": "2024-04-20T...",
-    "path": "/api/users",
-    "correlationId": "req-1234-abcd"
   }
 }
 ```

@@ -5,7 +5,10 @@ import {
   LOGIN_AUDIT_REPOSITORY,
   type LoginAuditRepository,
 } from '@/auth/domain/repositories';
-import { USER_LOGGED_IN_EVENT, UserLoggedInEvent } from '@/auth/domain/events';
+import {
+  LOGIN_ATTEMPTED_EVENT,
+  LoginAttemptedEvent,
+} from '@/auth/domain/events';
 
 @Injectable()
 export class LoginAuditListener {
@@ -16,8 +19,8 @@ export class LoginAuditListener {
     private readonly logger: PinoLogger,
   ) {}
 
-  @OnEvent(USER_LOGGED_IN_EVENT, { async: true })
-  async handleUserLoggedIn(event: UserLoggedInEvent): Promise<void> {
+  @OnEvent(LOGIN_ATTEMPTED_EVENT, { async: true })
+  async handleLoginAttempted(event: LoginAttemptedEvent): Promise<void> {
     try {
       await this.loginAuditRepository.logAttempt({
         userId: event.userId,

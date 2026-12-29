@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
-import { CleanableRepository } from '@/auth/domain/repositories';
+import { type CleanableRepository } from '@/auth/domain/repositories';
 import { AuthCleanupService } from './auth-cleanup.service';
 
 describe('AuthCleanupService', () => {

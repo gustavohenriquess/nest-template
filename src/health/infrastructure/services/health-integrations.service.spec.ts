@@ -1,10 +1,10 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { HealthIntegrationsService } from './health-integrations.service';
-import { PrismaHealthIndicator } from '../indicators/prisma.health';
-import { PubSubHealthIndicator } from '../indicators/pubsub.health';
-import { BigQueryHealthIndicator } from '../indicators/bigquery.health';
-import { StorageHealthIndicator } from '../indicators/storage.health';
-import { RedisHealthIndicator } from '../indicators/redis.health';
+import { PrismaHealthIndicator } from '@/health/infrastructure/indicators/prisma.health-indicator';
+import { PubSubHealthIndicator } from '@/health/infrastructure/indicators/pubsub.health-indicator';
+import { BigQueryHealthIndicator } from '@/health/infrastructure/indicators/bigquery.health-indicator';
+import { StorageHealthIndicator } from '@/health/infrastructure/indicators/storage.health-indicator';
+import { RedisHealthIndicator } from '@/health/infrastructure/indicators/redis.health-indicator';
 import { ConfigService } from '@nestjs/config';
 
 describe('HealthIntegrationsService', () => {

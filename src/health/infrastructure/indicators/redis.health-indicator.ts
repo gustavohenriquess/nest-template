@@ -7,10 +7,8 @@ import {
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { CacheService } from '@/core/cache/cache.service';
 
-/* istanbul ignore next */
 @Injectable()
 export class RedisHealthIndicator extends HealthIndicator {
-  /* istanbul ignore next */
   constructor(
     private readonly cacheService: CacheService,
     @InjectPinoLogger(RedisHealthIndicator.name)

@@ -13,15 +13,15 @@ import {
   HealthCheckService,
   HealthCheck,
   MemoryHealthIndicator,
+  type HealthCheckResult,
 } from '@nestjs/terminus';
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
-} from '../../application/ports/health-integrations.port';
+} from '@/health/application/ports/health-integrations.port';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 
-/* istanbul ignore next */
 @ApiTags('Health')
 @ApiExtraModels(BaseResponseDto, ErrorResponseDto)
 // Named throttlers must be skipped explicitly: a bare @SkipThrottle() only skips 'default'
@@ -68,7 +68,7 @@ export class HealthController {
     type: ErrorResponseDto,
   })
   @ResponseMeta({ module: 'health', severity: 'low' })
-  handle() {
+  checkHealth(): Promise<HealthCheckResult> {
     return this.health.check([
       () => this.memory.checkHeap('memory_heap', this.heapLimitBytes),
       () => this.memory.checkRSS('memory_rss', this.rssLimitBytes),
@@ -93,7 +93,7 @@ export class HealthController {
   })
   @ApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @ResponseMeta({ module: 'health', severity: 'high' })
-  async handleIntegrations() {
+  async checkIntegrations(): Promise<HealthCheckResult> {
     return this.health.check(this.integrations.getIndicators());
   }
 }

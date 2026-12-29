@@ -1,4 +1,4 @@
-import { PinoLogger } from 'nestjs-pino';
+import { type PinoLogger } from 'nestjs-pino';
 import { BigQueryService } from './bigquery.service';
 
 jest.mock('@google-cloud/bigquery', () => {

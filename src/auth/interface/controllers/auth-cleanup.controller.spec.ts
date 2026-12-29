@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import 'reflect-metadata';
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';

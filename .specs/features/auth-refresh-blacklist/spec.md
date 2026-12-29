@@ -55,7 +55,7 @@ Every ambiguity is resolved or recorded here — nothing is left silently unclea
 **Why P2**: Necessário para rastreio e segurança futura, mas não bloqueia a mecânica pura de refresh/blacklist de funcionar.
 
 **Acceptance Criteria**:
-1. WHEN a login attempt occurs THEN system SHALL emit a `UserLoggedInEvent` (or failed equivalent) containing user ID, IP address, user-agent, status, and `jti`.
+1. WHEN a login attempt occurs THEN system SHALL emit a `LoginAttemptedEvent` (`auth.login.attempted`, success or failure) containing user ID, IP address, user-agent, status, and `jti`.
 2. WHEN the event is emitted THEN an async listener SHALL persist it to Postgres via `ILoginAuditRepository` without blocking the HTTP response.
 
 **Independent Test**: Can demo by logging in and checking the audit table in the database for a new row containing the correct IP, user-agent, and `jti`.
@@ -86,9 +86,9 @@ Each requirement gets a unique ID for tracking across design, tasks, and validat
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| AUTH-SEC-01 | P1: Refresh/Blacklist | Tasks | Mapped |
-| AUTH-SEC-02 | P2: Login Audit | Tasks | Mapped |
-| AUTH-SEC-03 | P3: Automated Cleanup | Tasks | Mapped |
+| AUTH-SEC-01 | P1: Refresh/Blacklist | Done | Verified |
+| AUTH-SEC-02 | P2: Login Audit | Done | Verified |
+| AUTH-SEC-03 | P3: Automated Cleanup | Done | Verified |
 
 **Coverage:** 3 total, 3 mapped to tasks, 0 unmapped ✅
 
@@ -96,6 +96,6 @@ Each requirement gets a unique ID for tracking across design, tasks, and validat
 
 ## Success Criteria
 How we know the feature is successful:
-- [ ] Testes E2E garantem que um JWT na blacklist é imediatamente rejeitado pelo `AuthGuard`.
-- [ ] O login responde rapidamente, provando que o log de auditoria está rodando de forma assíncrona.
+- [x] Testes E2E garantem que um JWT na blacklist é imediatamente rejeitado pelo `AuthGuard`.
+- [x] O login responde rapidamente, provando que o log de auditoria está rodando de forma assíncrona.
 - [ ] O banco de dados reflete apenas as tabelas estritamente necessárias, acessadas via Injeção de Dependência.

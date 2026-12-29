@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { Logger, PinoLogger } from 'nestjs-pino';
 import pino from 'pino';
 import { AppModule } from './app.module';
-import { API_KEY_SECURITY_NAME } from './core/auth/decorators/api-key.decorator';
+import { API_KEY_SECURITY_NAME } from '@/core/auth/decorators/api-key.decorator';
 
 async function bootstrap() {
   // Starts the OpenTelemetry SDK unless OTEL_ENABLED=false
@@ -68,7 +68,7 @@ async function bootstrap() {
   const allowedOrigins =
     allowedOriginsStr === '*'
       ? '*'
-      : allowedOriginsStr.split(',').map((o) => o.trim());
+      : allowedOriginsStr.split(',').map((origin) => origin.trim());
 
   app.enableCors({
     origin: allowedOrigins,
@@ -115,6 +115,6 @@ async function bootstrap() {
     });
   }
 
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(configService.get<number>('PORT') ?? 3000);
 }
 void bootstrap();

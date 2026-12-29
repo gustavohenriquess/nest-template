@@ -1,4 +1,4 @@
-import { RequestContext } from '../infrastructure/context/request-context';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 export interface TransformResponse<T> {
   meta: {

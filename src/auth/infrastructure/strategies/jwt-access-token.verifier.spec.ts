@@ -4,8 +4,8 @@ import type { Request } from 'express';
 import { JwtAccessTokenVerifier } from './jwt-access-token.verifier';
 import { JwtStrategy } from './jwt.strategy';
 import type { BlacklistRepository } from '@/auth/domain/repositories';
-import { Reflector } from '@nestjs/core';
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { type Reflector } from '@nestjs/core';
+import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthGuard } from '@/auth/interface/guards/jwt-auth.guard';
 
 describe('JwtAccessTokenVerifier', () => {

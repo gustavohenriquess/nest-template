@@ -1,5 +1,5 @@
-import { PinoLogger } from 'nestjs-pino';
-import { Storage, Bucket } from '@google-cloud/storage';
+import { type PinoLogger } from 'nestjs-pino';
+import { Storage, type Bucket } from '@google-cloud/storage';
 
 export class StorageService {
   private storage: Storage;

@@ -20,7 +20,7 @@ export class AuthCleanupController {
     status: 401,
     description: 'Invalid or missing cleanup API key',
   })
-  async cleanup() {
+  async cleanup(): Promise<{ deletedCount: number }> {
     const deletedCount = await this.authCleanupService.runCleanup();
     return { deletedCount };
   }

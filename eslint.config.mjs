@@ -4,6 +4,14 @@ import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Imports that climb folders must use the @/ alias (naming-conventions.md);
+// ./ stays allowed. Every no-restricted-imports block below repeats this
+// pattern, because a later block replaces the rule options instead of merging.
+const noParentImports = {
+  group: ['..', '../*', '../**'],
+  message: 'Use the @/ alias instead of ../ relative imports.',
+};
+
 export default tseslint.config(
   {
     ignores: ['eslint.config.mjs'],
@@ -31,6 +39,22 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'warn',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       "prettier/prettier": ["error", { endOfLine: "auto" }],
+      // With emitDecoratorMetadata the rule leaves imports used in decorated
+      // signatures (constructor injection) as value imports
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+    },
+  },
+  // Controllers declare what each handler returns, so the HTTP contract is explicit
+  {
+    files: ['src/**/interface/controllers/*.controller.ts'],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': ['error', { allowExpressions: true }],
+    },
+  },
+  {
+    files: ['src/**/*.ts', 'test/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [noParentImports] }],
     },
   },
   // Module dependencies go one way (ADR 0001, AD-006): Auth -> Users -> core
@@ -39,7 +63,7 @@ export default tseslint.config(
     files: ['src/core/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{
+        patterns: [noParentImports, {
           group: ['@/auth/*', '@/users/*', '@/roles/*', '@/permissions/*', '@/health/*'],
           message: 'core must not import feature modules (ADR 0001, AD-006).',
         }],
@@ -50,7 +74,7 @@ export default tseslint.config(
     files: ['src/users/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{
+        patterns: [noParentImports, {
           group: ['@/auth/*'],
           message: 'Users must not import Auth; emit a domain event instead (ADR 0001, AD-006).',
         }],
@@ -61,7 +85,7 @@ export default tseslint.config(
     files: ['src/permissions/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{
+        patterns: [noParentImports, {
           group: ['@/roles/*'],
           message: 'Permissions must not import Roles; the dependency goes Roles -> Permissions.',
         }],

@@ -34,3 +34,5 @@ flowchart TD
     
     DeleteDB --> End(["Fim: Retorna void"])
 ```
+
+<!-- ai:doc-end id="docs.flow.delete-user-use-case" -->

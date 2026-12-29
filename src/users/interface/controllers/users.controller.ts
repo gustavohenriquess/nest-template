@@ -22,17 +22,17 @@ import {
   UpdateUserDto,
   UserResponseDto,
   UsersQueryDto,
-} from '../dto/user.dto';
+} from '@/users/interface/dto/user.dto';
 import { UuidParamDto } from '@/core/dto/uuid-param.dto';
 import { PaginatedResponseDto } from '@/core/dto/paginated-response.dto';
 import { ErrorResponseDto } from '@/core/dto/api-response.dto';
 import { ApiPaginatedResponse } from '@/core/decorators/api-paginated-response.decorator';
 import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
-import { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
-import { GetUsersUseCase } from '../../application/use-cases/get-users.use-case';
-import { GetUserUseCase } from '../../application/use-cases/get-user.use-case';
-import { UpdateUserUseCase } from '../../application/use-cases/update-user.use-case';
-import { DeleteUserUseCase } from '../../application/use-cases/delete-user.use-case';
+import { CreateUserUseCase } from '@/users/application/use-cases/create-user.use-case';
+import { GetUsersUseCase } from '@/users/application/use-cases/get-users.use-case';
+import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case';
+import { UpdateUserUseCase } from '@/users/application/use-cases/update-user.use-case';
+import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
 import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
@@ -78,7 +78,7 @@ export class UsersController {
     description: 'Email is already in use',
     type: ErrorResponseDto,
   })
-  async create(@Body() createUserDto: CreateUserDto) {
+  async create(@Body() createUserDto: CreateUserDto): Promise<UserResponseDto> {
     return new UserResponseDto(
       await this.createUserUseCase.execute(createUserDto),
     );
@@ -88,7 +88,9 @@ export class UsersController {
   @Cache('users')
   @ApiOperation({ summary: 'Get paginated list of users' })
   @ApiPaginatedResponse(UserResponseDto)
-  async findAll(@Query() query: UsersQueryDto) {
+  async findAll(
+    @Query() query: UsersQueryDto,
+  ): Promise<PaginatedResponseDto<UserResponseDto>> {
     const { items, total } = await this.getUsersUseCase.execute(
       query.page,
       query.limit,
@@ -111,7 +113,7 @@ export class UsersController {
     description: 'User not found',
     type: ErrorResponseDto,
   })
-  async findOne(@Param() { id }: UuidParamDto) {
+  async findOne(@Param() { id }: UuidParamDto): Promise<UserResponseDto> {
     return new UserResponseDto(await this.getUserUseCase.execute(id));
   }
 
@@ -132,7 +134,7 @@ export class UsersController {
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updateUserDto: UpdateUserDto,
-  ) {
+  ): Promise<UserResponseDto> {
     return new UserResponseDto(
       await this.updateUserUseCase.execute(id, updateUserDto),
     );
@@ -148,7 +150,7 @@ export class UsersController {
     description: 'User not found',
     type: ErrorResponseDto,
   })
-  async remove(@Param() { id }: UuidParamDto) {
+  async remove(@Param() { id }: UuidParamDto): Promise<void> {
     await this.deleteUserUseCase.execute(id);
   }
 }

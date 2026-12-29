@@ -35,7 +35,7 @@ Para o `PermissionsModule` (localizado em `src/permissions`), tomamos as seguint
 ## Consequências
 
 ### Positivas
-- **Granularidade**: Permite a implementação de verificações de acesso estritamente granulares nos *Guards* do NestJS no futuro.
+- **Granularidade**: As permissões entram no JWT e o `PolicyGuard` global as confere nas rotas com `@Permissions(...)`.
 - **Coesão Arquitetural**: Segue o mesmíssimo esqueleto já aplicado em Users e Roles, reduzindo o tempo de entendimento para novos desenvolvedores (ou IA).
 
 ### Negativas

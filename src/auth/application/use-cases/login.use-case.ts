@@ -16,13 +16,14 @@ import {
   type RefreshTokenRepository,
   SESSION_REPOSITORY,
   type SessionRepository,
+  type LoginAuditStatus,
 } from '@/auth/domain/repositories';
 import {
   BLACKLIST_REPOSITORY,
   type BlacklistRepository,
   sessionRevocationKey,
 } from '@/auth/domain/repositories/blacklist.repository';
-import { UserLoggedInEvent } from '@/auth/domain/events';
+import { LoginAttemptedEvent } from '@/auth/domain/events';
 import {
   EVENT_PUBLISHER,
   type EventPublisher,
@@ -68,7 +69,7 @@ export class LoginUseCase {
   ) {}
 
   private emitAuditEvent(
-    status: 'SUCCESS' | 'FAILED',
+    status: LoginAuditStatus,
     userId: string | null,
     jti: string | null,
     metadata?: LoginMetadata,
@@ -76,7 +77,7 @@ export class LoginUseCase {
     // Fire and forget: the audit write must not slow down or break the login
     this.eventPublisher
       .publish(
-        new UserLoggedInEvent({
+        new LoginAttemptedEvent({
           userId,
           ipAddress: metadata?.ipAddress ?? null,
           userAgent: metadata?.userAgent ?? null,

@@ -20,7 +20,7 @@ describe('LoginDto Schema', () => {
     const result = LoginSchema.safeParse(payload);
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0].message).toBe('E-mail inválido');
+      expect(result.error.issues[0].message).toBe('Invalid email');
     }
   });
 
@@ -33,7 +33,7 @@ describe('LoginDto Schema', () => {
     const result = LoginSchema.safeParse(payload);
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0].message).toBe('A senha é obrigatória');
+      expect(result.error.issues[0].message).toBe('Password is required');
     }
   });
 

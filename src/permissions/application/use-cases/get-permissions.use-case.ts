@@ -3,12 +3,12 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Permission } from '../../domain/entities/permission.entity';
+import type { Permission } from '@/permissions/domain/entities/permission.entity';
 import {
   PERMISSION_REPOSITORY,
   type PermissionRepository,
   type PermissionSortField,
-} from '../../domain/repositories/permission.repository';
+} from '@/permissions/domain/repositories/permission.repository';
 
 @Injectable()
 export class GetPermissionsUseCase {

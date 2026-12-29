@@ -23,6 +23,7 @@ Para este projeto, é permitido e encorajado a execução apenas dos seguintes c
 - `npm run test:cov`
 - `npm run test:e2e`
 - `npm run lint`
+- `npm run lint:fix`
 - `npm run format`
 - `npm run build`
 - `git status`

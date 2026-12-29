@@ -3,7 +3,7 @@ import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import * as argon2 from 'argon2';
-import { INestApplication } from '@nestjs/common';
+import { type INestApplication } from '@nestjs/common';
 
 describe('PermissionsController (e2e)', () => {
   const helper = new E2EHelper();

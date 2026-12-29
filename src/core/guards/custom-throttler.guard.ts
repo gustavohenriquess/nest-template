@@ -25,17 +25,12 @@ interface ResponseWithHeader {
   header?: (name: string, value: string) => void;
 }
 
-/* istanbul ignore next */
 @Injectable()
 export class CustomThrottlerGuard extends ThrottlerGuard {
   constructor(
-    /* istanbul ignore next */
     @Inject(getOptionsToken()) options: ThrottlerModuleOptions,
-    /* istanbul ignore next */
     storageService: ThrottlerStorage,
-    /* istanbul ignore next */
     reflector: Reflector,
-    /* istanbul ignore next */
     @Inject(ACCESS_TOKEN_VERIFIER)
     private readonly accessTokenVerifier: AccessTokenVerifier,
   ) {

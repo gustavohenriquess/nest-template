@@ -13,7 +13,10 @@ tags:
   - auth
   - security
   - jwt
-related: []
+related:
+  - path: ./0007-auth-refresh-token-and-blacklist.md
+    label: ADR 0007 - Refresh Token and Blacklist
+    relation: extended-by
 ---
 
 <!-- ai:doc id="adr.auth-module" category="architecture" kind="adr" status="active" -->

@@ -34,3 +34,5 @@ flowchart TD
     CreateEntity --> SaveDB[Salva no BD via PermissionRepository.create]
     SaveDB --> End(["Fim: Retorna entidade Permission"])
 ```
+
+<!-- ai:doc-end id="docs.flow.create-permission-use-case" -->

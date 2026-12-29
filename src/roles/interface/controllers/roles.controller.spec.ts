@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
-import { RoleResponseDto } from '../dto/role.dto';
+import { RoleResponseDto } from '@/roles/interface/dto/role.dto';
 import { RolesController } from './roles.controller';
-import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
-import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
-import { GetRoleUseCase } from '../../application/use-cases/get-role.use-case';
-import { UpdateRoleUseCase } from '../../application/use-cases/update-role.use-case';
-import { DeleteRoleUseCase } from '../../application/use-cases/delete-role.use-case';
+import { CreateRoleUseCase } from '@/roles/application/use-cases/create-role.use-case';
+import { GetRolesUseCase } from '@/roles/application/use-cases/get-roles.use-case';
+import { GetRoleUseCase } from '@/roles/application/use-cases/get-role.use-case';
+import { UpdateRoleUseCase } from '@/roles/application/use-cases/update-role.use-case';
+import { DeleteRoleUseCase } from '@/roles/application/use-cases/delete-role.use-case';
 
 describe('RolesController', () => {
   let controller: RolesController;

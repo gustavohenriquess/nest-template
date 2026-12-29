@@ -1,7 +1,7 @@
 import type { Request } from 'express';
-import { Params } from 'nestjs-pino';
-import { RequestContext } from '../infrastructure/context/request-context';
-import { getCorrelationId } from '../infrastructure/middleware/correlation-id.middleware';
+import { type Params } from 'nestjs-pino';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import { isOtelEnabled } from './otel.config';
 
 const redactFields = [
@@ -46,11 +46,11 @@ export const loggerConfig: Params = {
       `${req.method} ${req.url} ${res.statusCode} - ${err.message}`,
     transport: {
       targets: [
-        // Dev: Logs formatados e legíveis no terminal
+        // Dev: pretty, readable logs in the terminal
         ...(process.env.NODE_ENV !== 'production'
           ? [
               {
-                // require.resolve garante o path absoluto para worker threads
+                // require.resolve gives worker threads an absolute path
                 target: require.resolve('pino-pretty'),
                 level: 'debug',
                 options: {
@@ -64,17 +64,17 @@ export const loggerConfig: Params = {
             ]
           : [
               {
-                // Produção: JSON estruturado em stdout, independente do Collector
+                // Production: structured JSON on stdout, independent of the Collector
                 target: 'pino/file',
                 level: 'info',
                 options: { destination: 1 },
               },
             ]),
-        // Com OTEL_ENABLED: envio dos logs via OTLP para o Collector
+        // With OTEL_ENABLED: ship logs to the Collector over OTLP
         ...(isOtelEnabled()
           ? [
               {
-                // require.resolve garante o path absoluto para worker threads
+                // require.resolve gives worker threads an absolute path
                 target: require.resolve('pino-opentelemetry-transport'),
                 level: 'info',
                 options: {

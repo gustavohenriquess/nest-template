@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { PERMISSION_REPOSITORY } from '../../domain/repositories/permission.repository';
-import type { PermissionRepository } from '../../domain/repositories/permission.repository';
+import { PERMISSION_REPOSITORY } from '@/permissions/domain/repositories/permission.repository';
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 @Injectable()

@@ -1,4 +1,4 @@
-import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
+import { type RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
 
 export const REFRESH_TOKEN_REPOSITORY = Symbol('REFRESH_TOKEN_REPOSITORY');
 

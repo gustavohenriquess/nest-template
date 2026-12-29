@@ -1,5 +1,5 @@
-import { ExecutionContext, CallHandler } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { type ExecutionContext, type CallHandler } from '@nestjs/common';
+import { type Reflector } from '@nestjs/core';
 import { of } from 'rxjs';
 import { TransformInterceptor } from './transform.interceptor';
 import { formatSuccessResponse } from './transform-response.helper';
@@ -62,6 +62,20 @@ describe('TransformInterceptor', () => {
     (executionContext.getType as jest.Mock).mockReturnValue('rpc');
     interceptor.intercept(executionContext, callHandler).subscribe((result) => {
       expect(result).toBe('test-data');
+      done();
+    });
+  });
+
+  it('should unwrap { data, meta } returned by the handler (pagination)', (done) => {
+    const pagination = { page: 1, limit: 10, total: 2, totalPages: 1 };
+    (callHandler.handle as jest.Mock).mockReturnValue(
+      of({ data: ['a', 'b'], meta: { pagination } }),
+    );
+    interceptor.intercept(executionContext, callHandler).subscribe((result) => {
+      expect(result).toMatchObject({
+        data: ['a', 'b'],
+        meta: { pagination, count: 2, path: '/test-path' },
+      });
       done();
     });
   });

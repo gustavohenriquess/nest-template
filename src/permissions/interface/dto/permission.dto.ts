@@ -2,17 +2,17 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
-import { PERMISSION_SORT_FIELDS } from '../../domain/repositories/permission.repository';
-import { Permission } from '../../domain/entities/permission.entity';
+import { PERMISSION_SORT_FIELDS } from '@/permissions/domain/repositories/permission.repository';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
-export const createPermissionSchema = z.object({
+export const CreatePermissionSchema = z.object({
   name: z.string().min(3).max(255),
   description: z.string().optional().nullable(),
 });
 
-export const updatePermissionSchema = createPermissionSchema.partial();
+export const UpdatePermissionSchema = CreatePermissionSchema.partial();
 
-@UseZodSchema(createPermissionSchema)
+@UseZodSchema(CreatePermissionSchema)
 export class CreatePermissionDto {
   @ApiProperty()
   name!: string;
@@ -21,7 +21,7 @@ export class CreatePermissionDto {
   description?: string | null;
 }
 
-@UseZodSchema(updatePermissionSchema)
+@UseZodSchema(UpdatePermissionSchema)
 export class UpdatePermissionDto {
   @ApiPropertyOptional()
   name?: string;
