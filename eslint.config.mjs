@@ -31,6 +31,16 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'warn',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       "prettier/prettier": ["error", { endOfLine: "auto" }],
+      // With emitDecoratorMetadata the rule leaves imports used in decorated
+      // signatures (constructor injection) as value imports
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+    },
+  },
+  // Controllers declare what each handler returns, so the HTTP contract is explicit
+  {
+    files: ['src/**/interface/controllers/*.controller.ts'],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': ['error', { allowExpressions: true }],
     },
   },
   // Module dependencies go one way (ADR 0001, AD-006): Auth -> Users -> core

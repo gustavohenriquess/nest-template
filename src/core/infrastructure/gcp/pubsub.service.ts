@@ -1,5 +1,5 @@
-import { PinoLogger } from 'nestjs-pino';
-import { PubSub, Topic, Message } from '@google-cloud/pubsub';
+import { type PinoLogger } from 'nestjs-pino';
+import { PubSub, type Topic, type Message } from '@google-cloud/pubsub';
 
 export class PubSubService {
   private pubsub: PubSub;

@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import { ZodSchema } from 'zod';
+import { type ZodSchema } from 'zod';
 
 export const ZOD_SCHEMA_KEY = 'zod:schema';
 

@@ -1,4 +1,4 @@
-import { Session } from '@/auth/domain/entities/session.entity';
+import { type Session } from '@/auth/domain/entities/session.entity';
 
 export const SESSION_REPOSITORY = Symbol('SESSION_REPOSITORY');
 

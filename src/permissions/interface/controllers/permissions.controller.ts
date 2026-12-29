@@ -78,7 +78,9 @@ export class PermissionsController {
     description: 'Permission already exists',
     type: ErrorResponseDto,
   })
-  async create(@Body() createPermissionDto: CreatePermissionDto) {
+  async create(
+    @Body() createPermissionDto: CreatePermissionDto,
+  ): Promise<PermissionResponseDto> {
     return new PermissionResponseDto(
       await this.createPermissionUseCase.execute(createPermissionDto),
     );
@@ -88,7 +90,9 @@ export class PermissionsController {
   @Cache('permissions')
   @ApiOperation({ summary: 'Get paginated list of permissions' })
   @ApiPaginatedResponse(PermissionResponseDto)
-  async findAll(@Query() query: PermissionsQueryDto) {
+  async findAll(
+    @Query() query: PermissionsQueryDto,
+  ): Promise<PaginatedResponseDto<PermissionResponseDto>> {
     const { items, total } = await this.getPermissionsUseCase.execute(
       query.page,
       query.limit,
@@ -111,7 +115,7 @@ export class PermissionsController {
     description: 'Permission not found',
     type: ErrorResponseDto,
   })
-  async findOne(@Param() { id }: UuidParamDto) {
+  async findOne(@Param() { id }: UuidParamDto): Promise<PermissionResponseDto> {
     return new PermissionResponseDto(
       await this.getPermissionUseCase.execute(id),
     );
@@ -134,7 +138,7 @@ export class PermissionsController {
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updatePermissionDto: UpdatePermissionDto,
-  ) {
+  ): Promise<PermissionResponseDto> {
     return new PermissionResponseDto(
       await this.updatePermissionUseCase.execute(id, updatePermissionDto),
     );
@@ -155,7 +159,7 @@ export class PermissionsController {
     description: 'Permission is in use',
     type: ErrorResponseDto,
   })
-  async remove(@Param() { id }: UuidParamDto) {
+  async remove(@Param() { id }: UuidParamDto): Promise<void> {
     await this.deletePermissionUseCase.execute(id);
   }
 }

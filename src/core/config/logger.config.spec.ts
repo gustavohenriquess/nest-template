@@ -1,4 +1,4 @@
-import { Params } from 'nestjs-pino';
+import { type Params } from 'nestjs-pino';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '../infrastructure/context/request-context';
 

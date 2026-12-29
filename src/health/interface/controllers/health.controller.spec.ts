@@ -1,11 +1,11 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
   MemoryHealthIndicator,
-  HealthCheckResult,
+  type HealthCheckResult,
 } from '@nestjs/terminus';
 import {
   HEALTH_INTEGRATIONS,

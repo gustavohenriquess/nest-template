@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { User, type UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('PrismaUserRepository', () => {

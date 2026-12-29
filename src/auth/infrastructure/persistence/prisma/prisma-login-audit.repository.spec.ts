@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
-import { LoginAuditData } from '@/auth/domain/repositories';
+import { type LoginAuditData } from '@/auth/domain/repositories';
 import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
 
 describe('PrismaLoginAuditRepository', () => {

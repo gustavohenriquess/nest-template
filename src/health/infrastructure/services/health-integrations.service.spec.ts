@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { HealthIntegrationsService } from './health-integrations.service';
 import { PrismaHealthIndicator } from '../indicators/prisma.health-indicator';
 import { PubSubHealthIndicator } from '../indicators/pubsub.health-indicator';

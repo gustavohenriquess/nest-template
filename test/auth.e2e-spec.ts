@@ -5,7 +5,7 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
-import { INestApplication } from '@nestjs/common';
+import { type INestApplication } from '@nestjs/common';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 import { waitFor } from './utils/wait-for';
 

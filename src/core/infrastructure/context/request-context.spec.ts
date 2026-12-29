@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { type Request, type Response } from 'express';
 import { RequestContext } from './request-context';
 import { CorrelationIdMiddleware } from '../middleware/correlation-id.middleware';
 import { loggerConfig } from '../../config/logger.config';

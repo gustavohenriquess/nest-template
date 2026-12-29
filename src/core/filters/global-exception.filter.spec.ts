@@ -1,7 +1,7 @@
-import { HttpException, HttpStatus, ArgumentsHost } from '@nestjs/common';
-import { Request, Response } from 'express';
+import { HttpException, HttpStatus, type ArgumentsHost } from '@nestjs/common';
+import { type Request, type Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { PinoLogger } from 'nestjs-pino';
+import { type PinoLogger } from 'nestjs-pino';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
   NotFoundError,

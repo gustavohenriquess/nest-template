@@ -1,4 +1,4 @@
-import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { type Permission } from '@/permissions/domain/entities/permission.entity';
 
 export const ADMIN_ROLE_NAME = 'ADMIN';
 

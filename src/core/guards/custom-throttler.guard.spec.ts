@@ -1,12 +1,12 @@
 /* eslint-disable @typescript-eslint/unbound-method */
-import { ExecutionContext } from '@nestjs/common';
+import { type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { CustomThrottlerGuard } from './custom-throttler.guard';
 import {
   ThrottlerStorage,
-  ThrottlerRequest,
-  ThrottlerLimitDetail,
+  type ThrottlerRequest,
+  type ThrottlerLimitDetail,
   getOptionsToken,
 } from '@nestjs/throttler';
 import {

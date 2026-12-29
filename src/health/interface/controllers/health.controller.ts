@@ -13,6 +13,7 @@ import {
   HealthCheckService,
   HealthCheck,
   MemoryHealthIndicator,
+  type HealthCheckResult,
 } from '@nestjs/terminus';
 import {
   HEALTH_INTEGRATIONS,
@@ -68,7 +69,7 @@ export class HealthController {
     type: ErrorResponseDto,
   })
   @ResponseMeta({ module: 'health', severity: 'low' })
-  handle() {
+  handle(): Promise<HealthCheckResult> {
     return this.health.check([
       () => this.memory.checkHeap('memory_heap', this.heapLimitBytes),
       () => this.memory.checkRSS('memory_rss', this.rssLimitBytes),
@@ -93,7 +94,7 @@ export class HealthController {
   })
   @ApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @ResponseMeta({ module: 'health', severity: 'high' })
-  async handleIntegrations() {
+  async handleIntegrations(): Promise<HealthCheckResult> {
     return this.health.check(this.integrations.getIndicators());
   }
 }

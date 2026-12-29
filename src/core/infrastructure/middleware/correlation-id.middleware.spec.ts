@@ -2,7 +2,7 @@ import {
   CorrelationIdMiddleware,
   getCorrelationId,
 } from './correlation-id.middleware';
-import { Request, Response, NextFunction } from 'express';
+import { type Request, type Response, type NextFunction } from 'express';
 import { trace } from '@opentelemetry/api';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 

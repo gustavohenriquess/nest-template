@@ -1,5 +1,5 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { getLoggerToken, PinoLogger } from 'nestjs-pino';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { PubSubHealthIndicator } from './pubsub.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';

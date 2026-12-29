@@ -1,4 +1,4 @@
-import { PinoLogger } from 'nestjs-pino';
+import { type PinoLogger } from 'nestjs-pino';
 import { PrismaService } from './prisma.service';
 
 // Mocking pg

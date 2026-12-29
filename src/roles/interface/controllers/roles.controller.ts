@@ -83,7 +83,7 @@ export class RolesController {
     description: 'Role already exists',
     type: ErrorResponseDto,
   })
-  async create(@Body() createRoleDto: CreateRoleDto) {
+  async create(@Body() createRoleDto: CreateRoleDto): Promise<RoleResponseDto> {
     return new RoleResponseDto(
       await this.createRoleUseCase.execute(createRoleDto),
     );
@@ -93,7 +93,9 @@ export class RolesController {
   @Cache('roles')
   @ApiOperation({ summary: 'Get paginated list of roles' })
   @ApiPaginatedResponse(RoleResponseDto)
-  async findAll(@Query() query: RolesQueryDto) {
+  async findAll(
+    @Query() query: RolesQueryDto,
+  ): Promise<PaginatedResponseDto<RoleResponseDto>> {
     const { items, total } = await this.getRolesUseCase.execute(
       query.page,
       query.limit,
@@ -116,7 +118,7 @@ export class RolesController {
     description: 'Role not found',
     type: ErrorResponseDto,
   })
-  async findOne(@Param() { id }: UuidParamDto) {
+  async findOne(@Param() { id }: UuidParamDto): Promise<RoleResponseDto> {
     return new RoleResponseDto(await this.getRoleUseCase.execute(id));
   }
 
@@ -137,7 +139,7 @@ export class RolesController {
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updateRoleDto: UpdateRoleDto,
-  ) {
+  ): Promise<RoleResponseDto> {
     return new RoleResponseDto(
       await this.updateRoleUseCase.execute(id, updateRoleDto),
     );
@@ -163,7 +165,7 @@ export class RolesController {
     description: 'Role is in use',
     type: ErrorResponseDto,
   })
-  async remove(@Param() { id }: UuidParamDto) {
+  async remove(@Param() { id }: UuidParamDto): Promise<void> {
     await this.deleteRoleUseCase.execute(id);
   }
 }

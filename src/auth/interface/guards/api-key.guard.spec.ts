@@ -1,6 +1,6 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Reflector } from '@nestjs/core';
+import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { type ConfigService } from '@nestjs/config';
+import { type Reflector } from '@nestjs/core';
 import { ApiKeyGuard } from './api-key.guard';
 
 describe('ApiKeyGuard', () => {

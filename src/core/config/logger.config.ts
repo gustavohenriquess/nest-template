@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { Params } from 'nestjs-pino';
+import { type Params } from 'nestjs-pino';
 import { RequestContext } from '../infrastructure/context/request-context';
 import { getCorrelationId } from '../infrastructure/middleware/correlation-id.middleware';
 import { isOtelEnabled } from './otel.config';

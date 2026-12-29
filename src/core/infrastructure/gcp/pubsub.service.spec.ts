@@ -1,4 +1,4 @@
-import { PinoLogger } from 'nestjs-pino';
+import { type PinoLogger } from 'nestjs-pino';
 import { PubSubService } from './pubsub.service';
 
 jest.mock('@google-cloud/pubsub', () => {

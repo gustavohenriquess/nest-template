@@ -1,5 +1,5 @@
-import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PinoLogger } from 'nestjs-pino';
+import { type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { type PinoLogger } from 'nestjs-pino';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';

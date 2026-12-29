@@ -59,7 +59,11 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
-  private getBaseCookieOptions() {
+  private getBaseCookieOptions(): {
+    httpOnly: boolean;
+    secure: boolean;
+    sameSite: 'lax';
+  } {
     return {
       httpOnly: true,
       secure: this.configService.get<string>('NODE_ENV') === 'production',
@@ -130,7 +134,7 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ) {
+  ): Promise<AuthTokensResponseDto> {
     const rawUserAgent = req.headers['user-agent'];
     const rawDeviceName = req.headers['x-device-name'];
     const deviceName =
@@ -167,7 +171,7 @@ export class AuthController {
     @Body() dto: RefreshTokenDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ) {
+  ): Promise<AuthTokensResponseDto> {
     const refreshToken = this.resolveRefreshToken(dto, req);
 
     if (!refreshToken) {
