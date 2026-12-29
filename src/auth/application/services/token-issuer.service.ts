@@ -8,7 +8,7 @@ import {
   type RefreshTokenRepository,
   type RefreshTokenRotationInput,
 } from '@/auth/domain/repositories';
-import { User } from '@/users/domain/user.entity';
+import { User } from '@/users/domain/entities/user.entity';
 import {
   ACCESS_TOKEN_TTL_MS,
   REFRESH_TOKEN_TTL_MS,

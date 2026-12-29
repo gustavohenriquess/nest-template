@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { USER_REPOSITORY } from './domain/user.repository';
+import { USER_REPOSITORY } from './domain/repositories/user.repository';
 import { PrismaUserRepository } from './infrastructure/persistence/prisma/prisma-user.repository';
 import { PASSWORD_HASHER } from './domain/password-hasher';
 import { Argon2PasswordHasher } from './infrastructure/crypto/argon2-password-hasher';

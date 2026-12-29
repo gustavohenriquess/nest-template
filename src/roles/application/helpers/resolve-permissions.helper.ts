@@ -1,6 +1,6 @@
 import { NotFoundError } from '@/core/errors/domain.error';
-import type { Permission } from '@/permissions/domain/permission.entity';
-import type { PermissionRepository } from '@/permissions/domain/permission.repository';
+import type { Permission } from '@/permissions/domain/entities/permission.entity';
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 
 /**
  * Loads the permissions to attach to a role, failing if any ID does not exist.

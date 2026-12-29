@@ -14,11 +14,11 @@ import {
   PASSWORD_HASHER,
   PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { User, UserStatus } from '@/users/domain/user.entity';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   UserRepository,
-} from '@/users/domain/user.repository';
+} from '@/users/domain/repositories/user.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   RefreshTokenRepository,

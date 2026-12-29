@@ -4,7 +4,7 @@ import { UserDeletedListener } from './user-deleted.listener';
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
 import { UserDeletedEvent } from '@/users/domain/events/user-deleted.event';
 import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
-import { USER_REPOSITORY } from '@/users/domain/user.repository';
+import { USER_REPOSITORY } from '@/users/domain/repositories/user.repository';
 import { EventsModule } from '@/core/infrastructure/events/events.module';
 
 describe('UserDeletedListener', () => {

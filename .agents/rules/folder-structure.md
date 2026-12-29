@@ -7,8 +7,13 @@ Abaixo está o esqueleto padrão que deve ser replicado para cada novo módulo:
 ```text
 src/nome-do-modulo/
 ├── domain/
-│   ├── nome.entity.ts          # Regras de negócio puras e estado da entidade
-│   └── nome.repository.ts      # Interface do repositório (Contrato)
+│   ├── entities/
+│   │   └── nome.entity.ts      # Regras de negócio puras e estado da entidade
+│   ├── repositories/
+│   │   └── nome.repository.ts  # Interface do repositório (Contrato)
+│   ├── events/                 # Eventos de domínio (só se o módulo publicar algum)
+│   │   └── nome-criado.event.ts
+│   └── nome.ts                 # Outros tipos/portas do domínio (ex.: password-hasher.ts)
 │
 ├── application/
 │   ├── use-cases/
@@ -31,7 +36,7 @@ src/nome-do-modulo/
 
 ### Regras Restritas por Camada:
 
-1. **`domain/`**: Nenhuma dependência externa, de banco de dados (Prisma) ou de protocolo HTTP deve existir aqui. Apenas regras de negócio limpas e o contrato de persistência.
+1. **`domain/`**: Nenhuma dependência externa, de banco de dados (Prisma) ou de protocolo HTTP deve existir aqui. Apenas regras de negócio limpas e o contrato de persistência. Entidades vão em `domain/entities/`, contratos de repositório em `domain/repositories/` e eventos em `domain/events/`, mesmo quando o módulo tem um arquivo só de cada tipo; outros tipos e portas do domínio ficam soltos em `domain/`.
 2. **`application/`**: Implementa o fluxo da aplicação. Cada ação de negócio é um arquivo UseCase isolado. Injeta o repositório através do contrato (interface), e não da classe concreta.
 3. **`interface/`**: Não deve conter regras de negócio, apenas recebimento da requisição HTTP, validação de Zod (DTO), passagem de dados para o UseCase e formatação da resposta.
 4. **`infrastructure/`**: Centraliza o código acoplado à tecnologia (Prisma, APIs externas). É a única camada que "conhece" a estrutura do banco de dados e mapeia dados do Prisma para o `domain`.

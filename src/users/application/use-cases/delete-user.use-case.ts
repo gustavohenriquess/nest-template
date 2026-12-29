@@ -2,7 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/user.repository';
+} from '../../domain/repositories/user.repository';
 import { UserDeletedEvent } from '../../domain/events/user-deleted.event';
 import { NotFoundError } from '@/core/errors/domain.error';
 import {

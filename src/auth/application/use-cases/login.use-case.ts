@@ -10,7 +10,7 @@ import {
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '@/users/domain/user.repository';
+} from '@/users/domain/repositories/user.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,

@@ -9,8 +9,8 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   UserRepository,
   UserSortField,
-} from '../../../domain/user.repository';
-import { User, UserStatus } from '../../../domain/user.entity';
+} from '../../../domain/repositories/user.repository';
+import { User, UserStatus } from '../../../domain/entities/user.entity';
 
 @Injectable()
 export class PrismaUserRepository implements UserRepository {

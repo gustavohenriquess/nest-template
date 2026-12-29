@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { ROLE_REPOSITORY } from '../../domain/role.repository';
-import type { RoleRepository } from '../../domain/role.repository';
-import { ADMIN_ROLE_NAME } from '../../domain/role.entity';
+import { ROLE_REPOSITORY } from '../../domain/repositories/role.repository';
+import type { RoleRepository } from '../../domain/repositories/role.repository';
+import { ADMIN_ROLE_NAME } from '../../domain/entities/role.entity';
 import {
   BusinessRuleError,
   ConflictError,

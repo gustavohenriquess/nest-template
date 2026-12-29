@@ -20,8 +20,8 @@ import { Session } from '@/auth/domain/entities/session.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '@/users/domain/user.repository';
-import { User, UserStatus } from '@/users/domain/user.entity';
+} from '@/users/domain/repositories/user.repository';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';

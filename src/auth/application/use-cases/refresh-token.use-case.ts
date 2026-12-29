@@ -19,7 +19,7 @@ import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '@/users/domain/user.repository';
+} from '@/users/domain/repositories/user.repository';
 import {
   ACCESS_TOKEN_TTL_MS,
   SESSION_TTL_MS,

@@ -2,7 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaPermissionRepository } from './prisma-permission.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { Permission } from '../../../domain/permission.entity';
+import { Permission } from '../../../domain/entities/permission.entity';
 
 describe('PrismaPermissionRepository', () => {
   let repository: PrismaPermissionRepository;

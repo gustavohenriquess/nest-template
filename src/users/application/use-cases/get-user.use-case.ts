@@ -1,9 +1,9 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { User } from '../../domain/user.entity';
+import type { User } from '../../domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/user.repository';
+} from '../../domain/repositories/user.repository';
 import { NotFoundError } from '@/core/errors/domain.error';
 @Injectable()
 export class GetUserUseCase {

@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
-import { PERMISSION_SORT_FIELDS } from '../../domain/permission.repository';
-import { Permission } from '../../domain/permission.entity';
+import { PERMISSION_SORT_FIELDS } from '../../domain/repositories/permission.repository';
+import { Permission } from '../../domain/entities/permission.entity';
 
 export const createPermissionSchema = z.object({
   name: z.string().min(3).max(255),

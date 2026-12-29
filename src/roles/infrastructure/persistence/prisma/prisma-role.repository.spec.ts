@@ -2,8 +2,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaRoleRepository } from './prisma-role.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { Role } from '../../../domain/role.entity';
-import { Permission } from '@/permissions/domain/permission.entity';
+import { Role } from '../../../domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 describe('PrismaRoleRepository', () => {
   let repository: PrismaRoleRepository;

@@ -3,12 +3,12 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { User } from '../../domain/user.entity';
+import type { User } from '../../domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
   type UserSortField,
-} from '../../domain/user.repository';
+} from '../../domain/repositories/user.repository';
 
 @Injectable()
 export class GetUsersUseCase {

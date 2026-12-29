@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { type RefreshTokenRepository } from '@/auth/domain/repositories';
-import { User, UserStatus } from '@/users/domain/user.entity';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { TokenIssuerService } from './token-issuer.service';
 
 describe('TokenIssuerService', () => {
