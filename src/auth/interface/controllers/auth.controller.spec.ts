@@ -32,7 +32,10 @@ describe('AuthController', () => {
     exp: 1800000000,
   };
 
+  let config: Record<string, unknown>;
+
   beforeEach(async () => {
+    config = {};
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
@@ -42,7 +45,10 @@ describe('AuthController', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn((key: string) => config[key]) },
+        },
       ],
     }).compile();
 
@@ -118,10 +124,38 @@ describe('AuthController', () => {
       'refreshToken',
       expect.objectContaining({ path: '/' }),
     );
+    // AUTH_REFRESH_TOKEN_IN_BODY is off by default: the cookie carries it
+    expect(result).toEqual({ accessToken: 'jwt-token' });
+  });
+
+  it('should also return the refresh token in the login body when AUTH_REFRESH_TOKEN_IN_BODY is on', async () => {
+    config.AUTH_REFRESH_TOKEN_IN_BODY = true;
+    loginUseCase.execute.mockResolvedValue({
+      accessToken: 'jwt-token',
+      refreshToken: 'refresh-token',
+      accessTokenExpiresAt: new Date(),
+      refreshTokenExpiresAt: new Date(),
+    });
+    const mockResponse = {
+      cookie: jest.fn(),
+      clearCookie: jest.fn(),
+    } as unknown as Response;
+
+    const result = await controller.login(
+      { email: 'test@example.com', password: 'password123' },
+      { headers: {} } as unknown as Request,
+      mockResponse,
+    );
+
     expect(result).toEqual({
       accessToken: 'jwt-token',
       refreshToken: 'refresh-token',
     });
+    expect(mockResponse.cookie).toHaveBeenCalledWith(
+      'refreshToken',
+      'refresh-token',
+      expect.objectContaining({ httpOnly: true }),
+    );
   });
 
   it('should normalize missing metadata and prefer dto.deviceName', async () => {
@@ -153,7 +187,8 @@ describe('AuthController', () => {
   });
 
   describe('refresh', () => {
-    it('should refresh tokens using body refreshToken and forward metadata', async () => {
+    it('should refresh tokens using body refreshToken and forward metadata when AUTH_REFRESH_TOKEN_IN_BODY is on', async () => {
+      config.AUTH_REFRESH_TOKEN_IN_BODY = true;
       refreshTokenUseCase.execute.mockResolvedValue({
         accessToken: 'new-jwt-token',
         refreshToken: 'new-refresh-token',
@@ -185,6 +220,50 @@ describe('AuthController', () => {
         accessToken: 'new-jwt-token',
         refreshToken: 'new-refresh-token',
       });
+    });
+
+    it('should ignore the body refreshToken and use the cookie when AUTH_REFRESH_TOKEN_IN_BODY is off', async () => {
+      refreshTokenUseCase.execute.mockResolvedValue({
+        accessToken: 'new-jwt-token',
+        refreshToken: 'new-refresh-token',
+        accessTokenExpiresAt: new Date(),
+        refreshTokenExpiresAt: new Date(),
+      });
+      const mockRequest = {
+        cookies: { refreshToken: 'cookie-refresh-token' },
+      } as unknown as Request;
+      const mockResponse = {
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as unknown as Response;
+
+      const result = await controller.refresh(
+        { refreshToken: 'body-refresh-token' },
+        mockRequest,
+        mockResponse,
+      );
+
+      expect(refreshTokenUseCase.execute).toHaveBeenCalledWith(
+        'cookie-refresh-token',
+        { ipAddress: null, userAgent: null },
+      );
+      expect(result).toEqual({ accessToken: 'new-jwt-token' });
+    });
+
+    it('should reject a body-only refreshToken when AUTH_REFRESH_TOKEN_IN_BODY is off', async () => {
+      const mockResponse = {
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as unknown as Response;
+
+      await expect(
+        controller.refresh(
+          { refreshToken: 'body-refresh-token' },
+          { cookies: {} } as unknown as Request,
+          mockResponse,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(refreshTokenUseCase.execute).not.toHaveBeenCalled();
     });
 
     it('should fall back to refreshToken cookie when body is empty', async () => {
@@ -226,7 +305,8 @@ describe('AuthController', () => {
   });
 
   describe('logout', () => {
-    it('should extract Bearer accessToken and body refreshToken and clear cookies', async () => {
+    it('should extract Bearer accessToken and body refreshToken and clear cookies when AUTH_REFRESH_TOKEN_IN_BODY is on', async () => {
+      config.AUTH_REFRESH_TOKEN_IN_BODY = true;
       logoutUseCase.execute.mockResolvedValue(undefined);
       const mockRequest = {
         cookies: {},
@@ -253,6 +333,26 @@ describe('AuthController', () => {
         'refreshToken',
         expect.objectContaining({ path: '/' }),
       );
+    });
+
+    it('should ignore the body refreshToken on logout when AUTH_REFRESH_TOKEN_IN_BODY is off', async () => {
+      logoutUseCase.execute.mockResolvedValue(undefined);
+      const mockRequest = {
+        cookies: { refreshToken: 'cookie-refresh' },
+        headers: {},
+      } as unknown as Request;
+      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+
+      await controller.logout(
+        { refreshToken: 'body-refresh' },
+        mockRequest,
+        mockResponse,
+      );
+
+      expect(logoutUseCase.execute).toHaveBeenCalledWith({
+        accessToken: undefined,
+        refreshToken: 'cookie-refresh',
+      });
     });
 
     it('should extract accessToken and refreshToken from cookies', async () => {

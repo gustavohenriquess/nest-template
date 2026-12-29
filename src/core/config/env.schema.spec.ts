@@ -108,6 +108,18 @@ describe('envSchema', () => {
     );
   });
 
+  it('should keep AUTH_REFRESH_TOKEN_IN_BODY off by default and for the string "false"', () => {
+    expect(validate(validConfig).AUTH_REFRESH_TOKEN_IN_BODY).toBe(false);
+    expect(
+      validate({ ...validConfig, AUTH_REFRESH_TOKEN_IN_BODY: 'false' })
+        .AUTH_REFRESH_TOKEN_IN_BODY,
+    ).toBe(false);
+    expect(
+      validate({ ...validConfig, AUTH_REFRESH_TOKEN_IN_BODY: 'true' })
+        .AUTH_REFRESH_TOKEN_IN_BODY,
+    ).toBe(true);
+  });
+
   it('should throw error on missing required fields', () => {
     const invalidEnv = {};
     expect(() => validate(invalidEnv)).toThrow('Invalid environment variables');

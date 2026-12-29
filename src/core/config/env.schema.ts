@@ -46,6 +46,9 @@ const envObjectSchema = z.object({
   // Access token (JWT) and refresh token / session lifetimes
   AUTH_ACCESS_TOKEN_TTL: durationMsFromEnv('15m'),
   AUTH_REFRESH_TOKEN_TTL: durationMsFromEnv('7d'),
+  // Also return and accept the refresh token in the body (clients without
+  // cookies). Off: only the HttpOnly cookie carries it
+  AUTH_REFRESH_TOKEN_IN_BODY: booleanFromEnv(),
   AUTH_MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).default(5),
   // A refresh token rotated less than this many seconds ago is still accepted
   // (parallel tabs) instead of revoking the whole family; 0 turns it off

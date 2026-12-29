@@ -1,9 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AuthTokensResponseDto {
-  @ApiProperty({ description: 'JWT access token (15 minutes)' })
+  @ApiProperty({
+    description:
+      'JWT access token (AUTH_ACCESS_TOKEN_TTL, 15 minutes by default)',
+  })
   accessToken!: string;
 
-  @ApiProperty({ description: 'Opaque refresh token (7 days, single use)' })
-  refreshToken!: string;
+  @ApiPropertyOptional({
+    description:
+      'Opaque single-use refresh token (AUTH_REFRESH_TOKEN_TTL, 7 days by default). Returned only when AUTH_REFRESH_TOKEN_IN_BODY=true; otherwise it is only in the HttpOnly refreshToken cookie',
+  })
+  refreshToken?: string;
 }

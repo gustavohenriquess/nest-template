@@ -30,6 +30,8 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    # the blacklist entries; the refresh token must outlive the access token
    AUTH_ACCESS_TOKEN_TTL=15m
    AUTH_REFRESH_TOKEN_TTL=7d
+   # Optional: return and accept the refresh token in the body (see below)
+   AUTH_REFRESH_TOKEN_IN_BODY=false
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -110,6 +112,24 @@ getProfile(@CurrentUser() user: UserSession) {
     roles: user.roles,
   };
 }
+```
+
+## Refresh Token Transport
+
+`POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` set two `HttpOnly` cookies: `accessToken` and `refreshToken` (the latter scoped to `Path=/api/v1/auth`, so the browser only sends it to the auth routes).
+
+| `AUTH_REFRESH_TOKEN_IN_BODY` | Response body of login/refresh | Where refresh/logout read the refresh token |
+|---|---|---|
+| `false` (default) | `{ accessToken }` | `refreshToken` cookie only; a `refreshToken` in the body is ignored |
+| `true` | `{ accessToken, refreshToken }` | `refreshToken` in the body, then the cookie |
+
+Keep it off for browsers: a refresh token that JavaScript can read loses the protection of the `HttpOnly` cookie, and ignoring the body when the flag is off keeps that surface closed (a stolen token cannot be replayed through the body either). Turn it on only for clients that cannot keep cookies (for example native mobile apps), which then store the token themselves. Only the string `true` (any case) turns it on; `false` or unset keeps it off.
+
+```bash
+# Browser (default): the cookie jar carries the refresh token
+curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
+  -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
+curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
 ## Generating a JWT for Development
