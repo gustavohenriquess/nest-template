@@ -1,10 +1,16 @@
 import { type ConfigService } from '@nestjs/config';
 import { type JwtService } from '@nestjs/jwt';
+import { type AuthTokenTtl } from '@/auth/domain/auth-token-ttl';
 import { type RefreshTokenRepository } from '@/auth/domain/repositories';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { TokenIssuerService } from './token-issuer.service';
 
 describe('TokenIssuerService', () => {
+  const tokenTtl: AuthTokenTtl = {
+    accessTokenMs: 5 * 60 * 1000,
+    refreshTokenMs: 2 * 60 * 60 * 1000,
+  };
+
   const buildUser = () =>
     new User({
       id: 'user-1',
@@ -66,6 +72,7 @@ describe('TokenIssuerService', () => {
       jwtService,
       configService,
       refreshTokenRepository,
+      tokenTtl,
     ).issue({
       user: buildUser(),
       sessionId: 'session-1',
@@ -102,6 +109,7 @@ describe('TokenIssuerService', () => {
       jwtService,
       configService,
       refreshTokenRepository,
+      tokenTtl,
     ).issue({
       user: buildUser(),
       sessionId: 'session-2',
@@ -129,6 +137,7 @@ describe('TokenIssuerService', () => {
       jwtService,
       configService,
       refreshTokenRepository,
+      tokenTtl,
     ).issue({
       user: buildUser(),
       sessionId: 'session-2',
@@ -140,7 +149,7 @@ describe('TokenIssuerService', () => {
     expect(signedPayload).not.toHaveProperty('constructor.prototype.perms');
   });
 
-  it('falls back to default access token TTL when exp is missing', async () => {
+  it('falls back to the configured access token TTL when exp is missing', async () => {
     const { jwtService, configService, refreshTokenRepository, decodeMock } =
       createMocks();
     decodeMock.mockReturnValue(null);
@@ -150,19 +159,24 @@ describe('TokenIssuerService', () => {
       jwtService,
       configService,
       refreshTokenRepository,
+      tokenTtl,
     ).issue({
       user: new User({ id: 'user-2', email: 'bob@example.com' }),
       sessionId: 'session-3',
     });
     const after = Date.now();
 
-    const expectedMin = before + 15 * 60 * 1000;
-    const expectedMax = after + 15 * 60 * 1000;
     expect(result.accessTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
-      expectedMin,
+      before + tokenTtl.accessTokenMs,
     );
     expect(result.accessTokenExpiresAt.getTime()).toBeLessThanOrEqual(
-      expectedMax,
+      after + tokenTtl.accessTokenMs,
+    );
+    expect(result.refreshTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + tokenTtl.refreshTokenMs,
+    );
+    expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      after + tokenTtl.refreshTokenMs,
     );
   });
 
@@ -175,6 +189,7 @@ describe('TokenIssuerService', () => {
       jwtService,
       configService,
       refreshTokenRepository,
+      tokenTtl,
     ).issue({
       user: buildUser(),
       sessionId: 'session-4',
@@ -203,6 +218,7 @@ describe('TokenIssuerService', () => {
         jwtService,
         configService,
         refreshTokenRepository,
+        tokenTtl,
       ).issue({
         user: buildUser(),
         sessionId: 'session-5',

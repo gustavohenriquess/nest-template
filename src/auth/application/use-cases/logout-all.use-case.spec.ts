@@ -1,4 +1,5 @@
 import { Test, type TestingModule } from '@nestjs/testing';
+import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { LogoutAllUseCase } from './logout-all.use-case';
 import {
   BLACKLIST_REPOSITORY,
@@ -55,6 +56,13 @@ describe('LogoutAllUseCase', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        {
+          provide: AUTH_TOKEN_TTL,
+          useValue: {
+            accessTokenMs: 15 * 60 * 1000,
+            refreshTokenMs: 7 * 24 * 60 * 60 * 1000,
+          },
+        },
         LogoutAllUseCase,
         { provide: SESSION_REPOSITORY, useValue: sessionRepository },
         {

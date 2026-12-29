@@ -9,6 +9,25 @@ const booleanFromEnv = () =>
     }, z.boolean())
     .default(false);
 
+const DURATION_UNIT_MS = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+} as const;
+
+// '15m', '7d', '3600s' or '2h' (a positive integer and a unit), parsed to ms
+const durationMsFromEnv = (defaultValue: string) =>
+  z
+    .string()
+    .regex(/^[1-9]\d*[smhd]$/, 'Use a positive integer and a unit: 15m, 7d')
+    .default(defaultValue)
+    .transform(
+      (value) =>
+        Number(value.slice(0, -1)) *
+        DURATION_UNIT_MS[value.slice(-1) as keyof typeof DURATION_UNIT_MS],
+    );
+
 const envObjectSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'production', 'test'])
@@ -24,6 +43,9 @@ const envObjectSchema = z.object({
     .min(10, 'JWT secret must be at least 10 characters long'),
   AUTH_ROLES_CLAIM_PATH: z.string().default('roles'),
   AUTH_PERMISSIONS_CLAIM_PATH: z.string().default('permissions'),
+  // Access token (JWT) and refresh token / session lifetimes
+  AUTH_ACCESS_TOKEN_TTL: durationMsFromEnv('15m'),
+  AUTH_REFRESH_TOKEN_TTL: durationMsFromEnv('7d'),
   AUTH_MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).default(5),
   // A refresh token rotated less than this many seconds ago is still accepted
   // (parallel tabs) instead of revoking the whole family; 0 turns it off
@@ -87,6 +109,14 @@ const envObjectSchema = z.object({
 });
 
 export const envSchema = envObjectSchema.superRefine((env, ctx) => {
+  if (env.AUTH_REFRESH_TOKEN_TTL <= env.AUTH_ACCESS_TOKEN_TTL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AUTH_REFRESH_TOKEN_TTL'],
+      message:
+        'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+    });
+  }
   const gcpEnabled =
     env.PUBSUB_ENABLED || env.BIGQUERY_ENABLED || env.STORAGE_ENABLED;
   if (gcpEnabled && !env.GCP_PRIMARY_PROJECT_ID) {

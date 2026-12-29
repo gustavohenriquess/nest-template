@@ -30,8 +30,8 @@ import {
 } from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 import {
-  ACCESS_TOKEN_TTL_MS,
-  SESSION_TTL_MS,
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
 } from '@/auth/domain/auth-token-ttl';
 
 const DEFAULT_MAX_ACTIVE_SESSIONS = 5;
@@ -66,6 +66,8 @@ export class LoginUseCase {
     private readonly eventPublisher: EventPublisher,
     @InjectPinoLogger(LoginUseCase.name)
     private readonly logger: PinoLogger,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   private emitAuditEvent(
@@ -133,7 +135,9 @@ export class LoginUseCase {
       const evictedIds = evictedSessions.map((session) =>
         session.id.toString(),
       );
-      const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+      const blacklistExpiresAt = new Date(
+        Date.now() + this.tokenTtl.accessTokenMs,
+      );
 
       await this.blacklistRepository.revokeMany(
         evictedSessions.flatMap((session) => [
@@ -164,7 +168,7 @@ export class LoginUseCase {
       deviceName: metadata?.deviceName ?? null,
       ipAddress: metadata?.ipAddress ?? null,
       userAgent: metadata?.userAgent ?? null,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
     });
 
     const {

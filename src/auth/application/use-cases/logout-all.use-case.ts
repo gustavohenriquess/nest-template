@@ -10,7 +10,10 @@ import {
   SESSION_REPOSITORY,
   type SessionRepository,
 } from '@/auth/domain/repositories';
-import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
+import {
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
+} from '@/auth/domain/auth-token-ttl';
 
 export interface LogoutAllInput {
   userId: string;
@@ -29,6 +32,8 @@ export class LogoutAllUseCase {
     private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(BLACKLIST_REPOSITORY)
     private readonly blacklistRepository: BlacklistRepository,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   async execute(input: LogoutAllInput): Promise<void> {
@@ -43,7 +48,9 @@ export class LogoutAllUseCase {
         )
       : activeSessions;
 
-    const fallbackExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+    const fallbackExpiresAt = new Date(
+      Date.now() + this.tokenTtl.accessTokenMs,
+    );
     const blacklistEntries = new Map<string, Date>();
 
     for (const session of targetSessions) {

@@ -25,6 +25,11 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    # Opcional: ajuste os caminhos baseados no seu Provedor de Identidade (ex: Microsoft, Google)
    AUTH_ROLES_CLAIM_PATH=roles
    AUTH_PERMISSIONS_CLAIM_PATH=permissions
+   # Opcional: duração dos tokens, inteiro positivo e unidade (s, m, h, d).
+   # Define o exp do JWT, a expiração da sessão/refresh token, os cookies e as
+   # entradas da blacklist; o refresh token precisa durar mais que o access token
+   AUTH_ACCESS_TOKEN_TTL=15m
+   AUTH_REFRESH_TOKEN_TTL=7d
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript

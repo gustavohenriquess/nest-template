@@ -25,6 +25,11 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    # Optional: adjust paths based on your Identity Provider (e.g., Microsoft Entra ID, Google)
    AUTH_ROLES_CLAIM_PATH=roles
    AUTH_PERMISSIONS_CLAIM_PATH=permissions
+   # Optional: token lifetimes, a positive integer and a unit (s, m, h, d).
+   # They drive the JWT exp, the session/refresh-token expiry, the cookies and
+   # the blacklist entries; the refresh token must outlive the access token
+   AUTH_ACCESS_TOKEN_TTL=15m
+   AUTH_REFRESH_TOKEN_TTL=7d
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript

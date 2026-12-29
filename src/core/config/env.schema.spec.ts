@@ -73,6 +73,41 @@ describe('envSchema', () => {
     ).toThrow('Invalid environment variables');
   });
 
+  it('should parse the auth token TTLs to ms, defaulting to 15m and 7d', () => {
+    const defaults = validate(validConfig);
+    expect(defaults.AUTH_ACCESS_TOKEN_TTL).toBe(15 * 60 * 1000);
+    expect(defaults.AUTH_REFRESH_TOKEN_TTL).toBe(7 * 24 * 60 * 60 * 1000);
+
+    const custom = validate({
+      ...validConfig,
+      AUTH_ACCESS_TOKEN_TTL: '90s',
+      AUTH_REFRESH_TOKEN_TTL: '12h',
+    });
+    expect(custom.AUTH_ACCESS_TOKEN_TTL).toBe(90 * 1000);
+    expect(custom.AUTH_REFRESH_TOKEN_TTL).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it.each(['15', '0m', '-5m', '1.5h', '10w', ''])(
+    'should reject the auth token TTL %p',
+    (value) => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_ACCESS_TOKEN_TTL: value }),
+      ).toThrow('Invalid environment variables');
+    },
+  );
+
+  it('should reject a refresh token TTL that does not outlive the access token', () => {
+    expect(() =>
+      validate({
+        ...validConfig,
+        AUTH_ACCESS_TOKEN_TTL: '1h',
+        AUTH_REFRESH_TOKEN_TTL: '60m',
+      }),
+    ).toThrow(
+      'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+    );
+  });
+
   it('should throw error on missing required fields', () => {
     const invalidEnv = {};
     expect(() => validate(invalidEnv)).toThrow('Invalid environment variables');

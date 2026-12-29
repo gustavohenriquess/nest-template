@@ -21,8 +21,8 @@ import {
   type UserRepository,
 } from '@/users/domain/repositories/user.repository';
 import {
-  ACCESS_TOKEN_TTL_MS,
-  SESSION_TTL_MS,
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
 } from '@/auth/domain/auth-token-ttl';
 
 export interface RefreshMetadata {
@@ -45,6 +45,8 @@ export class RefreshTokenUseCase {
     private readonly configService: ConfigService,
     @InjectPinoLogger(RefreshTokenUseCase.name)
     private readonly logger: PinoLogger,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   async execute(
@@ -92,7 +94,9 @@ export class RefreshTokenUseCase {
           ]),
         ]),
       );
-      const blacklistExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+      const blacklistExpiresAt = new Date(
+        Date.now() + this.tokenTtl.accessTokenMs,
+      );
 
       await this.blacklistRepository.revokeMany(
         jtisToBlacklist.map((jti) => ({ jti, expiresAt: blacklistExpiresAt })),
@@ -145,7 +149,7 @@ export class RefreshTokenUseCase {
             currentJti: newJti,
             ipAddress: metadata?.ipAddress ?? null,
             userAgent: metadata?.userAgent ?? null,
-            expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+            expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
           })
         ).id.toString();
 

@@ -1,4 +1,5 @@
 import { Test, type TestingModule } from '@nestjs/testing';
+import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { JwtService } from '@nestjs/jwt';
 import { getLoggerToken } from 'nestjs-pino';
 import { LogoutUseCase } from './logout.use-case';
@@ -85,6 +86,13 @@ describe('LogoutUseCase', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        {
+          provide: AUTH_TOKEN_TTL,
+          useValue: {
+            accessTokenMs: 15 * 60 * 1000,
+            refreshTokenMs: 7 * 24 * 60 * 60 * 1000,
+          },
+        },
         LogoutUseCase,
         { provide: BLACKLIST_REPOSITORY, useValue: blacklistRepository },
         {
