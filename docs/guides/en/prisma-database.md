@@ -33,6 +33,17 @@ For production deployment, the CI/CD pipeline or Docker entrypoint should run:
 npx prisma migrate deploy
 ```
 
+### Migration history reset (single `init`)
+The migration history was squashed into one `<timestamp>_init` migration (debt 96). It also renamed `User`, `Role` and `Permission` to `users`, `roles` and `permissions` (snake_case plural, like the other `auth` tables) and turned `login_audits.status` into the `auth."LoginAuditStatus"` enum (it replaces the old `CHECK`). Everything lives in the `auth` schema with foreign keys across modules (users, roles, permissions, sessions, tokens), so it stays one migration instead of one per module.
+
+**Breaking for existing databases:** a database created with the old migrations does not apply the `init`. Recreate it (this deletes its data), then migrate and seed:
+```bash
+# development database: only if you can lose its data
+npx prisma migrate reset   # drops, recreates and applies init
+npx prisma db seed
+```
+`npx prisma migrate resolve --applied <timestamp>_init` alone is **not** enough: it only marks the migration as applied, so the old table names and the text `status` column would stay and the app would fail. To keep data, export it before recreating and import it into the new tables (`User` -> `users`, `Role` -> `roles`, `Permission` -> `permissions`; `status` values are already `SUCCESS`/`FAILED`).
+
 ## E2E Testing with Prisma
 We use an isolated database environment for E2E tests to avoid corrupting development data.
 1. The `.env` variables point tests to a distinct schema or database.
