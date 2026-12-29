@@ -24,6 +24,23 @@ describe('RefreshToken Entity', () => {
     expect(token.expiresAt).toBe(expiresAt);
     expect(token.createdAt).toBeInstanceOf(Date);
     expect(token.isValid).toBe(true);
+    // Not rotated yet
+    expect(token.rotatedAt).toBeNull();
+  });
+
+  it('should expose rotatedAt when the token was revoked by rotation', () => {
+    const rotatedAt = new Date('2026-01-01T00:00:00.000Z');
+    const token = RefreshToken.create({
+      token: 'some-token-hash',
+      userId: 'user-123',
+      jti: 'jti-123',
+      isRevoked: true,
+      rotatedAt,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    expect(token.rotatedAt).toBe(rotatedAt);
+    expect(token.isValid).toBe(false);
   });
 
   it('should preserve provided createdAt and id when creating a refresh token', () => {

@@ -137,6 +137,32 @@ describe('LogoutUseCase', () => {
     );
   });
 
+  it('should ignore non-string sub/sid and a non-numeric exp in a verified access token', async () => {
+    jwtVerifyMock.mockReturnValue({
+      jti: 'jwt-jti-odd',
+      sub: 42,
+      sid: { id: 'session-1' },
+      exp: 'soon',
+    });
+
+    const before = Date.now();
+    await useCase.execute({ accessToken: 'raw-access-token' });
+
+    // No sid: only the jti is blacklisted, for the access token TTL
+    const [entries] = blacklistRevokeManyMock.mock.calls[0];
+    expect(entries).toHaveLength(1);
+    expect(entries[0].jti).toBe('jwt-jti-odd');
+    expect(entries[0].expiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
+    expect(blacklistIsRevokedMock).toHaveBeenCalledWith(
+      'jwt-jti-odd',
+      undefined,
+    );
+    expect(sessionRevokeMock).not.toHaveBeenCalled();
+    expect(sessionRevokeByCurrentJtiMock).toHaveBeenCalledWith('jwt-jti-odd');
+  });
+
   it('should fall back to revokeByCurrentJti/revokeByJti for legacy JWT without sid', async () => {
     const before = Date.now();
     await useCase.execute({ jti: 'legacy-jti' });

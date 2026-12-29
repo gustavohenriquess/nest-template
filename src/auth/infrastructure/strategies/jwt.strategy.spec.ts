@@ -116,6 +116,34 @@ describe('JwtStrategy', () => {
       });
     });
 
+    it('should wrap single-value role and permission claims in arrays', async () => {
+      const payload = {
+        sub: '123',
+        email: 'test@test.com',
+        roles: 'ADMIN',
+        permissions: 'users:read',
+      };
+      await RequestContext.run({ correlationId: 'c-1' }, async () => {
+        const result = await strategy.validate(payload);
+        expect(result.roles).toEqual(['ADMIN']);
+        expect(result.permissions).toEqual(['users:read']);
+      });
+    });
+
+    it('should drop empty single-value role and permission claims', async () => {
+      const payload = {
+        sub: '123',
+        email: 'test@test.com',
+        roles: '',
+        permissions: null,
+      };
+      await RequestContext.run({ correlationId: 'c-1' }, async () => {
+        const result = await strategy.validate(payload);
+        expect(result.roles).toEqual([]);
+        expect(result.permissions).toEqual([]);
+      });
+    });
+
     it('should set sid to undefined when payload.sid is not a string', async () => {
       const payload = { sub: '123', email: 'test@test.com', sid: 12345 };
       await RequestContext.run({ correlationId: 'c-1' }, async () => {
