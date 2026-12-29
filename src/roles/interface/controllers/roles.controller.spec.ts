@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import { RoleResponseDto } from '@/roles/interface/dto/role.dto';
@@ -47,15 +49,17 @@ describe('RolesController', () => {
   });
 
   it('should create a role', async () => {
-    createUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN' });
+    createUseCase.execute.mockResolvedValue(
+      Role.create({ name: 'ADMIN' }, new UniqueEntityId('1')),
+    );
     const result = await controller.create({ name: 'ADMIN' });
-    expect(result.id).toBe('1');
+    expect(result.id.toString()).toBe('1');
     expect(createUseCase.execute).toHaveBeenCalledWith({ name: 'ADMIN' });
   });
 
   it('should get roles', async () => {
     getListUseCase.execute.mockResolvedValue({
-      items: [{ id: '1', name: 'Test' }],
+      items: [Role.create({ name: 'Test' }, new UniqueEntityId('1'))],
       total: 11,
     });
     const result = await controller.findAll({
@@ -73,14 +77,18 @@ describe('RolesController', () => {
   });
 
   it('should get one role', async () => {
-    getOneUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN' });
+    getOneUseCase.execute.mockResolvedValue(
+      Role.create({ name: 'ADMIN' }, new UniqueEntityId('1')),
+    );
     const result = await controller.findOne({ id: '1' });
-    expect(result.id).toBe('1');
+    expect(result.id.toString()).toBe('1');
     expect(getOneUseCase.execute).toHaveBeenCalledWith('1');
   });
 
   it('should update a role', async () => {
-    updateUseCase.execute.mockResolvedValue({ id: '1', name: 'ADMIN_UPDATED' });
+    updateUseCase.execute.mockResolvedValue(
+      Role.create({ name: 'ADMIN_UPDATED' }, new UniqueEntityId('1')),
+    );
     const result = await controller.update(
       { id: '1' },
       { name: 'ADMIN_UPDATED' },

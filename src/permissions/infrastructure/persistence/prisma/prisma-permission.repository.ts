@@ -8,7 +8,12 @@ import type {
   PermissionRepository,
   PermissionSortField,
 } from '@/permissions/domain/repositories/permission.repository';
-import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { type Permission as PrismaPermission } from '@prisma/client';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  Permission,
+  type PermissionProps,
+} from '@/permissions/domain/entities/permission.entity';
 
 @Injectable()
 export class PrismaPermissionRepository implements PermissionRepository {
@@ -21,28 +26,28 @@ export class PrismaPermissionRepository implements PermissionRepository {
         description: permission.description,
       },
     });
-    return new Permission(record);
+    return toPermission(record);
   }
 
   async findById(id: string): Promise<Permission | null> {
     const record = await this.prisma.permission.findUnique({
       where: { id },
     });
-    return record ? new Permission(record) : null;
+    return record ? toPermission(record) : null;
   }
 
   async findByName(name: string): Promise<Permission | null> {
     const record = await this.prisma.permission.findUnique({
       where: { name },
     });
-    return record ? new Permission(record) : null;
+    return record ? toPermission(record) : null;
   }
 
   async findByIds(ids: string[]): Promise<Permission[]> {
     const permissions = await this.prisma.permission.findMany({
       where: { id: { in: ids } },
     });
-    return permissions.map((item) => new Permission(item));
+    return permissions.map(toPermission);
   }
 
   async findAll(
@@ -65,23 +70,23 @@ export class PrismaPermissionRepository implements PermissionRepository {
     ]);
 
     return {
-      items: permissions.map((item) => new Permission(item)),
+      items: permissions.map(toPermission),
       total,
     };
   }
 
   async update(
     id: string,
-    permission: Partial<Permission>,
+    data: Partial<Omit<PermissionProps, 'createdAt' | 'updatedAt'>>,
   ): Promise<Permission> {
     const record = await this.prisma.permission.update({
       where: { id },
       data: {
-        name: permission.name,
-        description: permission.description,
+        name: data.name,
+        description: data.description,
       },
     });
-    return new Permission(record);
+    return toPermission(record);
   }
 
   async deleteIfUnused(id: string): Promise<boolean> {
@@ -100,4 +105,8 @@ export class PrismaPermissionRepository implements PermissionRepository {
       return true;
     });
   }
+}
+
+function toPermission(record: PrismaPermission): Permission {
+  return Permission.create(record, new UniqueEntityId(record.id));
 }

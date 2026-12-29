@@ -15,7 +15,9 @@ export async function resolvePermissions(
   }
 
   const permissions = await permissionRepository.findByIds(permissionIds);
-  const foundIds = new Set(permissions.map((permission) => permission.id));
+  const foundIds = new Set(
+    permissions.map((permission) => permission.id.toString()),
+  );
   const missingIds = permissionIds.filter((id) => !foundIds.has(id));
 
   if (missingIds.length > 0) {

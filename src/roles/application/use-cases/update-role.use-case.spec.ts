@@ -1,3 +1,6 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
@@ -38,8 +41,12 @@ describe('UpdateRoleUseCase', () => {
   });
 
   it('should throw ConflictError if name is taken by another role', async () => {
-    roleRepository.findById.mockResolvedValue({ id: '1', name: 'OLD_ROLE' });
-    roleRepository.findByName.mockResolvedValue({ id: '2', name: 'ADMIN' });
+    roleRepository.findById.mockResolvedValue(
+      Role.create({ name: 'OLD_ROLE' }, new UniqueEntityId('1')),
+    );
+    roleRepository.findByName.mockResolvedValue(
+      Role.create({ name: 'ADMIN' }, new UniqueEntityId('2')),
+    );
 
     await expect(useCase.execute('1', { name: 'ADMIN' })).rejects.toThrow(
       ConflictError,
@@ -47,23 +54,27 @@ describe('UpdateRoleUseCase', () => {
   });
 
   it('should update role', async () => {
-    roleRepository.findById.mockResolvedValue({ id: '1', name: 'OLD_ROLE' });
+    roleRepository.findById.mockResolvedValue(
+      Role.create({ name: 'OLD_ROLE' }, new UniqueEntityId('1')),
+    );
     roleRepository.findByName.mockResolvedValue(null);
-    roleRepository.update.mockResolvedValue({
-      id: '1',
-      name: 'ADMIN',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    roleRepository.update.mockResolvedValue(
+      Role.create(
+        { name: 'ADMIN', createdAt: new Date(), updatedAt: new Date() },
+        new UniqueEntityId('1'),
+      ),
+    );
 
     const result = await useCase.execute('1', { name: 'ADMIN' });
     expect(result.name).toBe('ADMIN');
   });
 
   it('should throw NotFoundError if any permission does not exist', async () => {
-    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    roleRepository.findById.mockResolvedValue(
+      Role.create({ name: 'EDITOR' }, new UniqueEntityId('1')),
+    );
     permissionRepository.findByIds.mockResolvedValue([
-      { id: 'p1', name: 'p1' },
+      Permission.create({ name: 'p1' }, new UniqueEntityId('p1')),
     ]);
 
     await expect(
@@ -73,20 +84,24 @@ describe('UpdateRoleUseCase', () => {
   });
 
   it('should attach the resolved permissions', async () => {
-    roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    roleRepository.findById.mockResolvedValue(
+      Role.create({ name: 'EDITOR' }, new UniqueEntityId('1')),
+    );
     permissionRepository.findByIds.mockResolvedValue([
-      { id: 'p1', name: 'p1' },
-      { id: 'p2', name: 'p2' },
+      Permission.create({ name: 'p1' }, new UniqueEntityId('p1')),
+      Permission.create({ name: 'p2' }, new UniqueEntityId('p2')),
     ]);
-    roleRepository.update.mockResolvedValue({ id: '1', name: 'EDITOR' });
+    roleRepository.update.mockResolvedValue(
+      Role.create({ name: 'EDITOR' }, new UniqueEntityId('1')),
+    );
 
     await useCase.execute('1', { permissionIds: ['p1', 'p2'] });
     expect(roleRepository.update).toHaveBeenCalledWith(
       '1',
       expect.objectContaining({
         permissions: [
-          { id: 'p1', name: 'p1' },
-          { id: 'p2', name: 'p2' },
+          Permission.create({ name: 'p1' }, new UniqueEntityId('p1')),
+          Permission.create({ name: 'p2' }, new UniqueEntityId('p2')),
         ],
       }),
     );

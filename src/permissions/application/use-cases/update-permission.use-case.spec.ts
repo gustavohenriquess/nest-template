@@ -1,3 +1,5 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import { UpdatePermissionUseCase } from './update-permission.use-case';
@@ -28,14 +30,12 @@ describe('UpdatePermissionUseCase', () => {
   });
 
   it('should throw ConflictError if name is taken by another permission', async () => {
-    permissionRepository.findById.mockResolvedValue({
-      id: '1',
-      name: 'old_name',
-    });
-    permissionRepository.findByName.mockResolvedValue({
-      id: '2',
-      name: 'admin',
-    });
+    permissionRepository.findById.mockResolvedValue(
+      Permission.create({ name: 'old_name' }, new UniqueEntityId('1')),
+    );
+    permissionRepository.findByName.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('2')),
+    );
 
     await expect(useCase.execute('1', { name: 'admin' })).rejects.toThrow(
       ConflictError,
@@ -43,25 +43,28 @@ describe('UpdatePermissionUseCase', () => {
   });
 
   it('should update permission', async () => {
-    permissionRepository.findById.mockResolvedValue({
-      id: '1',
-      name: 'old_name',
-    });
+    permissionRepository.findById.mockResolvedValue(
+      Permission.create({ name: 'old_name' }, new UniqueEntityId('1')),
+    );
     permissionRepository.findByName.mockResolvedValue(null);
-    permissionRepository.update.mockResolvedValue({
-      id: '1',
-      name: 'admin',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    permissionRepository.update.mockResolvedValue(
+      Permission.create(
+        { name: 'admin', createdAt: new Date(), updatedAt: new Date() },
+        new UniqueEntityId('1'),
+      ),
+    );
 
     const result = await useCase.execute('1', { name: 'admin' });
     expect(result.name).toBe('admin');
   });
 
   it('should skip the uniqueness lookup when the name is unchanged', async () => {
-    permissionRepository.findById.mockResolvedValue({ id: '1', name: 'admin' });
-    permissionRepository.update.mockResolvedValue({ id: '1', name: 'admin' });
+    permissionRepository.findById.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('1')),
+    );
+    permissionRepository.update.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('1')),
+    );
 
     await useCase.execute('1', { name: 'admin', description: 'New' });
 

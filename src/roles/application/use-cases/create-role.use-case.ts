@@ -34,7 +34,7 @@ export class CreateRoleUseCase {
       input.permissionIds,
     );
     const created = await this.roleRepository.create(
-      new Role({
+      Role.create({
         name: input.name,
         description: input.description,
         permissions,

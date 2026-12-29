@@ -2,7 +2,7 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Role } from '@/roles/domain/entities/role.entity';
+import type { Role, RoleProps } from '@/roles/domain/entities/role.entity';
 
 export const ROLE_REPOSITORY = Symbol('ROLE_REPOSITORY');
 
@@ -19,7 +19,10 @@ export interface RoleRepository {
     limit: number,
     sort?: ListSort<RoleSortField>,
   ): Promise<PaginatedResult<Role>>;
-  update(id: string, role: Partial<Role>): Promise<Role>;
+  update(
+    id: string,
+    data: Partial<Omit<RoleProps, 'createdAt' | 'updatedAt'>>,
+  ): Promise<Role>;
   /**
    * Deletes it unless any user (soft-deleted included) still holds the role.
    * Check and delete run in one locked transaction. Resolves to false when in use.

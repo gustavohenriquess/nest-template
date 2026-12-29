@@ -45,7 +45,7 @@ describe('PrismaPermissionRepository', () => {
   });
 
   it('should create permission', async () => {
-    const perm = new Permission({ name: 'admin' });
+    const perm = Permission.create({ name: 'admin' });
     prisma.permission.create.mockResolvedValue({
       id: '1',
       name: 'admin',
@@ -65,7 +65,7 @@ describe('PrismaPermissionRepository', () => {
       updatedAt: new Date(),
     });
     const result = await repository.findById('1');
-    expect(result?.id).toBe('1');
+    expect(result?.id.toString()).toBe('1');
   });
 
   it('should return null if findById not found', async () => {

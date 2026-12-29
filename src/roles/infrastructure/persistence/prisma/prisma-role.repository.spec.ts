@@ -1,3 +1,4 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PrismaRoleRepository } from './prisma-role.repository';
@@ -45,7 +46,7 @@ describe('PrismaRoleRepository', () => {
   });
 
   it('should create role', async () => {
-    const role = new Role({ name: 'ADMIN' });
+    const role = Role.create({ name: 'ADMIN' });
     prisma.role.create.mockResolvedValue({
       id: '1',
       name: 'ADMIN',
@@ -58,9 +59,11 @@ describe('PrismaRoleRepository', () => {
   });
 
   it('should create role with permissions', async () => {
-    const role = new Role({
+    const role = Role.create({
       name: 'ADMIN',
-      permissions: [new Permission({ id: '1' })],
+      permissions: [
+        Permission.create({ name: 'users' }, new UniqueEntityId('1')),
+      ],
     });
     prisma.role.create.mockResolvedValue({
       id: '1',
@@ -85,7 +88,7 @@ describe('PrismaRoleRepository', () => {
       updatedAt: new Date(),
     });
     const result = await repository.findById('1');
-    expect(result?.id).toBe('1');
+    expect(result?.id.toString()).toBe('1');
   });
 
   it('should return null if findById not found', async () => {
@@ -172,7 +175,9 @@ describe('PrismaRoleRepository', () => {
     });
     const result = await repository.update('1', {
       name: 'UPDATED',
-      permissions: [new Permission({ id: '2' })],
+      permissions: [
+        Permission.create({ name: 'users' }, new UniqueEntityId('2')),
+      ],
     });
     expect(result.name).toBe('UPDATED');
     expect(prisma.role.update.mock.calls[0][0].data.permissions).toEqual({
