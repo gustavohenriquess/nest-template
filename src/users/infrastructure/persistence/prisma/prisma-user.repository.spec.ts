@@ -1,8 +1,14 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
-import { User, type UserStatus } from '@/users/domain/entities/user.entity';
+import { type UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError } from '@/core/errors/domain.error';
 
 // Only the Prisma delegates the repository uses
@@ -16,6 +22,21 @@ const createPrismaMock = () => ({
     update: jest.fn(),
   },
 });
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('PrismaUserRepository', () => {
   let repository: PrismaUserRepository;
@@ -98,7 +119,7 @@ describe('PrismaUserRepository', () => {
   it('should find by id with roles and permissions', async () => {
     prismaService.user.findFirst.mockResolvedValue(mockPrismaUser);
     const user = await repository.findWithRolesAndPermissions({ id: '1' });
-    expect(user?.id).toBe('1');
+    expect(user?.id.toString()).toBe('1');
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
@@ -132,8 +153,8 @@ describe('PrismaUserRepository', () => {
       password: 'hash',
       status: 'ACTIVE' as UserStatus,
     };
-    const user = await repository.create(new User(data));
-    expect(user.id).toBe('1');
+    const user = await repository.create(testUser(data));
+    expect(user.id.toString()).toBe('1');
     expect(prismaService.user.create).toHaveBeenCalledWith(
       expect.objectContaining({ omit: { password: true } }),
     );

@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
 import { USER_SORT_FIELDS } from '@/users/domain/repositories/user.repository';
+import type { User } from '@/users/domain/entities/user.entity';
 
 // Base schema for reuse
 export const UserBaseSchema = z.object({
@@ -89,15 +90,15 @@ export class UserResponseDto {
   @ApiProperty()
   updatedAt!: Date;
 
-  // Constructor to map User entity to DTO and remove sensitive info
-  constructor(props: Partial<UserResponseDto>) {
-    this.id = props.id!;
-    this.name = props.name!;
-    this.email = props.email!;
-    this.avatarUrl = props.avatarUrl ?? null;
-    this.status = props.status!;
-    this.createdAt = props.createdAt!;
-    this.updatedAt = props.updatedAt!;
+  // Maps the User entity to the response: only these fields, never the hash
+  constructor(user: User) {
+    this.id = user.id.toString();
+    this.name = user.name;
+    this.email = user.email;
+    this.avatarUrl = user.avatarUrl ?? null;
+    this.status = user.status;
+    this.createdAt = user.createdAt!;
+    this.updatedAt = user.updatedAt!;
   }
 }
 

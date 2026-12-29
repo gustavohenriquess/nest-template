@@ -12,9 +12,11 @@ import type {
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type {
+  UpdateUserData,
   UserRepository,
   UserSortField,
 } from '@/users/domain/repositories/user.repository';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 
 // Most queries omit the hash; only the login query includes roles and permissions
@@ -104,7 +106,7 @@ export class PrismaUserRepository implements UserRepository {
     return user !== null;
   }
 
-  async update(id: string, user: Partial<User>): Promise<User> {
+  async update(id: string, user: UpdateUserData): Promise<User> {
     const updated = await this.prisma.user
       .update({
         where: { id, deletedAt: null },
@@ -135,19 +137,21 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   private mapToDomain(prismaUser: PrismaUserRecord): User {
-    return new User({
-      id: prismaUser.id,
-      name: prismaUser.name,
-      email: prismaUser.email,
-      password: prismaUser.password,
-      avatarUrl: prismaUser.avatarUrl,
-      status: prismaUser.status as UserStatus,
-      roles: prismaUser.roles,
-      permissions: prismaUser.permissions,
-      createdAt: prismaUser.createdAt,
-      updatedAt: prismaUser.updatedAt,
-      deletedAt: prismaUser.deletedAt,
-    });
+    return User.create(
+      {
+        name: prismaUser.name,
+        email: prismaUser.email,
+        password: prismaUser.password,
+        avatarUrl: prismaUser.avatarUrl,
+        status: prismaUser.status as UserStatus,
+        roles: prismaUser.roles,
+        permissions: prismaUser.permissions,
+        createdAt: prismaUser.createdAt,
+        updatedAt: prismaUser.updatedAt,
+        deletedAt: prismaUser.deletedAt,
+      },
+      new UniqueEntityId(prismaUser.id),
+    );
   }
 }
 

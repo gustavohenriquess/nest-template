@@ -1,9 +1,30 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 import { type ConfigService } from '@nestjs/config';
 import { type JwtService } from '@nestjs/jwt';
 import { type AuthTokenTtl } from '@/auth/domain/auth-token-ttl';
 import { type RefreshTokenRepository } from '@/auth/domain/repositories';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import { TokenIssuerService } from './token-issuer.service';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('TokenIssuerService', () => {
   const tokenTtl: AuthTokenTtl = {
@@ -12,7 +33,7 @@ describe('TokenIssuerService', () => {
   };
 
   const buildUser = () =>
-    new User({
+    testUser({
       id: 'user-1',
       email: 'alice@example.com',
       name: 'Alice',
@@ -161,7 +182,7 @@ describe('TokenIssuerService', () => {
       refreshTokenRepository,
       tokenTtl,
     ).issue({
-      user: new User({ id: 'user-2', email: 'bob@example.com' }),
+      user: testUser({ id: 'user-2', email: 'bob@example.com' }),
       sessionId: 'session-3',
     });
     const after = Date.now();

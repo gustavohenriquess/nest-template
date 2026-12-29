@@ -1,3 +1,8 @@
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { JwtService } from '@nestjs/jwt';
@@ -22,10 +27,25 @@ import {
   USER_REPOSITORY,
   type UserRepository,
 } from '@/users/domain/repositories/user.repository';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('RefreshTokenUseCase', () => {
   let useCase: RefreshTokenUseCase;
@@ -52,14 +72,14 @@ describe('RefreshTokenUseCase', () => {
   let sessionRevokeAllForUserMock: jest.Mock;
   let blacklistRevokeManyMock: jest.Mock;
   let findWithRolesAndPermissionsMock: jest.Mock<
-    Promise<User | null>,
+    Promise<UserEntity | null>,
     [{ id: string } | { email: string }]
   >;
   let signMock: jest.Mock<string, [Record<string, unknown>]>;
   let decodeMock: jest.Mock<{ exp?: number } | null, [string]>;
   let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
-  const activeUser = new User({
+  const activeUser = testUser({
     id: 'user-123',
     email: 'user@example.com',
     name: 'Active User',
@@ -135,7 +155,7 @@ describe('RefreshTokenUseCase', () => {
     sessionRevokeAllForUserMock = jest.fn().mockResolvedValue(undefined);
     blacklistRevokeManyMock = jest.fn().mockResolvedValue(undefined);
     findWithRolesAndPermissionsMock = jest.fn<
-      Promise<User | null>,
+      Promise<UserEntity | null>,
       [{ id: string } | { email: string }]
     >();
     signMock = jest
@@ -436,7 +456,7 @@ describe('RefreshTokenUseCase', () => {
   });
 
   it('should throw ForbiddenError when associated user is inactive', async () => {
-    const inactiveUser = new User({
+    const inactiveUser = testUser({
       id: 'user-123',
       email: 'inactive@example.com',
       name: 'Inactive User',
@@ -453,7 +473,7 @@ describe('RefreshTokenUseCase', () => {
   });
 
   it('should throw ForbiddenError when associated user is soft-deleted', async () => {
-    const deletedUser = new User({
+    const deletedUser = testUser({
       id: 'user-123',
       email: 'deleted@example.com',
       name: 'Deleted User',

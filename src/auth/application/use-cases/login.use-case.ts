@@ -112,12 +112,17 @@ export class LoginUseCase {
     );
 
     if (!user || !isPasswordValid) {
-      this.emitAuditEvent('FAILED', user?.id ?? null, null, metadata);
+      this.emitAuditEvent(
+        'FAILED',
+        user?.id.toString() ?? null,
+        null,
+        metadata,
+      );
       throw new UnauthorizedError('Incorrect email or password');
     }
 
     if (!user.isActive) {
-      this.emitAuditEvent('FAILED', user.id, null, metadata);
+      this.emitAuditEvent('FAILED', user.id.toString(), null, metadata);
       throw new ForbiddenError('Inactive or pending user');
     }
 
@@ -125,7 +130,7 @@ export class LoginUseCase {
       this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
       DEFAULT_MAX_ACTIVE_SESSIONS;
     const activeSessions = await this.sessionRepository.findActiveByUserId(
-      user.id,
+      user.id.toString(),
     );
 
     if (activeSessions.length >= maxActiveSessions) {
@@ -153,7 +158,7 @@ export class LoginUseCase {
 
       this.logger.info(
         {
-          userId: user.id,
+          userId: user.id.toString(),
           evictedCount: evictedIds.length,
           maxActiveSessions,
         },
@@ -163,7 +168,7 @@ export class LoginUseCase {
 
     const jti = randomUUID();
     const session = await this.sessionRepository.create({
-      userId: user.id,
+      userId: user.id.toString(),
       currentJti: jti,
       deviceName: metadata?.deviceName ?? null,
       ipAddress: metadata?.ipAddress ?? null,
@@ -182,7 +187,7 @@ export class LoginUseCase {
       jti,
     });
 
-    this.emitAuditEvent('SUCCESS', user.id, jti, metadata);
+    this.emitAuditEvent('SUCCESS', user.id.toString(), jti, metadata);
 
     return {
       accessToken,

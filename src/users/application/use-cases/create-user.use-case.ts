@@ -33,7 +33,7 @@ export class CreateUserUseCase {
 
     const hashedPassword = await this.passwordHasher.hash(input.password);
 
-    const user = new User({
+    const user = User.create({
       name: input.name,
       email: input.email,
       password: hashedPassword,

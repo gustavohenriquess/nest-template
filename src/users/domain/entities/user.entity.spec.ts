@@ -1,52 +1,49 @@
-import { User, UserStatus } from './user.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import { BusinessRuleError } from '@/core/errors/domain.error';
+import { type CreateUserProps, User, UserStatus } from './user.entity';
 
 describe('User Entity', () => {
-  it('should create a user instance', () => {
-    const user = new User({
-      id: '1',
-      name: 'Test',
-      email: 'test@test.com',
-      status: UserStatus.ACTIVE,
-    });
+  const props: CreateUserProps = {
+    name: 'Test',
+    email: 'test@test.com',
+    status: UserStatus.ACTIVE,
+  };
 
-    expect(user.id).toBe('1');
+  it('should create a user instance', () => {
+    const user = User.create(props, new UniqueEntityId('1'));
+
+    expect(user.id.toString()).toBe('1');
     expect(user.name).toBe('Test');
     expect(user.email).toBe('test@test.com');
     expect(user.status).toBe(UserStatus.ACTIVE);
   });
 
   it('should copy only known fields from the input', () => {
-    const user = new User({
-      name: 'Test',
-      email: 'test@test.com',
-      isAdmin: true,
-    } as Partial<User>);
+    const user = User.create({ ...props, isAdmin: true } as CreateUserProps);
 
     expect(user.name).toBe('Test');
     expect(user).not.toHaveProperty('isAdmin');
+    expect(Object.keys(user['props'])).not.toContain('isAdmin');
+  });
+
+  it('should reject an email without the user@domain shape', () => {
+    expect(() => User.create({ ...props, email: 'not-an-email' })).toThrow(
+      BusinessRuleError,
+    );
   });
 
   it('isActive should return true if status is ACTIVE and deletedAt is null', () => {
-    const user = new User({
-      status: UserStatus.ACTIVE,
-      deletedAt: null,
-    });
+    const user = User.create({ ...props, deletedAt: null });
     expect(user.isActive).toBe(true);
   });
 
   it('isActive should return false if status is not ACTIVE', () => {
-    const user = new User({
-      status: UserStatus.INACTIVE,
-      deletedAt: null,
-    });
+    const user = User.create({ ...props, status: UserStatus.INACTIVE });
     expect(user.isActive).toBe(false);
   });
 
   it('isActive should return false if deletedAt is present', () => {
-    const user = new User({
-      status: UserStatus.ACTIVE,
-      deletedAt: new Date(),
-    });
+    const user = User.create({ ...props, deletedAt: new Date() });
     expect(user.isActive).toBe(false);
   });
 });

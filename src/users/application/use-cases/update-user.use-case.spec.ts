@@ -1,10 +1,30 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
 import type { PasswordHasher } from '@/users/domain/password-hasher';
-import { User } from '@/users/domain/entities/user.entity';
 import { type PinoLogger } from 'nestjs-pino';
 import { UpdateUserUseCase } from './update-user.use-case';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
@@ -45,7 +65,7 @@ describe('UpdateUserUseCase', () => {
 
   it('should throw ConflictError if email is already in use by another user', async () => {
     userRepository.findById.mockResolvedValue(
-      new User({ id: '1', email: 'old@test.com' }),
+      testUser({ id: '1', email: 'old@test.com' }),
     );
     userRepository.existsByEmail.mockResolvedValue(true);
 
@@ -55,14 +75,17 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should update user successfully', async () => {
-    const user = new User({
+    const userData = {
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
-    });
+    };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, name: 'New' }),
+    );
 
     const result = await useCase.execute('1', { name: 'New' });
 
@@ -76,14 +99,17 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should hash password if provided', async () => {
-    const user = new User({
+    const userData = {
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
-    });
+    };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, name: 'New' }),
+    );
 
     await useCase.execute('1', { password: 'newpassword' });
 
@@ -99,16 +125,17 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should allow clearing avatarUrl with null', async () => {
-    const user = new User({
+    const userData = {
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
       avatarUrl: 'https://example.com/avatar.png',
-    });
+    };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
     userRepository.update.mockResolvedValue(
-      new User({ ...user, avatarUrl: null }),
+      testUser({ ...userData, avatarUrl: null }),
     );
 
     await useCase.execute('1', { avatarUrl: null });
@@ -120,14 +147,17 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should keep avatarUrl when it is omitted', async () => {
-    const user = new User({
+    const userData = {
       id: '1',
       email: 'old@test.com',
       name: 'Old',
       avatarUrl: 'https://example.com/avatar.png',
-    });
+    };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, name: 'New' }),
+    );
 
     await useCase.execute('1', { name: 'New' });
 
@@ -138,9 +168,12 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should not check email if not provided', async () => {
-    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
+    const userData = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, name: 'New' }),
+    );
 
     await useCase.execute('1', { name: 'New' });
 
@@ -148,9 +181,12 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should not check email if email is the same as existing', async () => {
-    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
+    const userData = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, name: 'New' }),
+    );
 
     await useCase.execute('1', { email: 'old@test.com' });
 
@@ -158,11 +194,12 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should update email if new email is not in use', async () => {
-    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
+    const userData = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = testUser(userData);
     userRepository.findById.mockResolvedValue(user);
     userRepository.existsByEmail.mockResolvedValue(false);
     userRepository.update.mockResolvedValue(
-      new User({ ...user, email: 'new@test.com' }),
+      testUser({ ...userData, email: 'new@test.com' }),
     );
 
     const result = await useCase.execute('1', { email: 'new@test.com' });

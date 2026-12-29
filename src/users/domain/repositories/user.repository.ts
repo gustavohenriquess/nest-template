@@ -2,7 +2,14 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import { type User } from '@/users/domain/entities/user.entity';
+import {
+  type CreateUserProps,
+  type User,
+} from '@/users/domain/entities/user.entity';
+
+export type UpdateUserData = Partial<
+  Pick<CreateUserProps, 'name' | 'email' | 'password' | 'avatarUrl' | 'status'>
+>;
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 
@@ -23,6 +30,6 @@ export interface UserRepository {
   ): Promise<User | null>;
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
-  update(id: string, user: Partial<User>): Promise<User>;
+  update(id: string, data: UpdateUserData): Promise<User>;
   delete(id: string): Promise<void>;
 }

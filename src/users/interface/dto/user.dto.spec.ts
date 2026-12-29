@@ -1,4 +1,10 @@
-import { CreateUserSchema, UpdateUserSchema } from './user.dto';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import {
+  CreateUserSchema,
+  UpdateUserSchema,
+  UserResponseDto,
+} from './user.dto';
 
 describe('UserDTO Schemas', () => {
   it('should fail CreateUserSchema if name is too short', () => {
@@ -56,5 +62,31 @@ describe('UserDTO Schemas', () => {
     if (result.success) {
       expect(result.data.avatarUrl).toBeNull();
     }
+  });
+
+  it('should map a User to plain JSON with a string id and without the hash', () => {
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const user = User.create(
+      {
+        name: 'Test',
+        email: 'test@test.com',
+        password: 'argon2-hash',
+        status: UserStatus.ACTIVE,
+        createdAt,
+        updatedAt: createdAt,
+      },
+      new UniqueEntityId('9b2c1e1e-6a4f-4c2e-9d8e-1f2a3b4c5d6e'),
+    );
+
+    // What the response and the cache interceptor serialize
+    expect(JSON.parse(JSON.stringify(new UserResponseDto(user)))).toEqual({
+      id: '9b2c1e1e-6a4f-4c2e-9d8e-1f2a3b4c5d6e',
+      name: 'Test',
+      email: 'test@test.com',
+      avatarUrl: null,
+      status: 'ACTIVE',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
   });
 });

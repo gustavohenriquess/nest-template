@@ -1,3 +1,8 @@
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
@@ -15,7 +20,7 @@ import {
   PASSWORD_HASHER,
   type PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
@@ -40,6 +45,21 @@ import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
@@ -182,7 +202,7 @@ describe('LoginUseCase', () => {
     jest.clearAllMocks();
   });
 
-  const mockUser = new User({
+  const mockUserData = {
     id: 'user-id-1',
     email: 'test@example.com',
     password: 'hashed-password',
@@ -194,7 +214,8 @@ describe('LoginUseCase', () => {
       },
     ],
     permissions: [{ name: 'posts:read' }],
-  } as unknown as Partial<User>);
+  } as unknown as Parameters<typeof testUser>[0];
+  const mockUser = testUser(mockUserData);
 
   const loginDto = {
     email: 'test@example.com',
@@ -371,7 +392,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should throw ForbiddenError for a soft-deleted user even with ACTIVE status', async () => {
-    const deletedUser = new User({ ...mockUser, deletedAt: new Date() });
+    const deletedUser = testUser({ ...mockUserData, deletedAt: new Date() });
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       deletedUser,
     );
@@ -384,7 +405,10 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw ForbiddenError if user status is not ACTIVE', async () => {
-    const inactiveUser = new User({ ...mockUser, status: UserStatus.INACTIVE });
+    const inactiveUser = testUser({
+      ...mockUserData,
+      status: UserStatus.INACTIVE,
+    });
     (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
       inactiveUser,
     );
@@ -408,7 +432,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle undefined roles, permissions, metadata and custom claim paths', async () => {
-    const userWithoutRolesAndPermissions = new User({
+    const userWithoutRolesAndPermissions = testUser({
       id: 'user-id-2',
       email: 'test2@example.com',
       password: 'hashed-password',
@@ -458,7 +482,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle roles with undefined permissions', async () => {
-    const userWithRolesWithoutPermissions = new User({
+    const userWithRolesWithoutPermissions = testUser({
       id: 'user-id-3',
       email: 'test3@example.com',
       password: 'hashed-password',

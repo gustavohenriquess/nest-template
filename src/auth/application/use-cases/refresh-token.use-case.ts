@@ -145,7 +145,7 @@ export class RefreshTokenUseCase {
       ? existingSession.id.toString()
       : (
           await this.sessionRepository.create({
-            userId: user.id,
+            userId: user.id.toString(),
             currentJti: newJti,
             ipAddress: metadata?.ipAddress ?? null,
             userAgent: metadata?.userAgent ?? null,
