@@ -66,6 +66,20 @@ describe('TransformInterceptor', () => {
     });
   });
 
+  it('should unwrap { data, meta } returned by the handler (pagination)', (done) => {
+    const pagination = { page: 1, limit: 10, total: 2, totalPages: 1 };
+    (callHandler.handle as jest.Mock).mockReturnValue(
+      of({ data: ['a', 'b'], meta: { pagination } }),
+    );
+    interceptor.intercept(executionContext, callHandler).subscribe((result) => {
+      expect(result).toMatchObject({
+        data: ['a', 'b'],
+        meta: { pagination, count: 2, path: '/test-path' },
+      });
+      done();
+    });
+  });
+
   it('should transform response to { data, meta }', (done) => {
     interceptor.intercept(executionContext, callHandler).subscribe((result) => {
       expect(result).toMatchObject({

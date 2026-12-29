@@ -143,6 +143,7 @@
     "coveragePathIgnorePatterns": [
       "main.ts",
       "tracing.ts",
+      "load-env.ts",
       ".module.ts"
     ],
     "moduleNameMapper": {
