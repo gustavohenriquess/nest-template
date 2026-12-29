@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 
 describe('HealthController (e2e)', () => {
   const helper = new E2EHelper();
@@ -124,6 +125,34 @@ describe('HealthController (e2e)', () => {
           expect(data.info).not.toHaveProperty('redis');
         }
       });
+  });
+
+  it('/api/v1/health/integrations (GET) should return 503 when the database is down', async () => {
+    // Fails only the health query of this app instance; the test database stays up
+    const prisma = helper.getApp().get(PrismaService);
+    const queryRaw = jest
+      .spyOn(prisma, '$queryRaw')
+      .mockRejectedValueOnce(new Error('connection refused'));
+
+    try {
+      const res = await request(helper.getApp().getHttpServer() as never)
+        .get('/api/v1/health/integrations')
+        .set('x-api-key', configService.getOrThrow<string>('HEALTH_API_KEY'))
+        .expect(503);
+
+      expect(queryRaw).toHaveBeenCalledTimes(1);
+      const { meta, error } = res.body as {
+        meta: { statusCode: number; module: string };
+        error: { statusCode: number; details: Record<string, unknown> };
+      };
+      expect(meta).toMatchObject({ statusCode: 503, module: 'health' });
+      expect(error.statusCode).toBe(503);
+      expect(error.details).toEqual({
+        prisma_default: { status: 'down', message: 'connection refused' },
+      });
+    } finally {
+      queryRaw.mockRestore();
+    }
   });
 
   it('/api/v1/health/cleancache (GET) should return 404', () => {
