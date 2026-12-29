@@ -28,6 +28,6 @@ Este arquivo documenta o fluxo executado durante a busca de um único usuário (
 flowchart TD
     Start([Início: GetUserUseCase.execute]) --> CheckID{Busca usuário no BD por ID}
     
-    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Usuário encontrado" --> End(["Fim: Retorna entidade User"])
 ```

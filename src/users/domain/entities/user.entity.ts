@@ -30,8 +30,34 @@ export class User {
   updatedAt?: Date;
   deletedAt?: Date | null;
 
-  constructor(partial: Partial<User>) {
-    Object.assign(this, partial);
+  // Copies only the known fields (like Role and Permission), so extra input
+  // such as a raw Prisma row or a request body never lands on the entity
+  constructor({
+    id,
+    name,
+    email,
+    password,
+    avatarUrl,
+    status,
+    roles,
+    permissions,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  }: Partial<User>) {
+    Object.assign(this, {
+      id,
+      name,
+      email,
+      password,
+      avatarUrl,
+      status,
+      roles,
+      permissions,
+      createdAt,
+      updatedAt,
+      deletedAt,
+    });
   }
 
   get isActive(): boolean {

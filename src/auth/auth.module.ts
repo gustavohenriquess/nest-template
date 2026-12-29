@@ -20,6 +20,7 @@ import { JwtStrategy } from '@/auth/infrastructure/strategies/jwt.strategy';
 import { JwtAccessTokenVerifier } from '@/auth/infrastructure/strategies/jwt-access-token.verifier';
 import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verifier.interface';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
 import { UserDeletedListener } from '@/auth/infrastructure/listeners/user-deleted.listener';
@@ -56,6 +57,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     { provide: APP_GUARD, useClass: ApiKeyGuard },
     JwtStrategy,
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
+    TokenIssuerService,
     LoginUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,

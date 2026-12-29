@@ -5,10 +5,6 @@ import { PubSubHealthIndicator } from '../indicators/pubsub.health';
 import { BigQueryHealthIndicator } from '../indicators/bigquery.health';
 import { StorageHealthIndicator } from '../indicators/storage.health';
 import { RedisHealthIndicator } from '../indicators/redis.health';
-import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
-import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
-import { StorageService } from '@/core/infrastructure/gcp/storage.service';
-import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 
 describe('HealthIntegrationsService', () => {
@@ -40,10 +36,6 @@ describe('HealthIntegrationsService', () => {
           provide: RedisHealthIndicator,
           useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
         },
-        { provide: BigQueryService, useValue: {} },
-        { provide: PubSubService, useValue: {} },
-        { provide: StorageService, useValue: {} },
-        { provide: PrismaService, useValue: {} },
         {
           provide: ConfigService,
           useValue: { get: jest.fn().mockReturnValue(true) },
@@ -72,7 +64,7 @@ describe('HealthIntegrationsService', () => {
       await fn();
     }
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(prismaIndicator.isHealthy).toHaveBeenCalledTimes(1);
+    expect(prismaIndicator.isHealthy).toHaveBeenCalledWith('prisma_default');
   });
 
   it('should return only prisma indicator when other integrations are disabled', () => {

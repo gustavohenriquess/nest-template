@@ -3,7 +3,7 @@ import { DeleteRoleUseCase } from './delete-role.use-case';
 import {
   BusinessRuleError,
   ConflictError,
-  EntityNotFoundError,
+  NotFoundError,
 } from '@/core/errors/domain.error';
 
 describe('DeleteRoleUseCase', () => {
@@ -18,9 +18,9 @@ describe('DeleteRoleUseCase', () => {
     useCase = new DeleteRoleUseCase(roleRepository);
   });
 
-  it('should throw EntityNotFoundError if role not found', async () => {
+  it('should throw NotFoundError if role not found', async () => {
     roleRepository.findById.mockResolvedValue(null);
-    await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1')).rejects.toThrow(NotFoundError);
   });
 
   it('should not delete the ADMIN role', async () => {

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { getLoggerToken } from 'nestjs-pino';
 import { RefreshTokenUseCase } from './refresh-token.use-case';
 import {
@@ -19,8 +20,8 @@ import { Session } from '@/auth/domain/entities/session.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '@/users/domain/user.repository';
-import { User, UserStatus } from '@/users/domain/user.entity';
+} from '@/users/domain/repositories/user.repository';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
@@ -184,6 +185,7 @@ describe('RefreshTokenUseCase', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        TokenIssuerService,
         RefreshTokenUseCase,
         {
           provide: REFRESH_TOKEN_REPOSITORY,

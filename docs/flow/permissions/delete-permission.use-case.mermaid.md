@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a remoção de uma permissão (
 flowchart TD
     Start([Início: DeletePermissionUseCase.execute]) --> CheckID{Busca permissão no BD por ID}
     
-    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Permissão encontrada" --> CheckInUse{PermissionRepository.deleteIfUnused: trava a linha e checa roles ou usuários vinculados na mesma transação}
 
     CheckInUse -- "Sim" --> Err2[Throw ConflictError]

@@ -1,3 +1,5 @@
+// Example only: not registered in any module. Copy it into a feature module's
+// infrastructure/ folder and add it to that module's providers to use it.
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
@@ -18,7 +20,7 @@ export class PubSubListenerExample implements OnModuleInit, OnModuleDestroy {
     // Em um template, é melhor ser resiliente a falhas de infra local
     this.initTimeout = setTimeout(() => {
       this.logger.info('Initializing PubSub Listener Example (Delayed)...');
-      this.setupListener();
+      void this.setupListener();
     }, 1000);
   }
 
@@ -28,11 +30,11 @@ export class PubSubListenerExample implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private setupListener() {
+  private async setupListener() {
     const subscriptionName = 'health-check-subscription';
 
     try {
-      void this.pubsub.listenForMessages(
+      await this.pubsub.listenForMessages(
         subscriptionName,
         (message: Message) => {
           this.handleMessage(message);
@@ -54,7 +56,8 @@ export class PubSubListenerExample implements OnModuleInit, OnModuleDestroy {
         { err: error, messageId: message.id },
         'Error handling PubSub message',
       );
-      message.ack();
+      // nack so Pub/Sub redelivers (or dead-letters) the message instead of dropping it
+      message.nack();
     }
   }
 }

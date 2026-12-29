@@ -6,8 +6,8 @@ import {
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/user.repository';
-import { User, UserStatus } from '../../domain/user.entity';
+} from '../../domain/repositories/user.repository';
+import { User, UserStatus } from '../../domain/entities/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
 
 export interface CreateUserInput {

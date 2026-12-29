@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a atualização de uma permiss�
 flowchart TD
     Start([Início: UpdatePermissionUseCase.execute]) --> CheckID{Busca permissão no BD por ID}
     
-    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Permissão encontrada" --> CheckNameChange{O nome foi alterado no DTO?}
     
     CheckNameChange -- "Sim" --> CheckNameDB{Novo nome já existe no BD?}

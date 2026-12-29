@@ -2,7 +2,7 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Permission } from './permission.entity';
+import type { Permission } from '../entities/permission.entity';
 
 export const PERMISSION_REPOSITORY = Symbol('PERMISSION_REPOSITORY');
 

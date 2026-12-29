@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a atualização de um perfil (R
 flowchart TD
     Start([Início: UpdateRoleUseCase.execute]) --> CheckID{Busca perfil no BD por ID}
     
-    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Perfil encontrado" --> CheckNameChange{O nome foi alterado no DTO?}
     
     CheckNameChange -- "Sim" --> CheckNameDB{Novo nome já existe no BD?}
@@ -37,7 +37,7 @@ flowchart TD
     
     CheckNameChange -- "Não" --> CheckPerms{Todos os permissionIds enviados existem no BD?}
 
-    CheckPerms -- "Não" --> Err3[Throw EntityNotFoundError]
+    CheckPerms -- "Não" --> Err3[Throw NotFoundError]
     CheckPerms -- "Sim ou não enviados" --> UpdateDB[Atualiza entidade via RoleRepository.update]
     
     UpdateDB --> End(["Fim: Retorna entidade Role"])

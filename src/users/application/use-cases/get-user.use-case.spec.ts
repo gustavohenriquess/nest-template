@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { GetUserUseCase } from './get-user.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('GetUserUseCase', () => {
   let useCase: GetUserUseCase;
@@ -13,10 +13,10 @@ describe('GetUserUseCase', () => {
     useCase = new GetUserUseCase(userRepository);
   });
 
-  it('should throw EntityNotFoundError if user not found', async () => {
+  it('should throw NotFoundError if user not found', async () => {
     userRepository.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1')).rejects.toThrow(NotFoundError);
   });
 
   it('should return user if found', async () => {

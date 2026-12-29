@@ -1,5 +1,5 @@
 import {
-  EntityNotFoundError,
+  NotFoundError,
   BusinessRuleError,
   ConflictError,
   UnauthorizedError,
@@ -8,8 +8,8 @@ import {
 import { ErrorCode } from './error-codes';
 
 describe('Domain Errors', () => {
-  it('EntityNotFoundError should have correct code and message', () => {
-    const error = new EntityNotFoundError('Not found');
+  it('NotFoundError should have correct code and message', () => {
+    const error = new NotFoundError('Not found');
     expect(error.message).toBe('Not found');
     expect(error.code).toBe(ErrorCode.NOT_FOUND);
   });

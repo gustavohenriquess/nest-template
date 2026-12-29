@@ -31,7 +31,7 @@ flowchart TD
     CheckName -- "Perfil já existe" --> Err1[Throw ConflictError]
     CheckName -- "Perfil não existe" --> CheckPerms{Todos os permissionIds enviados existem no BD?}
 
-    CheckPerms -- "Não" --> Err2[Throw EntityNotFoundError]
+    CheckPerms -- "Não" --> Err2[Throw NotFoundError]
     CheckPerms -- "Sim ou não enviados" --> CreateEntity["Instancia entidade Role (com permissions)"]
     
     CreateEntity --> SaveDB[Salva no BD via RoleRepository.create]

@@ -143,8 +143,7 @@
       "tracing.ts",
       ".module.ts",
       "<rootDir>/app.controller.ts",
-      "<rootDir>/app.service.ts",
-      "pubsub-listener.example.ts"
+      "<rootDir>/app.service.ts"
     ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/$1"

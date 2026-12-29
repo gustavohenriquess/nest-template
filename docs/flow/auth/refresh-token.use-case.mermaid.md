@@ -51,7 +51,7 @@ flowchart TD
     CheckHasSession -- "Não (token legado)" --> CreateSession["Cria Session com o novo jti"] --> Issue
     CheckHasSession -- "Sim" --> CheckSession{"Session existe e está ativa?"}
     CheckSession -- "Não" --> Err6["Log error + Throw UnauthorizedError"]
-    CheckSession -- "Sim" --> Issue["issueAuthTokens: assina novo JWT e gera novo refresh token"]
+    CheckSession -- "Sim" --> Issue["TokenIssuerService.issue: assina novo JWT e gera novo refresh token"]
 
     Issue --> Rotate{"RefreshTokenRepository.rotate revogou o antigo e gravou o novo?"}
     Rotate -- "Não (rotação concorrente)" --> Err7["Log warn e error + Throw UnauthorizedError"]

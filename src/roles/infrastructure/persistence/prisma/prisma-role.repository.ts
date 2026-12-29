@@ -7,9 +7,9 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   RoleRepository,
   RoleSortField,
-} from '../../../domain/role.repository';
-import { Role } from '../../../domain/role.entity';
-import { Permission } from '@/permissions/domain/permission.entity';
+} from '../../../domain/repositories/role.repository';
+import { Role } from '../../../domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 @Injectable()
 export class PrismaRoleRepository implements RoleRepository {

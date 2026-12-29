@@ -3,12 +3,12 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Role } from '../../domain/role.entity';
+import type { Role } from '../../domain/entities/role.entity';
 import {
   ROLE_REPOSITORY,
   type RoleRepository,
   type RoleSortField,
-} from '../../domain/role.repository';
+} from '../../domain/repositories/role.repository';
 
 @Injectable()
 export class GetRolesUseCase {

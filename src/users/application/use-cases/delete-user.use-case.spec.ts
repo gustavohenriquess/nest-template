@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeleteUserUseCase } from './delete-user.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 import { UserDeletedEvent } from '../../domain/events/user-deleted.event';
 
 describe('DeleteUserUseCase', () => {
@@ -17,10 +17,10 @@ describe('DeleteUserUseCase', () => {
     useCase = new DeleteUserUseCase(userRepository, eventPublisher);
   });
 
-  it('should throw EntityNotFoundError if user not found', async () => {
+  it('should throw NotFoundError if user not found', async () => {
     userRepository.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1')).rejects.toThrow(NotFoundError);
     expect(eventPublisher.publish).not.toHaveBeenCalled();
   });
 

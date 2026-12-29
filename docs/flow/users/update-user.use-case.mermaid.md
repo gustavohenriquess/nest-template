@@ -29,7 +29,7 @@ flowchart TD
     Start([Início: UpdateUserUseCase.execute]) --> LogInfo[Gera log de info]
     LogInfo --> CheckID{Busca usuário no BD por ID}
     
-    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Usuário encontrado" --> CheckEmailChange{O e-mail foi alterado no DTO?}
     
     CheckEmailChange -- "Sim" --> CheckEmailDB{"Novo e-mail já existe no BD? (inclui soft-deleted)"}

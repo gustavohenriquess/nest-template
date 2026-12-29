@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a busca de um único perfil (Ro
 flowchart TD
     Start([Início: GetRoleUseCase.execute]) --> CheckID{Busca perfil no BD por ID}
     
-    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Perfil encontrado" --> MapResponse[Mapeia para entidade Role]
     
     MapResponse --> End(["Fim: Retorna entidade Role"])

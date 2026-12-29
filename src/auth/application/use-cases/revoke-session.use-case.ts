@@ -10,7 +10,7 @@ import {
   SESSION_REPOSITORY,
   type SessionRepository,
 } from '@/auth/domain/repositories';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
 
 @Injectable()
@@ -28,7 +28,7 @@ export class RevokeSessionUseCase {
     const session = await this.sessionRepository.findById(sessionId);
 
     if (!session || !session.isActive || session.userId !== userId) {
-      throw new EntityNotFoundError('Session not found');
+      throw new NotFoundError('Session not found');
     }
 
     const expiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);

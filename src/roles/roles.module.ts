@@ -6,12 +6,11 @@ import { GetRoleUseCase } from './application/use-cases/get-role.use-case';
 import { UpdateRoleUseCase } from './application/use-cases/update-role.use-case';
 import { DeleteRoleUseCase } from './application/use-cases/delete-role.use-case';
 import { PrismaRoleRepository } from './infrastructure/persistence/prisma/prisma-role.repository';
-import { ROLE_REPOSITORY } from './domain/role.repository';
+import { ROLE_REPOSITORY } from './domain/repositories/role.repository';
 import { PermissionsModule } from '@/permissions/permissions.module';
-import { PrismaModule } from '@/core/infrastructure/persistence/prisma/prisma.module';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule],
+  imports: [PermissionsModule],
   controllers: [RolesController],
   providers: [
     {

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { UpdateUserUseCase } from './update-user.use-case';
-import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
@@ -22,10 +22,10 @@ describe('UpdateUserUseCase', () => {
     useCase = new UpdateUserUseCase(userRepository, passwordHasher, logger);
   });
 
-  it('should throw EntityNotFoundError if user not found', async () => {
+  it('should throw NotFoundError if user not found', async () => {
     userRepository.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('1', {})).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1', {})).rejects.toThrow(NotFoundError);
   });
 
   it('should throw ConflictError if email is already in use by another user', async () => {

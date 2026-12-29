@@ -1,10 +1,10 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { User } from '../../domain/user.entity';
+import type { User } from '../../domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/user.repository';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+} from '../../domain/repositories/user.repository';
+import { NotFoundError } from '@/core/errors/domain.error';
 @Injectable()
 export class GetUserUseCase {
   constructor(
@@ -16,7 +16,7 @@ export class GetUserUseCase {
     const user = await this.userRepository.findById(id);
 
     if (!user) {
-      throw new EntityNotFoundError('User not found');
+      throw new NotFoundError('User not found');
     }
 
     return user;

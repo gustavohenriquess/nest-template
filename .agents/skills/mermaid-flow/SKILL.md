@@ -28,7 +28,7 @@ Sempre que você criar ou realizar modificações na lógica de um Use Case, voc
 ```mermaid
 flowchart TD
     Start([Início: UpdateUserUseCase.execute]) --> CheckUser{Busca usuário por ID}
-    CheckUser -- "User == null" --> Error1[Throw EntityNotFoundError]
+    CheckUser -- "User == null" --> Error1[Throw NotFoundError]
     CheckUser -- "User != null" --> CheckEmail{E-mail foi alterado?}
     
     CheckEmail -- "Sim" --> DBCheck{E-mail já existe no BD?}

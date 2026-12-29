@@ -7,7 +7,8 @@
     "**/*spec.ts",
     "prisma.config.ts",
     "scripts",
-    "prisma"
+    "prisma",
+    "docs"
   ],
   "compilerOptions": {
     "rootDir": "src",

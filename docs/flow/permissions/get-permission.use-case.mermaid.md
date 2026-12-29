@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a busca de uma única permissã
 flowchart TD
     Start([Início: GetPermissionUseCase.execute]) --> CheckID{Busca permissão no BD por ID}
     
-    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Permissão não encontrada (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Permissão encontrada" --> MapResponse[Mapeia para entidade Permission]
     
     MapResponse --> End(["Fim: Retorna entidade Permission"])

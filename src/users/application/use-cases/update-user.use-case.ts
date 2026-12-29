@@ -7,9 +7,9 @@ import {
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/user.repository';
-import { User, UserStatus } from '../../domain/user.entity';
-import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+} from '../../domain/repositories/user.repository';
+import { User, UserStatus } from '../../domain/entities/user.entity';
+import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 export interface UpdateUserInput {
   name?: string;
@@ -38,7 +38,7 @@ export class UpdateUserUseCase {
 
     const user = await this.userRepository.findById(id);
     if (!user) {
-      throw new EntityNotFoundError('User not found');
+      throw new NotFoundError('User not found');
     }
 
     if (input.email && input.email !== user.email) {

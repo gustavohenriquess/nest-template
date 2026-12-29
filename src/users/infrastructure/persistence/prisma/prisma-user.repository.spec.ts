@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
-import { User, UserStatus } from '@/users/domain/user.entity';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('PrismaUserRepository', () => {
   let repository: PrismaUserRepository;
@@ -191,7 +191,7 @@ describe('PrismaUserRepository', () => {
     );
   });
 
-  it('should map a missing (soft-deleted) user on update/delete to EntityNotFoundError', async () => {
+  it('should map a missing (soft-deleted) user on update/delete to NotFoundError', async () => {
     const notFound = new Prisma.PrismaClientKnownRequestError('not found', {
       code: 'P2025',
       clientVersion: 'test',
@@ -199,9 +199,9 @@ describe('PrismaUserRepository', () => {
     prismaService.user.update.mockRejectedValue(notFound);
 
     await expect(repository.update('1', { name: 'New' })).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
-    await expect(repository.delete('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(repository.delete('1')).rejects.toThrow(NotFoundError);
   });
 
   it('should rethrow other errors on update', async () => {

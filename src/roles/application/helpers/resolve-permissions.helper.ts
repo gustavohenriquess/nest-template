@@ -1,6 +1,6 @@
-import { EntityNotFoundError } from '@/core/errors/domain.error';
-import type { Permission } from '@/permissions/domain/permission.entity';
-import type { PermissionRepository } from '@/permissions/domain/permission.repository';
+import { NotFoundError } from '@/core/errors/domain.error';
+import type { Permission } from '@/permissions/domain/entities/permission.entity';
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 
 /**
  * Loads the permissions to attach to a role, failing if any ID does not exist.
@@ -19,9 +19,7 @@ export async function resolvePermissions(
   const missingIds = permissionIds.filter((id) => !foundIds.has(id));
 
   if (missingIds.length > 0) {
-    throw new EntityNotFoundError(
-      `Permission not found: ${missingIds.join(', ')}`,
-    );
+    throw new NotFoundError(`Permission not found: ${missingIds.join(', ')}`);
   }
 
   return permissions;

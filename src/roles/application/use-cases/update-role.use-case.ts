@@ -1,12 +1,12 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { Role } from '../../domain/role.entity';
-import { ROLE_REPOSITORY } from '../../domain/role.repository';
-import type { RoleRepository } from '../../domain/role.repository';
-import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+import type { Role } from '../../domain/entities/role.entity';
+import { ROLE_REPOSITORY } from '../../domain/repositories/role.repository';
+import type { RoleRepository } from '../../domain/repositories/role.repository';
+import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 import {
   PERMISSION_REPOSITORY,
   type PermissionRepository,
-} from '@/permissions/domain/permission.repository';
+} from '@/permissions/domain/repositories/permission.repository';
 import { resolvePermissions } from '../helpers/resolve-permissions.helper';
 import type { CreateRoleInput } from './create-role.use-case';
 
@@ -24,7 +24,7 @@ export class UpdateRoleUseCase {
   async execute(id: string, input: UpdateRoleInput): Promise<Role> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
-      throw new EntityNotFoundError('Role not found');
+      throw new NotFoundError('Role not found');
     }
 
     if (input.name && input.name !== role.name) {

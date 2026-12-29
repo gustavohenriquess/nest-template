@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import {
   EVENT_PUBLISHER,
   EventPublisher,
@@ -13,11 +14,11 @@ import {
   PASSWORD_HASHER,
   PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { User, UserStatus } from '@/users/domain/user.entity';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import {
   USER_REPOSITORY,
   UserRepository,
-} from '@/users/domain/user.repository';
+} from '@/users/domain/repositories/user.repository';
 import {
   REFRESH_TOKEN_REPOSITORY,
   RefreshTokenRepository,
@@ -51,6 +52,7 @@ describe('LoginUseCase', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        TokenIssuerService,
         LoginUseCase,
         {
           provide: USER_REPOSITORY,

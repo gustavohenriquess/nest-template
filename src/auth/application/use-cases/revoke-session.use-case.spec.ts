@@ -12,7 +12,7 @@ import {
 } from '@/auth/domain/repositories';
 import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('RevokeSessionUseCase', () => {
   let useCase: RevokeSessionUseCase;
@@ -75,10 +75,10 @@ describe('RevokeSessionUseCase', () => {
     expect(sessionRevokeMock).toHaveBeenCalledWith('sess-1');
   });
 
-  it('should throw EntityNotFoundError when session does not exist, is revoked, or belongs to another user', async () => {
+  it('should throw NotFoundError when session does not exist, is revoked, or belongs to another user', async () => {
     sessionFindByIdMock.mockResolvedValueOnce(null);
     await expect(useCase.execute('user-1', 'missing')).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
 
     sessionFindByIdMock.mockResolvedValueOnce(
@@ -93,7 +93,7 @@ describe('RevokeSessionUseCase', () => {
       ),
     );
     await expect(useCase.execute('user-1', 'sess-revoked')).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
 
     sessionFindByIdMock.mockResolvedValueOnce(
@@ -107,7 +107,7 @@ describe('RevokeSessionUseCase', () => {
       ),
     );
     await expect(useCase.execute('user-1', 'sess-other')).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
 
     expect(blacklistRevokeMock).not.toHaveBeenCalled();
