@@ -2,7 +2,7 @@ import { Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { UserSession } from '@/core/auth/interfaces/user-session.interface';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 import { getByPath } from '@/core/utils/get-by-path.helper';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {

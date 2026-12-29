@@ -3,7 +3,7 @@ import { RequestContext } from './request-context';
 import { CorrelationIdMiddleware } from '../middleware/correlation-id.middleware';
 import { loggerConfig } from '../../config/logger.config';
 import { formatSuccessResponse } from '../../interceptors/transform-response.helper';
-import { UserSession } from '../../auth/interfaces/user-session.interface';
+import type { UserSession } from '../../auth/interfaces/user-session.interface';
 
 describe('RequestContext', () => {
   it('should store and retrieve user session', () => {
