@@ -8,7 +8,10 @@ DROP INDEX IF EXISTS "auth"."refresh_tokens_token_idx";
 -- DropIndex
 DROP INDEX IF EXISTS "auth"."blacklisted_tokens_jti_idx";
 
--- AddCheckConstraint (NOT VALID + VALIDATE avoids holding a long write lock)
+-- AddCheckConstraint
+-- NOT VALID skips the table scan, so the ACCESS EXCLUSIVE lock is short. The
+-- scan runs in the next migration (VALIDATE takes only SHARE UPDATE EXCLUSIVE).
+-- Prisma 7.8 runs each statement in its own transaction, but keeping VALIDATE
+-- in a separate file stays safe if a file ever runs as one transaction.
 ALTER TABLE "auth"."login_audits"
   ADD CONSTRAINT "login_audits_status_check" CHECK ("status" IN ('SUCCESS', 'FAILED')) NOT VALID;
-ALTER TABLE "auth"."login_audits" VALIDATE CONSTRAINT "login_audits_status_check";
