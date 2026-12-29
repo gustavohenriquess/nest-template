@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   HealthIndicator,
   HealthIndicatorResult,
@@ -10,6 +10,9 @@ import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 @Injectable()
 export class BigQueryHealthIndicator extends HealthIndicator {
   constructor(
+    // null when BigQuery is disabled (see HealthModule)
+    @Inject(BigQueryService)
+    private readonly service: BigQueryService | null,
     @InjectPinoLogger(BigQueryHealthIndicator.name)
     private readonly logger: PinoLogger,
   ) {
@@ -19,12 +22,12 @@ export class BigQueryHealthIndicator extends HealthIndicator {
   /**
    * Verifies connectivity to BigQuery by running a simple query.
    */
-  async isHealthy(
-    key: string,
-    service: BigQueryService,
-  ): Promise<HealthIndicatorResult> {
+  async isHealthy(key: string): Promise<HealthIndicatorResult> {
     try {
-      await service.query('SELECT 1');
+      if (!this.service) {
+        throw new Error('BigQuery is disabled');
+      }
+      await this.service.query('SELECT 1');
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -7,10 +7,8 @@ import { UpdatePermissionUseCase } from './application/use-cases/update-permissi
 import { DeletePermissionUseCase } from './application/use-cases/delete-permission.use-case';
 import { PrismaPermissionRepository } from './infrastructure/persistence/prisma/prisma-permission.repository';
 import { PERMISSION_REPOSITORY } from './domain/permission.repository';
-import { PrismaModule } from '@/core/infrastructure/persistence/prisma/prisma.module';
 
 @Module({
-  imports: [PrismaModule],
   controllers: [PermissionsController],
   providers: [
     {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   HealthIndicator,
   HealthIndicatorResult,
@@ -10,6 +10,9 @@ import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 @Injectable()
 export class StorageHealthIndicator extends HealthIndicator {
   constructor(
+    // null when Storage is disabled (see HealthModule)
+    @Inject(StorageService)
+    private readonly service: StorageService | null,
     @InjectPinoLogger(StorageHealthIndicator.name)
     private readonly logger: PinoLogger,
   ) {
@@ -19,12 +22,12 @@ export class StorageHealthIndicator extends HealthIndicator {
   /**
    * Verifies connectivity to Storage by listing buckets.
    */
-  async isHealthy(
-    key: string,
-    service: StorageService,
-  ): Promise<HealthIndicatorResult> {
+  async isHealthy(key: string): Promise<HealthIndicatorResult> {
     try {
-      await service.listBuckets();
+      if (!this.service) {
+        throw new Error('Storage is disabled');
+      }
+      await this.service.listBuckets();
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -5,11 +5,12 @@ import {
   HealthCheckError,
 } from '@nestjs/terminus';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { PrismaClient } from '@prisma/client';
+import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 
 @Injectable()
 export class PrismaHealthIndicator extends HealthIndicator {
   constructor(
+    private readonly prisma: PrismaService,
     @InjectPinoLogger(PrismaHealthIndicator.name)
     private readonly logger: PinoLogger,
   ) {
@@ -19,14 +20,10 @@ export class PrismaHealthIndicator extends HealthIndicator {
   /**
    * Checks if the Prisma connection is healthy.
    * @param key The key to use in the health check result.
-   * @param client The Prisma client instance to verify.
    */
-  async isHealthy(
-    key: string,
-    client: PrismaClient,
-  ): Promise<HealthIndicatorResult> {
+  async isHealthy(key: string): Promise<HealthIndicatorResult> {
     try {
-      await client.$queryRaw`SELECT 1`;
+      await this.prisma.$queryRaw`SELECT 1`;
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getLoggerToken } from 'nestjs-pino';
+import { getLoggerToken, PinoLogger } from 'nestjs-pino';
 import { BigQueryHealthIndicator } from './bigquery.health';
 import { HealthCheckError } from '@nestjs/terminus';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
@@ -31,13 +31,13 @@ describe('BigQueryHealthIndicator', () => {
 
   it('should return healthy if query succeeds', async () => {
     bqMock.query.mockResolvedValue([1]);
-    const result = await indicator.isHealthy('bigquery', bqMock);
+    const result = await indicator.isHealthy('bigquery');
     expect(result).toEqual({ bigquery: { status: 'up' } });
   });
 
   it('should throw HealthCheckError if query fails', async () => {
     bqMock.query.mockRejectedValue(new Error('Query failed'));
-    await expect(indicator.isHealthy('bigquery', bqMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('bigquery')).rejects.toThrow(
       HealthCheckError,
     );
     expect(logger.error).toHaveBeenCalledWith(
@@ -48,8 +48,18 @@ describe('BigQueryHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     bqMock.query.mockRejectedValue('String error');
-    await expect(indicator.isHealthy('bigquery', bqMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('bigquery')).rejects.toThrow(
       HealthCheckError,
     );
+  });
+
+  it('should report down when BigQuery is disabled (service is null)', async () => {
+    const disabled = new BigQueryHealthIndicator(
+      null,
+      logger as unknown as PinoLogger,
+    );
+    await expect(disabled.isHealthy('bigquery')).rejects.toMatchObject({
+      causes: { bigquery: { status: 'down', message: 'BigQuery is disabled' } },
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getLoggerToken } from 'nestjs-pino';
+import { getLoggerToken, PinoLogger } from 'nestjs-pino';
 import { StorageHealthIndicator } from './storage.health';
 import { HealthCheckError } from '@nestjs/terminus';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
@@ -31,13 +31,13 @@ describe('StorageHealthIndicator', () => {
 
   it('should return healthy if listBuckets succeeds', async () => {
     storageMock.listBuckets.mockResolvedValue([]);
-    const result = await indicator.isHealthy('storage', storageMock);
+    const result = await indicator.isHealthy('storage');
     expect(result).toEqual({ storage: { status: 'up' } });
   });
 
   it('should throw HealthCheckError if listBuckets fails', async () => {
     storageMock.listBuckets.mockRejectedValue(new Error('Auth failed'));
-    await expect(indicator.isHealthy('storage', storageMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('storage')).rejects.toThrow(
       HealthCheckError,
     );
     expect(logger.error).toHaveBeenCalledWith(
@@ -48,8 +48,18 @@ describe('StorageHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     storageMock.listBuckets.mockRejectedValue('String error');
-    await expect(indicator.isHealthy('storage', storageMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('storage')).rejects.toThrow(
       HealthCheckError,
     );
+  });
+
+  it('should report down when Storage is disabled (service is null)', async () => {
+    const disabled = new StorageHealthIndicator(
+      null,
+      logger as unknown as PinoLogger,
+    );
+    await expect(disabled.isHealthy('storage')).rejects.toMatchObject({
+      causes: { storage: { status: 'down', message: 'Storage is disabled' } },
+    });
   });
 });

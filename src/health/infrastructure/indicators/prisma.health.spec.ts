@@ -2,11 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaHealthIndicator } from './prisma.health';
 import { HealthCheckError } from '@nestjs/terminus';
-import { PrismaClient } from '@prisma/client';
+import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 
 describe('PrismaHealthIndicator', () => {
   let indicator: PrismaHealthIndicator;
-  let prismaMock: jest.Mocked<PrismaClient>;
+  let prismaMock: jest.Mocked<PrismaService>;
 
   const logger = { error: jest.fn() };
 
@@ -14,7 +14,7 @@ describe('PrismaHealthIndicator', () => {
     logger.error.mockClear();
     prismaMock = {
       $queryRaw: jest.fn(),
-    } as unknown as jest.Mocked<PrismaClient>;
+    } as unknown as jest.Mocked<PrismaService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PrismaHealthIndicator,
@@ -22,6 +22,7 @@ describe('PrismaHealthIndicator', () => {
           provide: getLoggerToken(PrismaHealthIndicator.name),
           useValue: logger,
         },
+        { provide: PrismaService, useValue: prismaMock },
       ],
     }).compile();
 
@@ -30,7 +31,7 @@ describe('PrismaHealthIndicator', () => {
 
   it('should return healthy if query succeeds', async () => {
     (prismaMock.$queryRaw as jest.Mock).mockResolvedValue([1]);
-    const result = await indicator.isHealthy('database', prismaMock);
+    const result = await indicator.isHealthy('database');
     expect(result).toEqual({ database: { status: 'up' } });
   });
 
@@ -38,7 +39,7 @@ describe('PrismaHealthIndicator', () => {
     (prismaMock.$queryRaw as jest.Mock).mockRejectedValue(
       new Error('Connection failed'),
     );
-    await expect(indicator.isHealthy('database', prismaMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('database')).rejects.toThrow(
       HealthCheckError,
     );
     expect(logger.error).toHaveBeenCalledWith(
@@ -49,7 +50,7 @@ describe('PrismaHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     (prismaMock.$queryRaw as jest.Mock).mockRejectedValue('String error');
-    await expect(indicator.isHealthy('database', prismaMock)).rejects.toThrow(
+    await expect(indicator.isHealthy('database')).rejects.toThrow(
       HealthCheckError,
     );
   });
