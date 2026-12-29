@@ -1,7 +1,7 @@
 import {
-  createPermissionSchema,
+  CreatePermissionSchema,
   PermissionResponseDto,
-  updatePermissionSchema,
+  UpdatePermissionSchema,
 } from './permission.dto';
 import { Permission } from '../../domain/entities/permission.entity';
 
@@ -24,10 +24,10 @@ describe('PermissionResponseDto', () => {
   });
 });
 
-describe('createPermissionSchema', () => {
+describe('CreatePermissionSchema', () => {
   it('accepts a valid permission with a null description', () => {
     expect(
-      createPermissionSchema.parse({ name: 'users:read', description: null }),
+      CreatePermissionSchema.parse({ name: 'users:read', description: null }),
     ).toEqual({ name: 'users:read', description: null });
   });
 
@@ -37,14 +37,14 @@ describe('createPermissionSchema', () => {
     ['a missing name', {}],
     ['a non-string description', { name: 'users:read', description: 1 }],
   ])('rejects %s', (_case, input) => {
-    expect(createPermissionSchema.safeParse(input).success).toBe(false);
+    expect(CreatePermissionSchema.safeParse(input).success).toBe(false);
   });
 });
 
-describe('updatePermissionSchema', () => {
+describe('UpdatePermissionSchema', () => {
   it('accepts an empty body and still validates the fields it gets', () => {
-    expect(updatePermissionSchema.parse({})).toEqual({});
-    expect(updatePermissionSchema.safeParse({ name: 'ab' }).success).toBe(
+    expect(UpdatePermissionSchema.parse({})).toEqual({});
+    expect(UpdatePermissionSchema.safeParse({ name: 'ab' }).success).toBe(
       false,
     );
   });

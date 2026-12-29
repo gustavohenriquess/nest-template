@@ -1,7 +1,7 @@
 import {
-  createRoleSchema,
+  CreateRoleSchema,
   RoleResponseDto,
-  updateRoleSchema,
+  UpdateRoleSchema,
 } from './role.dto';
 import { Role } from '../../domain/entities/role.entity';
 import { Test } from '@nestjs/testing';
@@ -52,12 +52,12 @@ describe('RoleResponseDto', () => {
   });
 });
 
-describe('createRoleSchema', () => {
+describe('CreateRoleSchema', () => {
   const permissionId = '6f1c2b8e-4a3d-4e5f-9a7b-1c2d3e4f5a6b';
 
   it('accepts a valid role with permissions and a null description', () => {
     expect(
-      createRoleSchema.parse({
+      CreateRoleSchema.parse({
         name: 'EDITOR',
         description: null,
         permissionIds: [permissionId],
@@ -75,13 +75,13 @@ describe('createRoleSchema', () => {
     ['a missing name', {}],
     ['a non-UUID permission id', { name: 'EDITOR', permissionIds: ['nope'] }],
   ])('rejects %s', (_case, input) => {
-    expect(createRoleSchema.safeParse(input).success).toBe(false);
+    expect(CreateRoleSchema.safeParse(input).success).toBe(false);
   });
 });
 
-describe('updateRoleSchema', () => {
+describe('UpdateRoleSchema', () => {
   it('accepts an empty body and still validates the fields it gets', () => {
-    expect(updateRoleSchema.parse({})).toEqual({});
-    expect(updateRoleSchema.safeParse({ name: 'AB' }).success).toBe(false);
+    expect(UpdateRoleSchema.parse({})).toEqual({});
+    expect(UpdateRoleSchema.safeParse({ name: 'AB' }).success).toBe(false);
   });
 });
