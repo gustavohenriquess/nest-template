@@ -33,12 +33,7 @@ describe('PubSubService', () => {
 
   beforeEach(() => {
     service = new PubSubService(projectId, mockLogger);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    pubsubMock = (service as any).pubsub as {
-      topic: jest.Mock;
-      createTopic: jest.Mock;
-      subscription: jest.Mock;
-    };
+    pubsubMock = (service as unknown as { pubsub: typeof pubsubMock }).pubsub;
   });
 
   it('should be defined', () => {

@@ -33,12 +33,8 @@ describe('BigQueryService', () => {
 
   beforeEach(() => {
     service = new BigQueryService(projectId, mockLogger);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    bigqueryMock = (service as any).bigquery as {
-      createDataset: jest.Mock;
-      dataset: jest.Mock;
-      query: jest.Mock;
-    };
+    bigqueryMock = (service as unknown as { bigquery: typeof bigqueryMock })
+      .bigquery;
   });
 
   it('should be defined', () => {

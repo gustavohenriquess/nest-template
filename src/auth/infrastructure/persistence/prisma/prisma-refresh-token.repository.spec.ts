@@ -1,29 +1,38 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
+import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { RefreshToken } from '@/auth/domain/entities';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { PrismaRefreshTokenRepository } from './prisma-refresh-token.repository';
 
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => {
+  const mock = {
+    $transaction: jest.fn(
+      (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(mock),
+    ),
+    refreshToken: {
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    session: {
+      updateMany: jest.fn(),
+    },
+  };
+  return mock;
+};
+
 describe('PrismaRefreshTokenRepository', () => {
   let repository: PrismaRefreshTokenRepository;
-  let prismaService: any;
+  let prismaService: ReturnType<typeof createPrismaMock>;
 
   beforeEach(() => {
-    prismaService = {
-      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
-        fn(prismaService),
-      ),
-      refreshToken: {
-        create: jest.fn(),
-        findUnique: jest.fn(),
-        updateMany: jest.fn(),
-        delete: jest.fn(),
-        deleteMany: jest.fn(),
-      },
-      session: {
-        updateMany: jest.fn(),
-      },
-    };
-    repository = new PrismaRefreshTokenRepository(prismaService);
+    prismaService = createPrismaMock();
+    repository = new PrismaRefreshTokenRepository(
+      prismaService as unknown as PrismaService,
+    );
   });
 
   describe('create', () => {

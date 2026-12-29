@@ -1,20 +1,26 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
+
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => ({
+  blacklistedToken: {
+    findFirst: jest.fn(),
+    upsert: jest.fn(),
+    createMany: jest.fn(),
+    deleteMany: jest.fn(),
+  },
+});
 
 describe('PrismaBlacklistRepository', () => {
   let repository: PrismaBlacklistRepository;
-  let prismaService: any;
+  let prismaService: ReturnType<typeof createPrismaMock>;
 
   beforeEach(() => {
-    prismaService = {
-      blacklistedToken: {
-        findFirst: jest.fn(),
-        upsert: jest.fn(),
-        createMany: jest.fn(),
-        deleteMany: jest.fn(),
-      },
-    };
-    repository = new PrismaBlacklistRepository(prismaService);
+    prismaService = createPrismaMock();
+    repository = new PrismaBlacklistRepository(
+      prismaService as unknown as PrismaService,
+    );
   });
 
   describe('isRevoked', () => {

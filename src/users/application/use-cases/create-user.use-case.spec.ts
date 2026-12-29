@@ -1,18 +1,29 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { UserRepository } from '@/users/domain/repositories/user.repository';
+import type { PasswordHasher } from '@/users/domain/password-hasher';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { CreateUserUseCase } from './create-user.use-case';
 import { ConflictError } from '@/core/errors/domain.error';
 
 describe('CreateUserUseCase', () => {
   let useCase: CreateUserUseCase;
-  let userRepository: any;
-  let passwordHasher: any;
+  let userRepository: jest.Mocked<UserRepository>;
+  let passwordHasher: jest.Mocked<PasswordHasher>;
 
   beforeEach(() => {
     userRepository = {
-      existsByEmail: jest.fn(),
       create: jest.fn(),
+      findAll: jest.fn(),
+      findById: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
+      existsByEmail: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
     };
-    passwordHasher = { hash: jest.fn().mockResolvedValue('hashed_password') };
+    passwordHasher = {
+      hash: jest.fn().mockResolvedValue('hashed_password'),
+      verify: jest.fn(),
+    };
     useCase = new CreateUserUseCase(userRepository, passwordHasher);
   });
 
@@ -31,14 +42,16 @@ describe('CreateUserUseCase', () => {
 
   it('should successfully create a user', async () => {
     userRepository.existsByEmail.mockResolvedValue(false);
-    userRepository.create.mockResolvedValue({
-      id: '1',
-      name: 'Test',
-      email: 'test@test.com',
-      status: 'PENDING',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    userRepository.create.mockResolvedValue(
+      new User({
+        id: '1',
+        name: 'Test',
+        email: 'test@test.com',
+        status: UserStatus.PENDING,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
 
     const result = await useCase.execute({
       name: 'Test',
@@ -56,7 +69,7 @@ describe('CreateUserUseCase', () => {
 
   it('should persist the avatarUrl and always start PENDING', async () => {
     userRepository.existsByEmail.mockResolvedValue(false);
-    userRepository.create.mockImplementation((user: unknown) => user);
+    userRepository.create.mockImplementation((user) => Promise.resolve(user));
 
     await useCase.execute({
       name: 'Test',

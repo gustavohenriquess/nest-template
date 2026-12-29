@@ -2,13 +2,13 @@ import { ExecutionContext } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { CurrentUser } from './current-user.decorator';
 
-type DecoratorFactory = (data: unknown, ctx: ExecutionContext) => any;
+type DecoratorFactory = (data: unknown, ctx: ExecutionContext) => unknown;
 
 function getParamDecoratorFactory(
-  decorator: (...args: any[]) => any,
+  decorator: () => ParameterDecorator,
 ): DecoratorFactory {
   class Test {
-    public test(@decorator() _value: any): any {
+    public test(@decorator() _value: unknown): unknown {
       return _value;
     }
   }

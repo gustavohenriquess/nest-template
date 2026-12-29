@@ -1,25 +1,31 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
 import { User, type UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError } from '@/core/errors/domain.error';
 
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => ({
+  user: {
+    findFirst: jest.fn(),
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    findMany: jest.fn(),
+    count: jest.fn(),
+    update: jest.fn(),
+  },
+});
+
 describe('PrismaUserRepository', () => {
   let repository: PrismaUserRepository;
-  let prismaService: any;
+  let prismaService: ReturnType<typeof createPrismaMock>;
 
   beforeEach(() => {
-    prismaService = {
-      user: {
-        findFirst: jest.fn(),
-        findUnique: jest.fn(),
-        create: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn(),
-        update: jest.fn(),
-      },
-    };
-    repository = new PrismaUserRepository(prismaService);
+    prismaService = createPrismaMock();
+    repository = new PrismaUserRepository(
+      prismaService as unknown as PrismaService,
+    );
   });
 
   const mockPrismaUser = {

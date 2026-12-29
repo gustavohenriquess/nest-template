@@ -1,6 +1,9 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/unbound-method */
+/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import 'reflect-metadata';
 import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter';
+import { type PinoLogger } from 'nestjs-pino';
+import { type LoginAuditRepository } from '@/auth/domain/repositories';
 import {
   LOGIN_ATTEMPTED_EVENT,
   LoginAttemptedEvent,
@@ -9,8 +12,10 @@ import { LoginAuditListener } from './login-audit.listener';
 
 describe('LoginAuditListener', () => {
   let listener: LoginAuditListener;
-  let loginAuditRepository: any;
-  let logger: any;
+  let loginAuditRepository: jest.Mocked<LoginAuditRepository>;
+  let logger: jest.Mocked<
+    Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>
+  >;
 
   beforeEach(() => {
     loginAuditRepository = {
@@ -22,7 +27,10 @@ describe('LoginAuditListener', () => {
       warn: jest.fn(),
       debug: jest.fn(),
     };
-    listener = new LoginAuditListener(loginAuditRepository, logger);
+    listener = new LoginAuditListener(
+      loginAuditRepository,
+      logger as unknown as PinoLogger,
+    );
   });
 
   it('should register handleLoginAttempted as an async @OnEvent listener', () => {

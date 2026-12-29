@@ -1,25 +1,40 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { UserRepository } from '@/users/domain/repositories/user.repository';
+import type { PasswordHasher } from '@/users/domain/password-hasher';
+import { User } from '@/users/domain/entities/user.entity';
+import { type PinoLogger } from 'nestjs-pino';
 import { UpdateUserUseCase } from './update-user.use-case';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
-  let userRepository: any;
-  let passwordHasher: any;
-  let logger: any;
+  let userRepository: jest.Mocked<UserRepository>;
+  let passwordHasher: jest.Mocked<PasswordHasher>;
+  let logger: jest.Mocked<Pick<PinoLogger, 'info' | 'error'>>;
 
   beforeEach(() => {
     userRepository = {
+      create: jest.fn(),
+      findAll: jest.fn(),
       findById: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
       existsByEmail: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
     };
-    passwordHasher = { hash: jest.fn().mockResolvedValue('hashed_password') };
+    passwordHasher = {
+      hash: jest.fn().mockResolvedValue('hashed_password'),
+      verify: jest.fn(),
+    };
     logger = {
       info: jest.fn(),
       error: jest.fn(),
     };
-    useCase = new UpdateUserUseCase(userRepository, passwordHasher, logger);
+    useCase = new UpdateUserUseCase(
+      userRepository,
+      passwordHasher,
+      logger as unknown as PinoLogger,
+    );
   });
 
   it('should throw NotFoundError if user not found', async () => {
@@ -29,10 +44,9 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should throw ConflictError if email is already in use by another user', async () => {
-    userRepository.findById.mockResolvedValue({
-      id: '1',
-      email: 'old@test.com',
-    });
+    userRepository.findById.mockResolvedValue(
+      new User({ id: '1', email: 'old@test.com' }),
+    );
     userRepository.existsByEmail.mockResolvedValue(true);
 
     await expect(
@@ -41,14 +55,14 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should update user successfully', async () => {
-    const user = {
+    const user = new User({
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
-    };
+    });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
 
     const result = await useCase.execute('1', { name: 'New' });
 
@@ -62,14 +76,14 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should hash password if provided', async () => {
-    const user = {
+    const user = new User({
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
-    };
+    });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
 
     await useCase.execute('1', { password: 'newpassword' });
 
@@ -85,15 +99,17 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should allow clearing avatarUrl with null', async () => {
-    const user = {
+    const user = new User({
       id: '1',
       email: 'old@test.com',
       password: 'old',
       name: 'Old',
       avatarUrl: 'https://example.com/avatar.png',
-    };
+    });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, avatarUrl: null });
+    userRepository.update.mockResolvedValue(
+      new User({ ...user, avatarUrl: null }),
+    );
 
     await useCase.execute('1', { avatarUrl: null });
 
@@ -104,14 +120,14 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should keep avatarUrl when it is omitted', async () => {
-    const user = {
+    const user = new User({
       id: '1',
       email: 'old@test.com',
       name: 'Old',
       avatarUrl: 'https://example.com/avatar.png',
-    };
+    });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
 
     await useCase.execute('1', { name: 'New' });
 
@@ -122,9 +138,9 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should not check email if not provided', async () => {
-    const user = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
 
     await useCase.execute('1', { name: 'New' });
 
@@ -132,9 +148,9 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should not check email if email is the same as existing', async () => {
-    const user = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
     userRepository.findById.mockResolvedValue(user);
-    userRepository.update.mockResolvedValue({ ...user, name: 'New' });
+    userRepository.update.mockResolvedValue(new User({ ...user, name: 'New' }));
 
     await useCase.execute('1', { email: 'old@test.com' });
 
@@ -142,10 +158,12 @@ describe('UpdateUserUseCase', () => {
   });
 
   it('should update email if new email is not in use', async () => {
-    const user = { id: '1', email: 'old@test.com', name: 'Old' };
+    const user = new User({ id: '1', email: 'old@test.com', name: 'Old' });
     userRepository.findById.mockResolvedValue(user);
     userRepository.existsByEmail.mockResolvedValue(false);
-    userRepository.update.mockResolvedValue({ ...user, email: 'new@test.com' });
+    userRepository.update.mockResolvedValue(
+      new User({ ...user, email: 'new@test.com' }),
+    );
 
     const result = await useCase.execute('1', { email: 'new@test.com' });
 

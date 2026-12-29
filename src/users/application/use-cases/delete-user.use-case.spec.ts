@@ -1,16 +1,24 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { UserRepository } from '@/users/domain/repositories/user.repository';
+import type { EventPublisher } from '@/core/events/event-publisher.port';
+import { User } from '@/users/domain/entities/user.entity';
 import { DeleteUserUseCase } from './delete-user.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
 import { UserDeletedEvent } from '@/users/domain/events/user-deleted.event';
 
 describe('DeleteUserUseCase', () => {
   let useCase: DeleteUserUseCase;
-  let userRepository: any;
-  let eventPublisher: any;
+  let userRepository: jest.Mocked<UserRepository>;
+  let eventPublisher: jest.Mocked<EventPublisher>;
 
   beforeEach(() => {
     userRepository = {
+      create: jest.fn(),
+      findAll: jest.fn(),
       findById: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
+      existsByEmail: jest.fn(),
+      update: jest.fn(),
       delete: jest.fn(),
     };
     eventPublisher = { publish: jest.fn().mockResolvedValue(undefined) };
@@ -25,7 +33,7 @@ describe('DeleteUserUseCase', () => {
   });
 
   it('should not delete the user if revoking sessions fails', async () => {
-    userRepository.findById.mockResolvedValue({ id: '1' });
+    userRepository.findById.mockResolvedValue(new User({ id: '1' }));
     eventPublisher.publish.mockRejectedValue(new Error('db down'));
 
     await expect(useCase.execute('1')).rejects.toThrow('db down');
@@ -33,7 +41,7 @@ describe('DeleteUserUseCase', () => {
   });
 
   it('should revoke all sessions and delete user if found', async () => {
-    userRepository.findById.mockResolvedValue({ id: '1' });
+    userRepository.findById.mockResolvedValue(new User({ id: '1' }));
     userRepository.delete.mockResolvedValue(undefined);
 
     await useCase.execute('1');

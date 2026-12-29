@@ -22,10 +22,10 @@ interface PinoTransportOptions {
 }
 
 interface PinoHttpOptions {
-  genReqId?: (req: any) => string;
-  mixin?: (req: any, res: any) => Record<string, any>;
-  customSuccessMessage?: (req: any, res: any, time: number) => string;
-  customErrorMessage?: (req: any, res: any, err: Error) => string;
+  genReqId?: (req: unknown) => string;
+  mixin?: (req: unknown, res: unknown) => Record<string, unknown>;
+  customSuccessMessage?: (req: unknown, res: unknown, time: number) => string;
+  customErrorMessage?: (req: unknown, res: unknown, err: Error) => string;
   transport?: PinoTransportOptions;
   redact?: {
     paths: string[];
@@ -83,7 +83,7 @@ describe('loggerConfig', () => {
       it('should generate a new randomUUID if x-correlation-id is missing', () => {
         const req = { headers: {} };
 
-        const id = pinoHttp.genReqId!(req as any);
+        const id = pinoHttp.genReqId!(req);
         expect(id).toBeDefined();
         expect(typeof id).toBe('string');
         // Validate it's a UUID (basic check)
@@ -94,7 +94,7 @@ describe('loggerConfig', () => {
     describe('mixin', () => {
       it('should return correlationId from RequestContext', () => {
         const result = RequestContext.run({ correlationId: 'mock-id' }, () =>
-          pinoHttp.mixin!(undefined as any, undefined as any),
+          pinoHttp.mixin!(undefined, undefined),
         );
         expect(result).toEqual({ correlationId: 'mock-id' });
       });
@@ -103,11 +103,7 @@ describe('loggerConfig', () => {
     describe('customSuccessMessage', () => {
       it('should return a formatted string with method, url, status and time', () => {
         const time = 100;
-        const message = pinoHttp.customSuccessMessage!(
-          mockReq as any,
-          mockRes as any,
-          time,
-        );
+        const message = pinoHttp.customSuccessMessage!(mockReq, mockRes, time);
         expect(message).toBe('GET /test 200 +100ms');
       });
     });
@@ -115,11 +111,7 @@ describe('loggerConfig', () => {
     describe('customErrorMessage', () => {
       it('should return a formatted string with method, url, status and error message', () => {
         const error = new Error('Something went wrong');
-        const message = pinoHttp.customErrorMessage!(
-          mockReq as any,
-          mockRes as any,
-          error,
-        );
+        const message = pinoHttp.customErrorMessage!(mockReq, mockRes, error);
         expect(message).toBe('GET /test 200 - Something went wrong');
       });
     });

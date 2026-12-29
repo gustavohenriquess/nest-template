@@ -1,12 +1,25 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { Session } from '@/auth/domain/entities';
 import { SESSION_REPOSITORY } from '@/auth/domain/repositories';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { PrismaSessionRepository } from './prisma-session.repository';
 
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => ({
+  session: {
+    create: jest.fn(),
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+    deleteMany: jest.fn(),
+  },
+});
+
 describe('PrismaSessionRepository', () => {
   let repository: PrismaSessionRepository;
-  let prismaService: any;
+  let prismaService: ReturnType<typeof createPrismaMock>;
 
   const baseRecord = {
     id: 'session-1',
@@ -22,17 +35,10 @@ describe('PrismaSessionRepository', () => {
   };
 
   beforeEach(() => {
-    prismaService = {
-      session: {
-        create: jest.fn(),
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-        deleteMany: jest.fn(),
-      },
-    };
-    repository = new PrismaSessionRepository(prismaService);
+    prismaService = createPrismaMock();
+    repository = new PrismaSessionRepository(
+      prismaService as unknown as PrismaService,
+    );
   });
 
   it('should define SESSION_REPOSITORY symbol', () => {

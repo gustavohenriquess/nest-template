@@ -167,7 +167,7 @@ describe('CustomThrottlerGuard', () => {
         throttler: { name: 'authenticated', limit: 10, ttl: 60 },
         blockDuration: 0,
         getTracker: function (
-          _req: Record<string, any>,
+          _req: Record<string, unknown>,
           _context: ExecutionContext,
         ): Promise<string> | string {
           throw new Error('Function not implemented.');
@@ -197,7 +197,7 @@ describe('CustomThrottlerGuard', () => {
         throttler: { name: 'authenticated', limit: 10, ttl: 60 },
         blockDuration: 0,
         getTracker: function (
-          _req: Record<string, any>,
+          _req: Record<string, unknown>,
           _context: ExecutionContext,
         ): Promise<string> | string {
           throw new Error('Function not implemented.');
@@ -230,7 +230,7 @@ describe('CustomThrottlerGuard', () => {
         throttler: { name: 'global', limit: 10, ttl: 60 },
         blockDuration: 0,
         getTracker: function (
-          _req: Record<string, any>,
+          _req: Record<string, unknown>,
           _context: ExecutionContext,
         ): Promise<string> | string {
           throw new Error('Function not implemented.');
@@ -265,7 +265,7 @@ describe('CustomThrottlerGuard', () => {
         throttler: { name: 'authenticated', limit: 10, ttl: 60 },
         blockDuration: 0,
         getTracker: function (
-          _req: Record<string, any>,
+          _req: Record<string, unknown>,
           _context: ExecutionContext,
         ): Promise<string> | string {
           throw new Error('Function not implemented.');
@@ -300,7 +300,7 @@ describe('CustomThrottlerGuard', () => {
         throttler: { name: 'global', limit: 10, ttl: 60 },
         blockDuration: 0,
         getTracker: function (
-          _req: Record<string, any>,
+          _req: Record<string, unknown>,
           _context: ExecutionContext,
         ): Promise<string> | string {
           throw new Error('Function not implemented.');

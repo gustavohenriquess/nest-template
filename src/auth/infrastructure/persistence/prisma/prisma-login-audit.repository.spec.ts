@@ -1,18 +1,23 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { type LoginAuditData } from '@/auth/domain/repositories';
 import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
 
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => ({
+  loginAudit: {
+    create: jest.fn(),
+  },
+});
+
 describe('PrismaLoginAuditRepository', () => {
   let repository: PrismaLoginAuditRepository;
-  let prismaService: any;
+  let prismaService: ReturnType<typeof createPrismaMock>;
 
   beforeEach(() => {
-    prismaService = {
-      loginAudit: {
-        create: jest.fn(),
-      },
-    };
-    repository = new PrismaLoginAuditRepository(prismaService);
+    prismaService = createPrismaMock();
+    repository = new PrismaLoginAuditRepository(
+      prismaService as unknown as PrismaService,
+    );
   });
 
   describe('logAttempt', () => {

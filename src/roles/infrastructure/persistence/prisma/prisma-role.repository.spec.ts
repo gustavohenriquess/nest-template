@@ -1,28 +1,34 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PrismaRoleRepository } from './prisma-role.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 
+// Only the Prisma delegates the repository uses
+const createPrismaMock = () => {
+  const mock = {
+    $queryRaw: jest.fn(),
+    $transaction: jest.fn((fn: (tx: unknown) => unknown): unknown => fn(mock)),
+    role: {
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+  return mock;
+};
+
 describe('PrismaRoleRepository', () => {
   let repository: PrismaRoleRepository;
-  let prisma: any;
+  let prisma: ReturnType<typeof createPrismaMock>;
 
   beforeEach(async () => {
-    prisma = {
-      $queryRaw: jest.fn(),
-      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
-      role: {
-        create: jest.fn(),
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn(),
-      },
-    };
+    prisma = createPrismaMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
