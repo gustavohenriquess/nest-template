@@ -23,10 +23,8 @@ interface RequestWithCache extends Request {
   isCached?: boolean;
 }
 
-/* istanbul ignore next */
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
-  /* istanbul ignore next */
   constructor(
     private reflector: Reflector,
     private cacheService: CacheService,

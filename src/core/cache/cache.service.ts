@@ -3,13 +3,11 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
-/* istanbul ignore next */
 @Injectable()
 export class CacheService implements OnModuleDestroy {
   private redisClient: Redis | undefined;
   private readonly isEnabled: boolean;
 
-  /* istanbul ignore next */
   constructor(
     private configService: ConfigService,
     @InjectPinoLogger(CacheService.name)

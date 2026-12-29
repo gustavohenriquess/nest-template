@@ -11,7 +11,6 @@ import {
 } from '@/auth/domain/repositories';
 import { extractAccessToken } from './access-token.extractor';
 
-/* istanbul ignore next */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   private configService: ConfigService;

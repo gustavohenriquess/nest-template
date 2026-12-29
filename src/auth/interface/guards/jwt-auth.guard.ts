@@ -9,7 +9,6 @@ import { IS_PUBLIC_KEY } from '@/core/auth/decorators/public.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 import { getVerifiedAccessToken } from '@/auth/domain/verified-access-token';
 
-/* istanbul ignore next */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
   private reflector: Reflector;

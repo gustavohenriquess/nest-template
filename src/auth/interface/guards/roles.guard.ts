@@ -8,7 +8,6 @@ import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
-/* istanbul ignore next */
 @Injectable()
 export class RolesGuard implements CanActivate {
   private reflector: Reflector;

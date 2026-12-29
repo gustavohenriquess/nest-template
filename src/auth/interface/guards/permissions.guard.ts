@@ -8,7 +8,6 @@ import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '@/core/auth/decorators/permissions.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
-/* istanbul ignore next */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}

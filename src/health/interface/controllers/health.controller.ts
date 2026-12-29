@@ -22,7 +22,6 @@ import {
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 
-/* istanbul ignore next */
 @ApiTags('Health')
 @ApiExtraModels(BaseResponseDto, ErrorResponseDto)
 // Named throttlers must be skipped explicitly: a bare @SkipThrottle() only skips 'default'
