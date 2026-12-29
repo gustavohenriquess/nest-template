@@ -39,3 +39,5 @@ flowchart TD
     
     UpdateDB --> End(["Fim: Retorna entidade Permission"])
 ```
+
+<!-- ai:doc-end id="docs.flow.update-permission-use-case" -->

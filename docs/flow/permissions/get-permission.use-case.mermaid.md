@@ -33,3 +33,5 @@ flowchart TD
     
     MapResponse --> End(["Fim: Retorna entidade Permission"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-permission-use-case" -->

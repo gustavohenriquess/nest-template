@@ -30,3 +30,5 @@ flowchart TD
     
     FetchDB --> End(["Fim: Retorna PaginatedResult<Role>"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-roles-use-case" -->
