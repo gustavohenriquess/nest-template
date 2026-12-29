@@ -31,7 +31,7 @@ Este arquivo documenta a revogação remota de uma sessão (dispositivo) do pró
 flowchart TD
     Start(["Início: RevokeSessionUseCase.execute(userId, sessionId)"]) --> Find["SessionRepository.findById"]
     Find --> Check{"Session existe, está ativa e pertence ao usuário?"}
-    Check -- "Não" --> Err1["Log error + Throw EntityNotFoundError"]
+    Check -- "Não" --> Err1["Log error + Throw NotFoundError"]
     Check -- "Sim" --> Blacklist["BlacklistRepository.revoke do currentJti (15 min)"]
     Blacklist --> RevokeTokens["RefreshTokenRepository.revokeBySessionId"]
     RevokeTokens --> RevokeSession["SessionRepository.revoke"]

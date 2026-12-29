@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { PERMISSION_REPOSITORY } from '../../domain/permission.repository';
 import type { PermissionRepository } from '../../domain/permission.repository';
-import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 @Injectable()
 export class DeletePermissionUseCase {
@@ -13,7 +13,7 @@ export class DeletePermissionUseCase {
   async execute(id: string): Promise<void> {
     const permission = await this.permissionRepository.findById(id);
     if (!permission) {
-      throw new EntityNotFoundError('Permission not found');
+      throw new NotFoundError('Permission not found');
     }
     if (!(await this.permissionRepository.deleteIfUnused(id))) {
       throw new ConflictError('Permission is in use');

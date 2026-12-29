@@ -4,7 +4,7 @@ import {
   type UserRepository,
 } from '../../domain/user.repository';
 import { UserDeletedEvent } from '../../domain/events/user-deleted.event';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 import {
   EVENT_PUBLISHER,
   type EventPublisher,
@@ -22,7 +22,7 @@ export class DeleteUserUseCase {
   async execute(id: string): Promise<void> {
     const user = await this.userRepository.findById(id);
     if (!user) {
-      throw new EntityNotFoundError('User not found');
+      throw new NotFoundError('User not found');
     }
 
     // Auth revokes the sessions before the delete: if that fails, the user

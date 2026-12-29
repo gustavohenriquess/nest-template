@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a remoção de um perfil (Role)
 flowchart TD
     Start([Início: DeleteRoleUseCase.execute]) --> CheckID{Busca perfil no BD por ID}
     
-    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Perfil não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Perfil encontrado" --> CheckAdmin{É a role ADMIN?}
 
     CheckAdmin -- "Sim" --> Err2[Throw BusinessRuleError]

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 import type {
   ListSort,
   PaginatedResult,
@@ -146,7 +146,7 @@ function rethrowNotFound(error: unknown): never {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2025'
   ) {
-    throw new EntityNotFoundError('User not found');
+    throw new NotFoundError('User not found');
   }
   throw error;
 }

@@ -28,7 +28,7 @@ Este arquivo documenta o fluxo executado durante a remoção de um usuário (Use
 flowchart TD
     Start([Início: DeleteUserUseCase.execute]) --> CheckID{Busca usuário no BD por ID}
     
-    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw EntityNotFoundError]
+    CheckID -- "Usuário não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Usuário encontrado" --> RevokeAll["EventPublisher.publish users.user.deleted: o UserDeletedListener do Auth chama LogoutAllUseCase (blacklist dos currentJtis, revoga RefreshTokens e Sessions)"]
     RevokeAll --> DeleteDB["Soft-delete via UserRepository.delete"]
     

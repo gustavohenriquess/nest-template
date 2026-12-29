@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { DeletePermissionUseCase } from './delete-permission.use-case';
-import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 describe('DeletePermissionUseCase', () => {
   let useCase: DeletePermissionUseCase;
@@ -14,9 +14,9 @@ describe('DeletePermissionUseCase', () => {
     useCase = new DeletePermissionUseCase(permissionRepository);
   });
 
-  it('should throw EntityNotFoundError if permission not found', async () => {
+  it('should throw NotFoundError if permission not found', async () => {
     permissionRepository.findById.mockResolvedValue(null);
-    await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1')).rejects.toThrow(NotFoundError);
   });
 
   it('should not delete a permission in use', async () => {

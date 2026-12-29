@@ -4,7 +4,7 @@ import {
   USER_REPOSITORY,
   type UserRepository,
 } from '../../domain/user.repository';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 @Injectable()
 export class GetUserUseCase {
   constructor(
@@ -16,7 +16,7 @@ export class GetUserUseCase {
     const user = await this.userRepository.findById(id);
 
     if (!user) {
-      throw new EntityNotFoundError('User not found');
+      throw new NotFoundError('User not found');
     }
 
     return user;

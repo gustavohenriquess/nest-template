@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { GetRoleUseCase } from './get-role.use-case';
-import { EntityNotFoundError } from '@/core/errors/domain.error';
+import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('GetRoleUseCase', () => {
   let useCase: GetRoleUseCase;
@@ -13,9 +13,9 @@ describe('GetRoleUseCase', () => {
     useCase = new GetRoleUseCase(roleRepository);
   });
 
-  it('should throw EntityNotFoundError if role not found', async () => {
+  it('should throw NotFoundError if role not found', async () => {
     roleRepository.findById.mockResolvedValue(null);
-    await expect(useCase.execute('1')).rejects.toThrow(EntityNotFoundError);
+    await expect(useCase.execute('1')).rejects.toThrow(NotFoundError);
   });
 
   it('should return a role', async () => {

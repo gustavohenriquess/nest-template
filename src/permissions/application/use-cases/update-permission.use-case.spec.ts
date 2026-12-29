@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { UpdatePermissionUseCase } from './update-permission.use-case';
-import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 describe('UpdatePermissionUseCase', () => {
   let useCase: UpdatePermissionUseCase;
@@ -15,10 +15,10 @@ describe('UpdatePermissionUseCase', () => {
     useCase = new UpdatePermissionUseCase(permissionRepository);
   });
 
-  it('should throw EntityNotFoundError if permission not found', async () => {
+  it('should throw NotFoundError if permission not found', async () => {
     permissionRepository.findById.mockResolvedValue(null);
     await expect(useCase.execute('1', { name: 'admin' })).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
   });
 

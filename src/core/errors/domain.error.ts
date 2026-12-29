@@ -11,7 +11,7 @@ export abstract class DomainError extends Error {
   }
 }
 
-export class EntityNotFoundError extends DomainError {
+export class NotFoundError extends DomainError {
   constructor(message: string) {
     super(message, ErrorCode.NOT_FOUND);
   }

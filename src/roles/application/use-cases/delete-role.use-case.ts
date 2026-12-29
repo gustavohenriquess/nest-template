@@ -5,7 +5,7 @@ import { ADMIN_ROLE_NAME } from '../../domain/role.entity';
 import {
   BusinessRuleError,
   ConflictError,
-  EntityNotFoundError,
+  NotFoundError,
 } from '@/core/errors/domain.error';
 
 @Injectable()
@@ -18,7 +18,7 @@ export class DeleteRoleUseCase {
   async execute(id: string): Promise<void> {
     const role = await this.roleRepository.findById(id);
     if (!role) {
-      throw new EntityNotFoundError('Role not found');
+      throw new NotFoundError('Role not found');
     }
     if (role.name === ADMIN_ROLE_NAME) {
       throw new BusinessRuleError('ADMIN role cannot be deleted');

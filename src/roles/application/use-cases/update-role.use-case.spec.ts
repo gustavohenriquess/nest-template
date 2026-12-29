@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { UpdateRoleUseCase } from './update-role.use-case';
-import { EntityNotFoundError, ConflictError } from '@/core/errors/domain.error';
+import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 describe('UpdateRoleUseCase', () => {
   let useCase: UpdateRoleUseCase;
@@ -17,10 +17,10 @@ describe('UpdateRoleUseCase', () => {
     useCase = new UpdateRoleUseCase(roleRepository, permissionRepository);
   });
 
-  it('should throw EntityNotFoundError if role not found', async () => {
+  it('should throw NotFoundError if role not found', async () => {
     roleRepository.findById.mockResolvedValue(null);
     await expect(useCase.execute('1', { name: 'ADMIN' })).rejects.toThrow(
-      EntityNotFoundError,
+      NotFoundError,
     );
   });
 
@@ -47,13 +47,13 @@ describe('UpdateRoleUseCase', () => {
     expect(result.name).toBe('ADMIN');
   });
 
-  it('should throw EntityNotFoundError if any permission does not exist', async () => {
+  it('should throw NotFoundError if any permission does not exist', async () => {
     roleRepository.findById.mockResolvedValue({ id: '1', name: 'EDITOR' });
     permissionRepository.findByIds.mockResolvedValue([{ id: 'p1' }]);
 
     await expect(
       useCase.execute('1', { permissionIds: ['p1', 'p2'] }),
-    ).rejects.toThrow(EntityNotFoundError);
+    ).rejects.toThrow(NotFoundError);
     expect(roleRepository.update).not.toHaveBeenCalled();
   });
 

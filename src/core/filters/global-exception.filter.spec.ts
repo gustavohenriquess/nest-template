@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
-  EntityNotFoundError,
+  NotFoundError,
   BusinessRuleError,
   ConflictError,
   UnauthorizedError,
@@ -119,8 +119,8 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
-  it('should map EntityNotFoundError to 404', () => {
-    const error = new EntityNotFoundError('User not found');
+  it('should map NotFoundError to 404', () => {
+    const error = new NotFoundError('User not found');
     filter.catch(error, mockArgumentsHost);
 
     expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 import { CreateRoleUseCase } from './create-role.use-case';
-import { ConflictError, EntityNotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 describe('CreateRoleUseCase', () => {
   let useCase: CreateRoleUseCase;
@@ -39,13 +39,13 @@ describe('CreateRoleUseCase', () => {
     expect(roleRepository.create).toHaveBeenCalled();
   });
 
-  it('should throw EntityNotFoundError if any permission does not exist', async () => {
+  it('should throw NotFoundError if any permission does not exist', async () => {
     roleRepository.findByName.mockResolvedValue(null);
     permissionRepository.findByIds.mockResolvedValue([{ id: 'p1' }]);
 
     await expect(
       useCase.execute({ name: 'EDITOR', permissionIds: ['p1', 'p2'] }),
-    ).rejects.toThrow(EntityNotFoundError);
+    ).rejects.toThrow(NotFoundError);
     expect(roleRepository.create).not.toHaveBeenCalled();
   });
 

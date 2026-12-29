@@ -10,7 +10,7 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import {
   DomainError,
-  EntityNotFoundError,
+  NotFoundError,
   BusinessRuleError,
   ConflictError,
   UnauthorizedError,
@@ -142,7 +142,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   }
 
   private mapDomainErrorToStatus(error: DomainError): number {
-    if (error instanceof EntityNotFoundError) return HttpStatus.NOT_FOUND;
+    if (error instanceof NotFoundError) return HttpStatus.NOT_FOUND;
     if (error instanceof BusinessRuleError) return HttpStatus.BAD_REQUEST;
     if (error instanceof ConflictError) return HttpStatus.CONFLICT;
     if (error instanceof UnauthorizedError) return HttpStatus.UNAUTHORIZED;
