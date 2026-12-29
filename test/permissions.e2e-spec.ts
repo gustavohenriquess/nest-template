@@ -84,6 +84,13 @@ describe('PermissionsController (e2e)', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
     expect(res.body.data.name).toBe('users:read');
+    expect(Object.keys(res.body.data as object).sort()).toEqual([
+      'createdAt',
+      'description',
+      'id',
+      'name',
+      'updatedAt',
+    ]);
   });
 
   it('/api/v1/permissions (GET) - should return paginated permissions', async () => {

@@ -94,6 +94,23 @@ describe('RolesController (e2e)', () => {
     expect(res.body.data.name).toBe('TEST_ROLE');
     expect(res.body.data.permissions).toHaveLength(1);
     expect(res.body.data.permissions[0].id).toBe(testPermissionId);
+    // Ids leave as UUID strings: no UniqueEntityId or entity props in the JSON
+    expect(Object.keys(res.body.data as object).sort()).toEqual([
+      'createdAt',
+      'description',
+      'id',
+      'name',
+      'permissions',
+      'updatedAt',
+    ]);
+    expect(Object.keys(res.body.data.permissions[0] as object).sort()).toEqual([
+      'createdAt',
+      'description',
+      'id',
+      'name',
+      'updatedAt',
+    ]);
+    expect(JSON.stringify(res.body)).not.toMatch(/"props"|"_id"|"value"/);
   });
 
   it('/api/v1/roles (GET) - should return paginated roles', async () => {

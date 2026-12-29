@@ -79,6 +79,26 @@ describe('UsersController (e2e)', () => {
     expect(res.body.data.name).toBe('John Doe');
     expect(res.body.data.email).toBe('john@example.com');
     expect(res.body.data.status).toBe('PENDING');
+    // The entity (UniqueEntityId, Email, hash) never reaches the response
+    expect(Object.keys(res.body.data as object).sort()).toEqual([
+      'avatarUrl',
+      'createdAt',
+      'email',
+      'id',
+      'name',
+      'status',
+      'updatedAt',
+    ]);
+
+    const list = await request(app.getHttpServer() as never)
+      .get('/api/v1/users?page=1&limit=100')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const listed = (list.body.data as Record<string, unknown>[]).find(
+      ({ id }) => id === res.body.data.id,
+    );
+    expect(listed).toEqual(res.body.data);
+    expect(JSON.stringify(list.body)).not.toMatch(/password|"props"|"_id"/);
   });
 
   it('/api/v1/users (POST) - should save avatarUrl and ignore status (always PENDING)', async () => {
