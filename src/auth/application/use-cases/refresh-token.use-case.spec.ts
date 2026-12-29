@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { getLoggerToken } from 'nestjs-pino';
 import { RefreshTokenUseCase } from './refresh-token.use-case';
 import {
@@ -184,6 +185,7 @@ describe('RefreshTokenUseCase', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        TokenIssuerService,
         RefreshTokenUseCase,
         {
           provide: REFRESH_TOKEN_REPOSITORY,

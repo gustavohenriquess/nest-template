@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -60,7 +59,7 @@ export class LoginUseCase {
     private readonly sessionRepository: SessionRepository,
     @Inject(BLACKLIST_REPOSITORY)
     private readonly blacklistRepository: BlacklistRepository,
-    private readonly jwtService: JwtService,
+    private readonly tokenIssuer: TokenIssuerService,
     private readonly configService: ConfigService,
     @Inject(EVENT_PUBLISHER)
     private readonly eventPublisher: EventPublisher,
@@ -172,13 +171,10 @@ export class LoginUseCase {
       refreshToken,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
-    } = await issueAuthTokens({
+    } = await this.tokenIssuer.issue({
       user,
       sessionId: session.id.toString(),
       jti,
-      jwtService: this.jwtService,
-      configService: this.configService,
-      refreshTokenRepository: this.refreshTokenRepository,
     });
 
     this.emitAuditEvent('SUCCESS', user.id, jti, metadata);

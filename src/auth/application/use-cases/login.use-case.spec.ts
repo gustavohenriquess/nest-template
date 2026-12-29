@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import {
   EVENT_PUBLISHER,
   EventPublisher,
@@ -51,6 +52,7 @@ describe('LoginUseCase', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        TokenIssuerService,
         LoginUseCase,
         {
           provide: USER_REPOSITORY,

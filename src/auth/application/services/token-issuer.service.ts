@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
+import {
+  REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRepository,
+  type RefreshTokenRotationInput,
+} from '@/auth/domain/repositories';
+import { User } from '@/users/domain/user.entity';
+import {
+  ACCESS_TOKEN_TTL_MS,
+  REFRESH_TOKEN_TTL_MS,
+} from '@/auth/domain/auth-token-ttl';
+
+export interface IssuedAuthTokens {
+  jti: string;
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: Date;
+  refreshTokenExpiresAt: Date;
+}
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function setByPath(
+  target: Record<string, unknown>,
+  path: string,
+  value: unknown,
+): void {
+  const segments = path.split('.').filter(Boolean);
+  if (segments.length === 0 || segments.some((key) => UNSAFE_KEYS.has(key))) {
+    return;
+  }
+
+  let current = target;
+  for (let index = 0; index < segments.length - 1; index++) {
+    const key = segments[index];
+    const next = current[key];
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) {
+      current[key] = {};
+    }
+    current = current[key] as Record<string, unknown>;
+  }
+
+  current[segments[segments.length - 1]] = value;
+}
+
+@Injectable()
+export class TokenIssuerService {
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+    @Inject(REFRESH_TOKEN_REPOSITORY)
+    private readonly refreshTokenRepository: RefreshTokenRepository,
+  ) {}
+
+  /**
+   * Generates a new JWT access token (with jti and role/permission claims)
+   * and a persisted opaque refresh token pair for the authenticated user.
+   */
+  async issue(params: {
+    user: User;
+    sessionId: string;
+    jti?: string;
+    persistToken?: (newToken: RefreshTokenRotationInput) => Promise<void>;
+  }): Promise<IssuedAuthTokens> {
+    const { user, sessionId, jti: providedJti, persistToken } = params;
+
+    const rolesPath =
+      this.configService.get<string>('AUTH_ROLES_CLAIM_PATH') || 'roles';
+    const permissionsPath =
+      this.configService.get<string>('AUTH_PERMISSIONS_CLAIM_PATH') ||
+      'permissions';
+
+    const roleNames = user.roles ? user.roles.map((r) => r.name) : [];
+    const rolePermissions = user.roles
+      ? user.roles.flatMap((r) => r.permissions?.map((p) => p.name) || [])
+      : [];
+    const directPermissions = user.permissions
+      ? user.permissions.map((p) => p.name)
+      : [];
+
+    const allPermissions = Array.from(
+      new Set([...rolePermissions, ...directPermissions]),
+    );
+
+    const jti = providedJti ?? randomUUID();
+    const payload: Record<string, unknown> = {
+      sub: user.id,
+      email: user.email,
+      jti,
+      sid: sessionId,
+    };
+    setByPath(payload, rolesPath, roleNames);
+    setByPath(payload, permissionsPath, allPermissions);
+
+    const accessToken = this.jwtService.sign(payload);
+    const decoded = this.jwtService.decode<{ exp?: number } | null>(
+      accessToken,
+    );
+    const accessTokenExpiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+
+    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
+      generateOpaqueToken();
+
+    if (persistToken) {
+      await persistToken({
+        tokenHash: refreshTokenHash,
+        userId: user.id,
+        sessionId,
+        jti,
+        expiresAt: refreshTokenExpiresAt,
+      });
+    } else {
+      await this.refreshTokenRepository.create(
+        refreshTokenHash,
+        user.id,
+        jti,
+        refreshTokenExpiresAt,
+        sessionId,
+      );
+    }
+
+    return {
+      jti,
+      accessToken,
+      refreshToken,
+      accessTokenExpiresAt,
+      refreshTokenExpiresAt,
+    };
+  }
+}

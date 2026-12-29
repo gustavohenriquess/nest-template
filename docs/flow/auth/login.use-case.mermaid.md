@@ -43,7 +43,7 @@ flowchart TD
     CheckLimit -- "Sim" --> Evict["Remove as menos usadas: blacklist dos currentJtis, revoga RefreshTokens e Sessions"] --> CreateSession
     CheckLimit -- "Não" --> CreateSession["Gera jti e cria Session (7 dias)"]
 
-    CreateSession --> Issue["issueAuthTokens: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
+    CreateSession --> Issue["TokenIssuerService.issue: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
     Issue --> Audit3["Emite UserLoggedInEvent SUCCESS com jti"]
     Audit3 --> End(["Fim: Retorna { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt }"])
 ```

@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { issueAuthTokens } from '@/auth/application/helpers/issue-auth-tokens.helper';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -42,7 +41,7 @@ export class RefreshTokenUseCase {
     private readonly blacklistRepository: BlacklistRepository,
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
-    private readonly jwtService: JwtService,
+    private readonly tokenIssuer: TokenIssuerService,
     private readonly configService: ConfigService,
     @InjectPinoLogger(RefreshTokenUseCase.name)
     private readonly logger: PinoLogger,
@@ -155,13 +154,10 @@ export class RefreshTokenUseCase {
       refreshToken,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
-    } = await issueAuthTokens({
+    } = await this.tokenIssuer.issue({
       user,
       sessionId,
       jti: newJti,
-      jwtService: this.jwtService,
-      configService: this.configService,
-      refreshTokenRepository: this.refreshTokenRepository,
       persistToken: async (newToken) => {
         const tokenId = storedToken.id.toString();
         // rotate() also fails when a parallel request rotated this token

@@ -2,9 +2,9 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { type RefreshTokenRepository } from '@/auth/domain/repositories';
 import { User, UserStatus } from '@/users/domain/user.entity';
-import { issueAuthTokens } from './issue-auth-tokens.helper';
+import { TokenIssuerService } from './token-issuer.service';
 
-describe('issueAuthTokens', () => {
+describe('TokenIssuerService', () => {
   const buildUser = () =>
     new User({
       id: 'user-1',
@@ -62,12 +62,13 @@ describe('issueAuthTokens', () => {
       createMock,
     } = createMocks();
 
-    const result = await issueAuthTokens({
-      user: buildUser(),
-      sessionId: 'session-1',
+    const result = await new TokenIssuerService(
       jwtService,
       configService,
       refreshTokenRepository,
+    ).issue({
+      user: buildUser(),
+      sessionId: 'session-1',
     });
 
     expect(signMock).toHaveBeenCalledWith(
@@ -97,12 +98,13 @@ describe('issueAuthTokens', () => {
         AUTH_PERMISSIONS_CLAIM_PATH: 'auth.permissions',
       });
 
-    await issueAuthTokens({
-      user: buildUser(),
-      sessionId: 'session-2',
+    await new TokenIssuerService(
       jwtService,
       configService,
       refreshTokenRepository,
+    ).issue({
+      user: buildUser(),
+      sessionId: 'session-2',
     });
 
     expect(signMock).toHaveBeenCalledWith(
@@ -123,12 +125,13 @@ describe('issueAuthTokens', () => {
         AUTH_PERMISSIONS_CLAIM_PATH: 'constructor.prototype.perms',
       });
 
-    await issueAuthTokens({
-      user: buildUser(),
-      sessionId: 'session-2',
+    await new TokenIssuerService(
       jwtService,
       configService,
       refreshTokenRepository,
+    ).issue({
+      user: buildUser(),
+      sessionId: 'session-2',
     });
 
     const signedPayload = signMock.mock.calls[0][0];
@@ -143,12 +146,13 @@ describe('issueAuthTokens', () => {
     decodeMock.mockReturnValue(null);
 
     const before = Date.now();
-    const result = await issueAuthTokens({
-      user: new User({ id: 'user-2', email: 'bob@example.com' }),
-      sessionId: 'session-3',
+    const result = await new TokenIssuerService(
       jwtService,
       configService,
       refreshTokenRepository,
+    ).issue({
+      user: new User({ id: 'user-2', email: 'bob@example.com' }),
+      sessionId: 'session-3',
     });
     const after = Date.now();
 
@@ -167,13 +171,14 @@ describe('issueAuthTokens', () => {
       createMocks();
     const persistToken = jest.fn().mockResolvedValue(undefined);
 
-    const result = await issueAuthTokens({
-      user: buildUser(),
-      sessionId: 'session-4',
-      jti: 'given-jti',
+    const result = await new TokenIssuerService(
       jwtService,
       configService,
       refreshTokenRepository,
+    ).issue({
+      user: buildUser(),
+      sessionId: 'session-4',
+      jti: 'given-jti',
       persistToken,
     });
 
@@ -194,12 +199,13 @@ describe('issueAuthTokens', () => {
     createMock.mockRejectedValue(new Error('db down'));
 
     await expect(
-      issueAuthTokens({
-        user: buildUser(),
-        sessionId: 'session-5',
+      new TokenIssuerService(
         jwtService,
         configService,
         refreshTokenRepository,
+      ).issue({
+        user: buildUser(),
+        sessionId: 'session-5',
       }),
     ).rejects.toThrow('db down');
   });
