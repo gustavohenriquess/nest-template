@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  Prisma,
+  type Permission as PrismaPermission,
+  type Role as PrismaRole,
+  type User as PrismaUser,
+} from '@prisma/client';
 import { NotFoundError } from '@/core/errors/domain.error';
 import type {
   ListSort,
@@ -11,6 +16,13 @@ import type {
   UserSortField,
 } from '../../../domain/repositories/user.repository';
 import { User, UserStatus } from '../../../domain/entities/user.entity';
+
+// Most queries omit the hash; only the login query includes roles and permissions
+type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
+  password?: string;
+  roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
+  permissions?: PrismaPermission[];
+};
 
 @Injectable()
 export class PrismaUserRepository implements UserRepository {
@@ -122,8 +134,7 @@ export class PrismaUserRepository implements UserRepository {
       .catch(rethrowNotFound);
   }
 
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
-  private mapToDomain(prismaUser: any): User {
+  private mapToDomain(prismaUser: PrismaUserRecord): User {
     return new User({
       id: prismaUser.id,
       name: prismaUser.name,

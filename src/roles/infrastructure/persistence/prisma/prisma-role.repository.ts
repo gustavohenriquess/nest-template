@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  Permission as PrismaPermission,
+  Role as PrismaRole,
+} from '@prisma/client';
+import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
@@ -15,14 +19,14 @@ import { Permission } from '@/permissions/domain/entities/permission.entity';
 export class PrismaRoleRepository implements RoleRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
-  private mapToDomain(data: any): Role {
-    const permissions = data.permissions
-      ? data.permissions.map((p: any) => new Permission(p))
-      : undefined;
-    return new Role({ ...data, permissions });
+  private mapToDomain(
+    record: PrismaRole & { permissions?: PrismaPermission[] },
+  ): Role {
+    const permissions = record.permissions?.map(
+      (permission) => new Permission(permission),
+    );
+    return new Role({ ...record, permissions });
   }
-  /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 
   async create(role: Role): Promise<Role> {
     const data = await this.prisma.role.create({
