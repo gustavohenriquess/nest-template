@@ -140,7 +140,7 @@ Isso funciona em conjunto através do `CacheInterceptor` (que define `req.isCach
 
 O sistema de health check se adapta automaticamente. Caso a variável `CACHE_ENABLED` seja `true`, o `RedisHealthIndicator` será ativado na lista de readiness da API:
 
-* **Endpoint**: `/v1/health/integrations`
+* **Endpoint**: `/api/v1/health/integrations`
 * **Comportamento**: Dispara um ping para o cliente Redis (`ping()`). Se o Redis não responder com `'PONG'`, a verificação falhará e retornará status `503 Service Unavailable`.
 
 ---
