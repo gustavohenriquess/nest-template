@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 import {
   type CreateUserProps,
   User as UserEntity,
@@ -209,13 +211,16 @@ describe('LoginUseCase', () => {
     password: 'hashed-password',
     status: UserStatus.ACTIVE,
     roles: [
-      {
+      Role.create({
         name: 'ADMIN',
-        permissions: [{ name: 'users:read' }, { name: 'users:write' }],
-      },
+        permissions: [
+          Permission.create({ name: 'users:read' }),
+          Permission.create({ name: 'users:write' }),
+        ],
+      }),
     ],
-    permissions: [{ name: 'posts:read' }],
-  } as unknown as Parameters<typeof testUser>[0];
+    permissions: [Permission.create({ name: 'posts:read' })],
+  };
   const mockUser = testUser(mockUserData);
 
   const loginDto = {
@@ -472,7 +477,7 @@ describe('LoginUseCase', () => {
       email: 'test3@example.com',
       password: 'hashed-password',
       status: UserStatus.ACTIVE,
-      roles: [{ id: 'role-1', name: 'USER' }],
+      roles: [Role.create({ name: 'USER' }, new UniqueEntityId('role-1'))],
     });
 
     userReader.findForLogin.mockResolvedValue(userWithRolesWithoutPermissions);

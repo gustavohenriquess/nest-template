@@ -18,6 +18,8 @@ import type {
 } from '@/users/domain/repositories/user.repository';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 // Most queries omit the hash; only the login query (by email) loads it
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
@@ -146,8 +148,13 @@ export class PrismaUserRepository implements UserRepository {
         password: prismaUser.password,
         avatarUrl: prismaUser.avatarUrl,
         status: prismaUser.status as UserStatus,
-        roles: prismaUser.roles,
-        permissions: prismaUser.permissions,
+        roles: prismaUser.roles?.map((role) =>
+          Role.create(
+            { ...role, permissions: role.permissions?.map(toPermission) },
+            new UniqueEntityId(role.id),
+          ),
+        ),
+        permissions: prismaUser.permissions?.map(toPermission),
         createdAt: prismaUser.createdAt,
         updatedAt: prismaUser.updatedAt,
         deletedAt: prismaUser.deletedAt,
@@ -155,6 +162,10 @@ export class PrismaUserRepository implements UserRepository {
       new UniqueEntityId(prismaUser.id),
     );
   }
+}
+
+function toPermission(permission: PrismaPermission): Permission {
+  return Permission.create(permission, new UniqueEntityId(permission.id));
 }
 
 // The user was soft-deleted between the use case's read and this write

@@ -1,24 +1,13 @@
 import { Entity } from '@/core/entities/entity';
 import { type UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Email } from '@/users/domain/value-objects/email';
+import { type Role } from '@/roles/domain/entities/role.entity';
+import { type Permission } from '@/permissions/domain/entities/permission.entity';
 
 export enum UserStatus {
   ACTIVE = 'ACTIVE',
   INACTIVE = 'INACTIVE',
   PENDING = 'PENDING',
-}
-
-export interface UserRole {
-  id: string;
-  name: string;
-  description?: string | null;
-  permissions?: UserPermission[];
-}
-
-export interface UserPermission {
-  id: string;
-  name: string;
-  description?: string | null;
 }
 
 export interface UserProps {
@@ -27,8 +16,9 @@ export interface UserProps {
   password?: string;
   avatarUrl?: string | null;
   status: UserStatus;
-  roles?: UserRole[];
-  permissions?: UserPermission[];
+  // Same Role and Permission as their modules (Users -> Roles -> Permissions)
+  roles?: Role[];
+  permissions?: Permission[];
   createdAt?: Date;
   updatedAt?: Date;
   deletedAt?: Date | null;
@@ -102,11 +92,11 @@ export class User extends Entity<UserProps> {
     return this.props.status;
   }
 
-  get roles(): UserRole[] | undefined {
+  get roles(): Role[] | undefined {
     return this.props.roles;
   }
 
-  get permissions(): UserPermission[] | undefined {
+  get permissions(): Permission[] | undefined {
     return this.props.permissions;
   }
 

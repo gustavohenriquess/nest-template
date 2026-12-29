@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 import {
   type CreateUserProps,
   User as UserEntity,
@@ -82,13 +84,25 @@ describe('RefreshTokenUseCase', () => {
     name: 'Active User',
     status: UserStatus.ACTIVE,
     roles: [
-      {
-        id: 'role-1',
-        name: 'ADMIN',
-        permissions: [{ id: 'perm-1', name: 'users:read' }],
-      },
+      Role.create(
+        {
+          name: 'ADMIN',
+          permissions: [
+            Permission.create(
+              Permission.create({ name: 'users:read' }),
+              new UniqueEntityId('perm-1'),
+            ),
+          ],
+        },
+        new UniqueEntityId('role-1'),
+      ),
     ],
-    permissions: [{ id: 'perm-2', name: 'audit:read' }],
+    permissions: [
+      Permission.create(
+        Permission.create({ name: 'audit:read' }),
+        new UniqueEntityId('perm-2'),
+      ),
+    ],
   });
 
   const activeSession = Session.create(

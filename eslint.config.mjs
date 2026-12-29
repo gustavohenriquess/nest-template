@@ -58,7 +58,8 @@ export default tseslint.config(
     },
   },
   // Module dependencies go one way (ADR 0001, AD-006): Auth -> Users -> core
-  // and Roles -> Permissions. The other direction uses domain events.
+  // and Roles -> Permissions; Users reuses Role and Permission (Users -> Roles).
+  // The other direction uses domain events.
   {
     files: ['src/core/**/*.ts'],
     rules: {
@@ -103,6 +104,9 @@ export default tseslint.config(
         patterns: [noParentImports, {
           group: ['@/permissions/domain/repositories/*'],
           message: 'Read permissions through PERMISSION_READER (@/permissions/application/ports).',
+        }, {
+          group: ['@/users/*', '@/auth/*'],
+          message: 'Roles must not import Users or Auth; the dependency goes Users -> Roles.',
         }],
       }],
     },
@@ -112,8 +116,8 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [noParentImports, {
-          group: ['@/roles/*'],
-          message: 'Permissions must not import Roles; the dependency goes Roles -> Permissions.',
+          group: ['@/roles/*', '@/users/*', '@/auth/*'],
+          message: 'Permissions must not import Roles, Users or Auth; the dependency goes Roles -> Permissions.',
         }],
       }],
     },
