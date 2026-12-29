@@ -88,7 +88,7 @@ export class PrismaPermissionRepository implements PermissionRepository {
     return this.prisma.$transaction(async (tx) => {
       // Row lock: a concurrent assignment needs a key-share lock on this row
       // (foreign key check), so it waits until the delete commits
-      await tx.$queryRaw`SELECT 1 FROM "auth"."Permission" WHERE "id" = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM "auth"."permissions" WHERE "id" = ${id} FOR UPDATE`;
       const inUse = await tx.permission.findFirst({
         where: { id, OR: [{ roles: { some: {} } }, { users: { some: {} } }] },
         select: { id: true },

@@ -103,7 +103,7 @@ export class PrismaRoleRepository implements RoleRepository {
     return this.prisma.$transaction(async (tx) => {
       // Row lock: a concurrent assignment needs a key-share lock on this row
       // (foreign key check), so it waits until the delete commits
-      await tx.$queryRaw`SELECT 1 FROM "auth"."Role" WHERE "id" = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM "auth"."roles" WHERE "id" = ${id} FOR UPDATE`;
       const inUse = await tx.role.findFirst({
         where: { id, users: { some: {} } },
         select: { id: true },
