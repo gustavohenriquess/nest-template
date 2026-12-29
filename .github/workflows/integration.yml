@@ -6,7 +6,7 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**.md'
-      - '.github/workflows/release.yml'
+      - '.github/workflows/release-please.yml'
   pull_request:
     paths-ignore:
       - 'docs/**'
