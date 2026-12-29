@@ -1,6 +1,18 @@
 import { z } from 'zod';
 
-export const envSchema = z.object({
+// 'true' (any case) is true; anything else, or unset, is false
+const booleanFromEnv = () =>
+  z
+    .preprocess((val) => {
+      if (typeof val === 'string') return val.toLowerCase() === 'true';
+      return Boolean(val);
+    }, z.boolean())
+    .default(false);
+
+const envObjectSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
   PORT: z.coerce.number().default(3000),
 
   // CORS Configuration
@@ -32,39 +44,24 @@ export const envSchema = z.object({
   THROTTLE_LIMIT: z.coerce.number().default(10),
   THROTTLE_LIMIT_AUTHENTICATED: z.coerce.number().default(500),
 
-  // GCP Configuration
-  GCP_PRIMARY_PROJECT_ID: z.string(),
+  // GCP Configuration (the project id is required only when a GCP flag is on)
+  GCP_PRIMARY_PROJECT_ID: z.string().min(1).optional(),
   GCP_PROJECT_A_ID: z.string().optional(),
   GCP_PROJECT_B_ID: z.string().optional(),
-  PUBSUB_ENABLED: z
-    .preprocess((val) => {
-      if (typeof val === 'string') return val.toLowerCase() === 'true';
-      return Boolean(val);
-    }, z.boolean())
-    .default(false),
-  BIGQUERY_ENABLED: z
-    .preprocess((val) => {
-      if (typeof val === 'string') return val.toLowerCase() === 'true';
-      return Boolean(val);
-    }, z.boolean())
-    .default(false),
-  STORAGE_ENABLED: z
-    .preprocess((val) => {
-      if (typeof val === 'string') return val.toLowerCase() === 'true';
-      return Boolean(val);
-    }, z.boolean())
-    .default(false),
+  PUBSUB_ENABLED: booleanFromEnv(),
+  BIGQUERY_ENABLED: booleanFromEnv(),
+  STORAGE_ENABLED: booleanFromEnv(),
 
-  // Database Configuration
-  POSTGRES_USER: z.string(),
-  POSTGRES_PASSWORD: z.string(),
-  POSTGRES_DB: z.string(),
+  // Database Configuration (read by docker compose; the app uses DATABASE_URL)
+  POSTGRES_USER: z.string().optional(),
+  POSTGRES_PASSWORD: z.string().optional(),
+  POSTGRES_DB: z.string().optional(),
 
   // Prisma Connection
-  DATABASE_URL: z.string().url(),
-  SHADOW_DATABASE_URL: z.string().url().optional(),
-  DATABASE_URL_PRIMARY: z.string().url().optional(),
-  DATABASE_URL_SECONDARY: z.string().url().optional(),
+  DATABASE_URL: z.url(),
+  SHADOW_DATABASE_URL: z.url().optional(),
+  DATABASE_URL_PRIMARY: z.url().optional(),
+  DATABASE_URL_SECONDARY: z.url().optional(),
 
   // OpenTelemetry Configuration
   // Read from process.env by src/core/config/otel.config.ts before this
@@ -74,7 +71,7 @@ export const envSchema = z.object({
     return val === '' ? undefined : val.toLowerCase() === 'true';
   }, z.boolean().optional()),
   OTEL_SERVICE_NAME: z.string().default('nest-template'),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
 
   // Collector External Exporters
   JAEGER_URL: z.string().optional(),
@@ -85,13 +82,21 @@ export const envSchema = z.object({
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.coerce.number().default(6379),
   REDIS_PASSWORD: z.string().optional(),
-  CACHE_ENABLED: z
-    .preprocess((val) => {
-      if (typeof val === 'string') return val.toLowerCase() === 'true';
-      return Boolean(val);
-    }, z.boolean())
-    .default(false),
+  CACHE_ENABLED: booleanFromEnv(),
   CACHE_DEFAULT_TTL: z.coerce.number().default(60),
+});
+
+export const envSchema = envObjectSchema.superRefine((env, ctx) => {
+  const gcpEnabled =
+    env.PUBSUB_ENABLED || env.BIGQUERY_ENABLED || env.STORAGE_ENABLED;
+  if (gcpEnabled && !env.GCP_PRIMARY_PROJECT_ID) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GCP_PRIMARY_PROJECT_ID'],
+      message:
+        'GCP_PRIMARY_PROJECT_ID is required when PUBSUB_ENABLED, BIGQUERY_ENABLED or STORAGE_ENABLED is true',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -101,9 +106,8 @@ export function validate(config: Record<string, unknown>) {
 
   if (!result.success) {
     throw new Error(
-      'Invalid environment variables: ' + JSON.stringify(result.error.format()),
+      'Invalid environment variables:\n' + z.prettifyError(result.error),
     );
-    // Keep only detailed validation error above
   }
 
   return result.data;

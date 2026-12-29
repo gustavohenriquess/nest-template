@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { UseZodSchema } from '../decorators/zod.decorator';
+import { UseZodSchema } from '@/core/decorators/zod.decorator';
 
 /**
  * Pagination schema whose `sortBy` only accepts the resource whitelist

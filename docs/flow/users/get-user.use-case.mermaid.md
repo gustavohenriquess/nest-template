@@ -31,3 +31,5 @@ flowchart TD
     CheckID -- "Usuário não encontrado (null)" --> Err1[Throw NotFoundError]
     CheckID -- "Usuário encontrado" --> End(["Fim: Retorna entidade User"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-user-use-case" -->

@@ -3,7 +3,7 @@ id: adr.auth-refresh-token-and-blacklist
 title: Architecture Decision Record - Auth Refresh Token and Blacklist
 kind: adr
 category: architecture
-status: draft
+status: active
 audience:
   - developers
   - ai-agents
@@ -23,7 +23,7 @@ related:
     relation: extends
 ---
 
-<!-- ai:doc id="adr.auth-refresh-token-and-blacklist" category="architecture" kind="adr" status="draft" -->
+<!-- ai:doc id="adr.auth-refresh-token-and-blacklist" category="architecture" kind="adr" status="active" -->
 <!-- ai:tags architecture adr auth security jwt blacklist refresh-token postgres solid -->
 <!-- ai:audience developers ai-agents -->
 
@@ -42,19 +42,19 @@ Originalmente, cogitou-se usar o Redis para essa finalidade. Contudo, pautado em
 
 2. **Inversão de Dependência e SOLID**:
    - Para não prender a arquitetura do projeto ao Postgres, a regra de negócio da Blacklist e Refresh Tokens (no Application Layer ou Use Cases) **NÃO** deve conhecer o Prisma nem o banco de dados.
-   - **Interface de Contrato**: O Domínio/Application deve expor contratos estritos, como `IBlacklistRepository` e `IRefreshTokenRepository` (com métodos limitados, como `add`, `check`, `revoke`).
-   - **Injeção de Dependência**: A camada de *Infrastructure* injetará a implementação concreta `PostgresBlacklistRepository`. 
+   - **Interface de Contrato**: O Domínio/Application deve expor contratos estritos, como `BlacklistRepository` (`isRevoked`, `revoke`, `revokeMany`) e `RefreshTokenRepository`, em `src/auth/domain/repositories/`.
+   - **Injeção de Dependência**: A camada de *Infrastructure* injetará a implementação concreta `PrismaBlacklistRepository` (`src/auth/infrastructure/persistence/prisma/`). 
    - **Facilidade de Troca**: Se no futuro as leituras da blacklist começarem a estrangular o banco, basta escrever uma classe `RedisBlacklistRepository` (que implemente a mesma interface) e substituir a injeção no `AuthModule`, sem alterar uma única vírgula nas regras de negócio.
 
 3. **Gerenciamento de Expiração (TTL Emulado)**:
-   - Como o Postgres não deleta dados ativamente, será estruturada uma rotina agendada (ex: `@Cron()` job) configurada via NestJS no `AppModule` ou módulo focado em limpeza.
-   - Essa rotina fará deletes periódicos em tokens que possuam `expires_at < NOW()`, mantendo as tabelas do banco sempre enxutas para as varreduras de leitura.
+   - Como o Postgres não deleta dados ativamente, o `AuthCleanupScheduler` (`@Cron`, em `src/auth/infrastructure/schedulers/`) chama o `AuthCleanupService`, que também pode ser disparado por `POST /api/v1/auth/cleanup` com `CLEANUP_API_KEY`.
+   - **AD-002 `CleanableRepository`**: cada repositório com dados que expiram (blacklist, refresh tokens e sessões) implementa `cleanupExpired(): Promise<number>` e é registrado no token `CLEANABLE_TOKEN_REPOSITORIES`. O serviço de limpeza percorre essa lista sem conhecer cada tabela; um repositório novo com expiração só precisa entrar na lista.
 
 4. **Auditoria de Login (Login Audit)**:
    - Será implementado um registro histórico de todas as tentativas de login (sucesso, falha, bloqueio).
    - **Dados Rastreáveis**: Serão salvos o `user_id`, `ip_address`, `user_agent`, `status` da tentativa e o `jti` (ID da sessão/refresh token).
-   - **SOLID e Desacoplamento**: O caso de uso de Login **não** vai instanciar a gravação de auditoria para não travar a resposta HTTP. O Use Case apenas disparará um evento de domínio (ex: `LoginAttemptedEvent`), e um *listener* assíncrono (usando o `@nestjs/event-emitter`) capturará esse evento para persistir os dados através de uma interface abstrata `ILoginAuditRepository`.
-   - **Sinergia com a Blacklist**: Ter esse log estruturado permite construir features como "Ver Dispositivos Ativos", onde o usuário final pode consultar as sessões e clicar em "Desconectar" (o que imediatamente pega o `jti` rastreado na auditoria e joga na *Blacklist*).
+   - **SOLID e Desacoplamento**: O caso de uso de Login **não** vai instanciar a gravação de auditoria para não travar a resposta HTTP. O Use Case apenas disparará um evento de domínio (ex: `LoginAttemptedEvent`), e um *listener* assíncrono (usando o `@nestjs/event-emitter`) capturará esse evento para persistir os dados através da porta `LoginAuditRepository`.
+   - **Sessões por dispositivo**: "Ver dispositivos ativos" e "Desconectar" usam a tabela `sessions` (`GET /auth/sessions`, `DELETE /auth/sessions/:sessionId`), não a auditoria. Revogar uma sessão grava na blacklist a chave `sid:<sessionId>`, que derruba todos os access tokens daquela sessão.
 
 ## Consequências
 

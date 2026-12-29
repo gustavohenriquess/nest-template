@@ -7,8 +7,8 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   PermissionRepository,
   PermissionSortField,
-} from '../../../domain/repositories/permission.repository';
-import { Permission } from '../../../domain/entities/permission.entity';
+} from '@/permissions/domain/repositories/permission.repository';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 @Injectable()
 export class PrismaPermissionRepository implements PermissionRepository {

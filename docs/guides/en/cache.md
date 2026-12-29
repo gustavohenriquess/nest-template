@@ -140,7 +140,7 @@ This works via cooperation between `CacheInterceptor` (which flags `req.isCached
 
 The system health indicators automatically adapt to your cache status. If `CACHE_ENABLED` is true, the `RedisHealthIndicator` is automatically added to the integrations readiness checklist:
 
-* **Endpoint**: `/v1/health/integrations`
+* **Endpoint**: `/api/v1/health/integrations`
 * **Behavior**: Pings the Redis client (`ping()`). If Redis fails to respond with `'PONG'`, the readiness check fails, returning a `503 Service Unavailable` status.
 
 ---

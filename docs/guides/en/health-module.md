@@ -4,14 +4,14 @@ This template integrates `@nestjs/terminus` to provide advanced, enterprise-grad
 
 The health endpoints are exposed automatically via `src/health/interface/controllers/health.controller.ts`.
 
-## 1. Liveness Check (`/v1/health`)
+## 1. Liveness Check (`/api/v1/health`)
 This is a lightweight endpoint designed for Kubernetes or Docker liveness probes. It returns instantly without checking external integrations.
 
 **What it checks:**
 - Basic memory heap limits (150MB threshold).
 - Basic RSS memory usage (150MB threshold).
 
-## 2. Readiness Check (`/v1/health/integrations`)
+## 2. Readiness Check (`/api/v1/health/integrations`)
 This is a heavy endpoint designed for load balancer readiness probes. It actively pings all external integrations to ensure the application is truly ready to handle traffic.
 
 **Access:** requires the `x-api-key` header with the value of `HEALTH_API_KEY`. When the variable is not set, the endpoint returns `401`.

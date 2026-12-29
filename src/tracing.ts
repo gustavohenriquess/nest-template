@@ -1,11 +1,5 @@
 import { type Context } from '@opentelemetry/api';
-import { NodeSDK } from '@opentelemetry/sdk-node';
-import {
-  BatchSpanProcessor,
-  type SpanProcessor,
-  type ReadableSpan,
-  type Span,
-} from '@opentelemetry/sdk-trace-base';
+import { NodeSDK, tracing } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
@@ -14,8 +8,13 @@ import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
-import { RequestContext } from './core/infrastructure/context/request-context';
-import { isOtelEnabled } from './core/config/otel.config';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { isOtelEnabled } from '@/core/config/otel.config';
+
+// sdk-node re-exports sdk-trace-base, so the processors match the SDK's copy
+type SpanProcessor = tracing.SpanProcessor;
+type ReadableSpan = tracing.ReadableSpan;
+type Span = tracing.Span;
 
 /**
  * Manual implementation of a MultiSpanProcessor since it's not exported publicly in some versions.
@@ -76,7 +75,7 @@ const createOtelSDK = () => {
   return new NodeSDK({
     // Using singular spanProcessor with MultiSpanProcessor for maximum compatibility
     spanProcessor: new MultiSpanProcessor([
-      new BatchSpanProcessor(traceExporter),
+      new tracing.BatchSpanProcessor(traceExporter),
       new BaggageSpanProcessor(),
     ]),
     metricReader,

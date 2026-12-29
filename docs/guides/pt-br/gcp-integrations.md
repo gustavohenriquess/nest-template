@@ -18,7 +18,7 @@ async sendWelcomeEmail(userId: string) {
     userId,
     timestamp: new Date().toISOString()
   });
-  console.log(`Mensagem enviada com ID: ${messageId}`);
+  this.logger.info({ messageId }, 'Mensagem enviada');
 }
 ```
 

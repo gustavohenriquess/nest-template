@@ -31,6 +31,7 @@ import { extractAccessToken } from '@/auth/infrastructure/strategies/access-toke
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { RefreshTokenDto } from '@/auth/interface/dto/refresh-token.dto';
 import { LogoutAllDto } from '@/auth/interface/dto/logout-all.dto';
+import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { AuthTokensResponseDto } from '@/auth/interface/dto/auth-tokens-response.dto';
 import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
 import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
@@ -127,7 +128,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and open a device session' })
-  @ApiResponse({ status: 200, type: AuthTokensResponseDto })
+  @ApiEnvelopedResponse(AuthTokensResponseDto)
   @ApiResponse({ status: 401, description: 'Incorrect email or password' })
   @ApiResponse({ status: 403, description: 'Inactive or pending user' })
   async login(
@@ -161,7 +162,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate the refresh token (body or cookie)' })
-  @ApiResponse({ status: 200, type: AuthTokensResponseDto })
+  @ApiEnvelopedResponse(AuthTokensResponseDto)
   @ApiResponse({
     status: 401,
     description: 'Missing, invalid, expired or reused refresh token',
@@ -219,7 +220,7 @@ export class AuthController {
   @Get('sessions')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'List active sessions of the current user' })
-  @ApiResponse({ status: 200, type: [SessionResponseDto] })
+  @ApiEnvelopedResponse(SessionResponseDto, HttpStatus.OK, { isArray: true })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiBearerAuth()
   @ApiCookieAuth()

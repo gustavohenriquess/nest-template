@@ -18,8 +18,8 @@ tags:
 created_at: 2026-05-23
 updated_at: 2026-05-23
 related:
-  - path: ./index.md
-    label: Project Overview Index
+  - path: ../../AGENTS.md
+    label: Índice de Regras e Skills do Projeto
     relation: parent
 ---
 

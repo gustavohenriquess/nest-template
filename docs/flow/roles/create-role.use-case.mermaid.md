@@ -37,3 +37,5 @@ flowchart TD
     CreateEntity --> SaveDB[Salva no BD via RoleRepository.create]
     SaveDB --> End(["Fim: Retorna entidade Role"])
 ```
+
+<!-- ai:doc-end id="docs.flow.create-role-use-case" -->

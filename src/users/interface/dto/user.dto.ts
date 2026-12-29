@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 import { createPaginationQueryDto } from '@/core/dto/pagination-query.dto';
-import { USER_SORT_FIELDS } from '../../domain/repositories/user.repository';
+import { USER_SORT_FIELDS } from '@/users/domain/repositories/user.repository';
 
 // Base schema for reuse
 export const UserBaseSchema = z.object({

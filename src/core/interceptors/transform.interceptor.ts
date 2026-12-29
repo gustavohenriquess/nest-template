@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { RESPONSE_META_KEY } from '../decorators/response-meta.decorator';
+import { RESPONSE_META_KEY } from '@/core/decorators/response-meta.decorator';
 import {
   formatSuccessResponse,
   TransformResponse,

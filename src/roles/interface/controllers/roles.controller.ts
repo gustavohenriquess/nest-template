@@ -30,12 +30,12 @@ import {
   RoleResponseDto,
   RolesQueryDto,
   UpdateRoleDto,
-} from '../dto/role.dto';
-import { CreateRoleUseCase } from '../../application/use-cases/create-role.use-case';
-import { GetRolesUseCase } from '../../application/use-cases/get-roles.use-case';
-import { GetRoleUseCase } from '../../application/use-cases/get-role.use-case';
-import { UpdateRoleUseCase } from '../../application/use-cases/update-role.use-case';
-import { DeleteRoleUseCase } from '../../application/use-cases/delete-role.use-case';
+} from '@/roles/interface/dto/role.dto';
+import { CreateRoleUseCase } from '@/roles/application/use-cases/create-role.use-case';
+import { GetRolesUseCase } from '@/roles/application/use-cases/get-roles.use-case';
+import { GetRoleUseCase } from '@/roles/application/use-cases/get-role.use-case';
+import { UpdateRoleUseCase } from '@/roles/application/use-cases/update-role.use-case';
+import { DeleteRoleUseCase } from '@/roles/application/use-cases/delete-role.use-case';
 
 @ApiTags('Roles')
 @ApiBearerAuth()

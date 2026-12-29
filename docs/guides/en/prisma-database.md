@@ -16,7 +16,7 @@ When gracefully shutting down (e.g., via SIGTERM), `$disconnect()` ensures all c
 ## Working with Prisma
 
 ### The Schema
-Your data models should be defined in `prisma/schema.prisma`. 
+Your data models should be defined in `prisma/schema/*.prisma` (multi-file schema, e.g. `prisma/schema/auth.prisma`). 
 After updating models, you must generate the client:
 ```bash
 npx prisma generate

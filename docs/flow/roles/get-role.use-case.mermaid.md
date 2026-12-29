@@ -33,3 +33,5 @@ flowchart TD
     
     MapResponse --> End(["Fim: Retorna entidade Role"])
 ```
+
+<!-- ai:doc-end id="docs.flow.get-role-use-case" -->

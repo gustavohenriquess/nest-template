@@ -33,7 +33,7 @@ A highly opinionated, production-ready NestJS template designed for enterprise-s
    make start
    ```
 
-> The API will be available at `http://localhost:3000/v1/health`.  
+> The API will be available at `http://localhost:3000/api/v1/health`.  
 > Swagger Documentation is available at `http://localhost:3000/docs` (off when `NODE_ENV=production`).
 
 ## 📚 Detailed Documentation

@@ -3,12 +3,12 @@ import { PinoLogger, InjectPinoLogger } from 'nestjs-pino';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
-} from '../../domain/password-hasher';
+} from '@/users/domain/password-hasher';
 import {
   USER_REPOSITORY,
   type UserRepository,
-} from '../../domain/repositories/user.repository';
-import { User, UserStatus } from '../../domain/entities/user.entity';
+} from '@/users/domain/repositories/user.repository';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 export interface UpdateUserInput {

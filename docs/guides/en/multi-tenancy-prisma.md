@@ -2,6 +2,9 @@
 
 This guide explains how to implement automatic data filtering based on the logged-in user using **Prisma Extensions** and **RequestContext** (based on `AsyncLocalStorage`).
 
+> [!NOTE]
+> **Planned, not implemented.** The template ships `RequestContext`, but no Prisma extension or `this.prisma.safe` client exists yet. Treat the code below as a recipe.
+
 ## 1. The Concept
 
 For Prisma to know who the current user is without passing the `user` object to every function, we use `RequestContext`. It works as an isolated storage per HTTP request.
@@ -14,7 +17,7 @@ Centralizes access to the current request data.
 ```typescript
 // Usage example anywhere in the system
 const user = RequestContext.user;
-console.log(user.sub);
+logger.info({ userId: user?.sub }, 'Current user');
 ```
 
 ### CorrelationIdMiddleware (`src/core/infrastructure/middleware/correlation-id.middleware.ts`)

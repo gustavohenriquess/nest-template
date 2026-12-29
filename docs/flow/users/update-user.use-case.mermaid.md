@@ -43,3 +43,5 @@ flowchart TD
     
     UpdateDB --> End(["Fim: Retorna entidade User"])
 ```
+
+<!-- ai:doc-end id="docs.flow.update-user-use-case" -->

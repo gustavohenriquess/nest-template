@@ -74,7 +74,7 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    criticalUpdate() { … }           // Exige JWT + role MANAGER E permissão 'billing:write'
    ```
 
-   `RolesGuard` e `PermissionsGuard` são **opt-in**: só rodam onde você adicionar `@UseGuards()`. Importe só a classe da guarda; o módulo não precisa importar o `AuthModule`. Com um único decorator, o `PolicyGuard` global já dá o mesmo resultado, então use as duas juntas quando precisar de role **E** permissão.
+   `RolesGuard` e `PermissionsGuard` são **opt-in**: só rodam onde você adicionar `@UseGuards()`. Importe só a classe da guarda; o módulo não precisa importar o `AuthModule`. Com um único decorator, o `PolicyGuard` global já dá o mesmo resultado, então use as duas juntas quando precisar de role **E** permissão. Users e core não podem importá-los (a regra de lint do ADR 0001, AD-006 bloqueia `@/auth/*` nesses módulos), então use-os em módulos de feature fora dessa cadeia.
 
    ```typescript
    import { RolesGuard } from '@/auth/interface/guards/roles.guard';

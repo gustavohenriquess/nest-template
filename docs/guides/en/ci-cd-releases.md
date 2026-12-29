@@ -5,11 +5,12 @@ This project avoids manual DevOps tasks. Everything from code quality enforcemen
 ## 1. Modular Pipelines
 Instead of one massive YAML file, our workflows are modular and reusable (`.github/workflows/`):
 
-- `main.yml`: The orchestrator.
+- `integration.yml` (pushes and PRs to `develop`) and `production.yml` (`main`): the orchestrators. Both call the reusable workflows below.
 - `_setup.yml`: Installs Node.js and caches `npm` modules.
-- `_quality.yml`: Runs Prettier, ESLint, and checks the 90% coverage threshold.
-- `_tests.yml` & `_e2e-tests.yml`: Spins up databases and executes unit/E2E suites.
-- `_release.yml`: Runs specifically when a tag is pushed, creating an official GitHub Release.
+- `_quality.yml`: Runs `npm audit`, ESLint (`npm run lint`), typecheck and build.
+- `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, branches 87% and lines 90%).
+- `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
+- `release.yml`: Runs when a tag is pushed, creating an official GitHub Release.
 
 ## 2. Generating a Release
 
@@ -28,7 +29,7 @@ When you are ready to release the current state of `main`:
    - A historical version of the changelog is archived in `docs/changelogs/vX.X.X.md`.
    - A git commit and an annotated tag (e.g., `v1.2.0`) are generated.
    - It pushes the commit and tags to the remote.
-   - GitHub Actions intercepts the tag and fires `_release.yml`, creating the public release page on GitHub.
+   - GitHub Actions intercepts the tag and fires `release.yml`, creating the public release page on GitHub.
 
 ## 3. Dependency Management
 This template integrates with [Renovate Bot](https://docs.renovatebot.com/) to automatically scan and create Pull Requests for outdated npm dependencies, ensuring the project never rots over time.
@@ -42,7 +43,7 @@ If CI execution time exceeds 5 minutes, separate unit tests from coverage calcul
 ```yaml
 coverage:
   needs: unit-tests # Only runs if unit tests pass
-  uses: ./.github/workflows/_coverage.yml
+  uses: ./.github/workflows/_tests.yml
 ```
 
 ### Optimization with `--onlyChanged`

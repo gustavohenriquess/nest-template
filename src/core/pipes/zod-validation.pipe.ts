@@ -6,16 +6,16 @@ import {
   Optional,
 } from '@nestjs/common';
 import * as zod from 'zod';
-import { ZOD_SCHEMA_KEY } from '../decorators/zod.decorator';
-import { ErrorCode } from '../errors/error-codes';
+import { ZOD_SCHEMA_KEY } from '@/core/decorators/zod.decorator';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 @Injectable()
 export class ZodValidationPipe implements PipeTransform {
-  private readonly schema?: zod.ZodSchema;
+  private readonly schema?: zod.ZodType;
 
   constructor(
     @Optional()
-    schema: zod.ZodSchema | undefined = undefined,
+    schema: zod.ZodType | undefined = undefined,
   ) {
     this.schema = schema;
   }
@@ -41,14 +41,14 @@ export class ZodValidationPipe implements PipeTransform {
     }
   }
 
-  private getSchema(metadata: ArgumentMetadata): zod.ZodSchema | undefined {
+  private getSchema(metadata: ArgumentMetadata): zod.ZodType | undefined {
     if (this.schema) {
       return this.schema;
     }
 
     if (metadata.metatype) {
       return Reflect.getMetadata(ZOD_SCHEMA_KEY, metadata.metatype) as
-        zod.ZodSchema | undefined;
+        zod.ZodType | undefined;
     }
 
     return undefined;

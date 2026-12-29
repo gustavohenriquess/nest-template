@@ -16,7 +16,7 @@ Ao desligar a aplicação graciosamente (ex: via sinal SIGTERM), o `$disconnect(
 ## Trabalhando com Prisma
 
 ### O Schema
-Seus modelos de dados devem ser definidos no arquivo `prisma/schema.prisma`. 
+Seus modelos de dados devem ser definidos no arquivo `prisma/schema/*.prisma` (schema em vários arquivos, ex.: `prisma/schema/auth.prisma`). 
 Após atualizar modelos, você deve gerar o client:
 ```bash
 npx prisma generate

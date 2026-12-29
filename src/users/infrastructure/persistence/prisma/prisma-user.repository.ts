@@ -14,8 +14,8 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 import type {
   UserRepository,
   UserSortField,
-} from '../../../domain/repositories/user.repository';
-import { User, UserStatus } from '../../../domain/entities/user.entity';
+} from '@/users/domain/repositories/user.repository';
+import { User, UserStatus } from '@/users/domain/entities/user.entity';
 
 // Most queries omit the hash; only the login query includes roles and permissions
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {

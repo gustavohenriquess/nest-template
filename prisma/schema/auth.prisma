@@ -84,7 +84,6 @@ model RefreshToken {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  @@index([token])
   @@index([userId])
   @@index([sessionId])
   @@index([jti])
@@ -99,7 +98,6 @@ model BlacklistedToken {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  @@index([jti])
   @@index([expiresAt])
   @@map("blacklisted_tokens")
   @@schema("auth")
@@ -110,6 +108,7 @@ model LoginAudit {
   userId    String?
   ipAddress String?
   userAgent String?
+  // 'SUCCESS' | 'FAILED', enforced by the login_audits_status_check constraint
   status    String
   jti       String?
   createdAt DateTime @default(now())

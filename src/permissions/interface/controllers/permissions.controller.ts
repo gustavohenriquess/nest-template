@@ -30,12 +30,12 @@ import {
   UpdatePermissionDto,
   PermissionResponseDto,
   PermissionsQueryDto,
-} from '../dto/permission.dto';
-import { CreatePermissionUseCase } from '../../application/use-cases/create-permission.use-case';
-import { GetPermissionsUseCase } from '../../application/use-cases/get-permissions.use-case';
-import { GetPermissionUseCase } from '../../application/use-cases/get-permission.use-case';
-import { UpdatePermissionUseCase } from '../../application/use-cases/update-permission.use-case';
-import { DeletePermissionUseCase } from '../../application/use-cases/delete-permission.use-case';
+} from '@/permissions/interface/dto/permission.dto';
+import { CreatePermissionUseCase } from '@/permissions/application/use-cases/create-permission.use-case';
+import { GetPermissionsUseCase } from '@/permissions/application/use-cases/get-permissions.use-case';
+import { GetPermissionUseCase } from '@/permissions/application/use-cases/get-permission.use-case';
+import { UpdatePermissionUseCase } from '@/permissions/application/use-cases/update-permission.use-case';
+import { DeletePermissionUseCase } from '@/permissions/application/use-cases/delete-permission.use-case';
 
 @ApiTags('Permissions')
 @ApiBearerAuth()

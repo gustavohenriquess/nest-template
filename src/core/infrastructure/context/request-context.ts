@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { UserSession } from '../../auth/interfaces/user-session.interface';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 
 export interface RequestContextStore {
   correlationId: string;

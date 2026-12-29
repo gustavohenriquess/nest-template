@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
-import { RequestContext } from '../infrastructure/context/request-context';
-import { getCorrelationId } from '../infrastructure/middleware/correlation-id.middleware';
+import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import { isOtelEnabled } from './otel.config';
 
 const redactFields = [

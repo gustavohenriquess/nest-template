@@ -3,7 +3,7 @@ import {
   PermissionResponseDto,
   UpdatePermissionSchema,
 } from './permission.dto';
-import { Permission } from '../../domain/entities/permission.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 describe('PermissionResponseDto', () => {
   it('should construct correctly', () => {

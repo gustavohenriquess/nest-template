@@ -1,9 +1,9 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { LifecycleService } from './lifecycle.service';
-import { shutdownOtel } from '../../tracing';
+import { shutdownOtel } from '@/tracing';
 import { getLoggerToken } from 'nestjs-pino';
 
-jest.mock('../../tracing', () => ({
+jest.mock('@/tracing', () => ({
   shutdownOtel: jest.fn(),
 }));
 

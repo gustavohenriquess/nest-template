@@ -35,3 +35,5 @@ flowchart TD
     CreateEntity --> SaveDB[Salva no BD via UserRepository.create]
     SaveDB --> End(["Fim: Retorna entidade User"])
 ```
+
+<!-- ai:doc-end id="docs.flow.create-user-use-case" -->
