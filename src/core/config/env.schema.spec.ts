@@ -140,4 +140,30 @@ describe('envSchema', () => {
       false,
     );
   });
+
+  it('should not require POSTGRES_* or GCP_PRIMARY_PROJECT_ID when GCP is off', () => {
+    const result = validate({
+      DATABASE_URL: 'postgresql://localhost:5432/test-db',
+      JWT_SECRET: 'test-secret-key-that-is-long-enough',
+    });
+    expect(result.GCP_PRIMARY_PROJECT_ID).toBeUndefined();
+    expect(result.NODE_ENV).toBe('development');
+  });
+
+  it('should require GCP_PRIMARY_PROJECT_ID when a GCP flag is on', () => {
+    const withoutProject: Record<string, unknown> = { ...validConfig };
+    delete withoutProject.GCP_PRIMARY_PROJECT_ID;
+    expect(() =>
+      validate({ ...withoutProject, PUBSUB_ENABLED: 'true' }),
+    ).toThrow('GCP_PRIMARY_PROJECT_ID is required');
+    expect(
+      validate({ ...validConfig, BIGQUERY_ENABLED: 'true' }).BIGQUERY_ENABLED,
+    ).toBe(true);
+  });
+
+  it('should reject an unknown NODE_ENV', () => {
+    expect(() => validate({ ...validConfig, NODE_ENV: 'staging' })).toThrow(
+      'Invalid environment variables',
+    );
+  });
 });
