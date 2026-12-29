@@ -17,6 +17,12 @@ export class Email extends ValueObject<EmailProps> {
     return new Email({ value });
   }
 
+  // Rebuilds a stored email without checking it: a row saved before this
+  // check, or outside the API, must still load (list, login)
+  static restore(value: string): Email {
+    return new Email({ value });
+  }
+
   get value(): string {
     return this.props.value;
   }

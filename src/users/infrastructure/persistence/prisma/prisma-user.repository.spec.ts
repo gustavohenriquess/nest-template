@@ -74,6 +74,19 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should load a stored email that the create check would reject', async () => {
+    const legacy = { ...mockPrismaUser, email: 'legacy user@example.com' };
+    prismaService.user.findFirst.mockResolvedValue(legacy);
+    prismaService.user.findMany.mockResolvedValue([legacy]);
+    prismaService.user.count.mockResolvedValue(1);
+
+    const found = await repository.findById('1');
+    const { items } = await repository.findAll(1, 10);
+
+    expect(found?.email).toBe('legacy user@example.com');
+    expect(items[0].email).toBe('legacy user@example.com');
+  });
+
   it('should return null if find by id not found', async () => {
     prismaService.user.findFirst.mockResolvedValue(null);
     const user = await repository.findById('1');

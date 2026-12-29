@@ -137,7 +137,7 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   private mapToDomain(prismaUser: PrismaUserRecord): User {
-    return User.create(
+    return User.restore(
       {
         name: prismaUser.name,
         email: prismaUser.email,

@@ -9,7 +9,11 @@ import type { UserRepository } from '@/users/domain/repositories/user.repository
 import type { PasswordHasher } from '@/users/domain/password-hasher';
 import { type PinoLogger } from 'nestjs-pino';
 import { UpdateUserUseCase } from './update-user.use-case';
-import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
+import {
+  BusinessRuleError,
+  ConflictError,
+  NotFoundError,
+} from '@/core/errors/domain.error';
 
 // A User with defaults for the fields a test does not care about
 const testUser = ({
@@ -72,6 +76,35 @@ describe('UpdateUserUseCase', () => {
     await expect(
       useCase.execute('1', { email: 'new@test.com' }),
     ).rejects.toThrow(ConflictError);
+  });
+
+  it('should reject a new email without the user@domain shape', async () => {
+    userRepository.findById.mockResolvedValue(testUser());
+
+    await expect(
+      useCase.execute('user-1', { email: 'not an email' }),
+    ).rejects.toThrow(BusinessRuleError);
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('should keep a stored email the create check would reject', async () => {
+    const legacy = UserEntity.restore(
+      {
+        name: 'Test',
+        email: 'legacy user@example.com',
+        status: UserStatusEnum.ACTIVE,
+      },
+      new UniqueEntityId('user-1'),
+    );
+    userRepository.findById.mockResolvedValue(legacy);
+    userRepository.update.mockResolvedValue(legacy);
+
+    await useCase.execute('user-1', { name: 'New name' });
+
+    expect(userRepository.update).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ email: 'legacy user@example.com' }),
+    );
   });
 
   it('should update user successfully', async () => {
