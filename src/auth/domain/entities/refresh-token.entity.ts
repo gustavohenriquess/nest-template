@@ -59,8 +59,4 @@ export class RefreshToken extends Entity<RefreshTokenProps> {
   get isValid(): boolean {
     return !this.isRevoked && this.expiresAt > new Date();
   }
-
-  revoke(): void {
-    this.props.isRevoked = true;
-  }
 }

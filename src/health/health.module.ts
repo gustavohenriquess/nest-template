@@ -11,7 +11,6 @@ import { RedisHealthIndicator } from './infrastructure/indicators/redis.health';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
-// import { PubSubListenerExample } from './application/listeners/pubsub-listener.example';
 import { HEALTH_INTEGRATIONS } from './application/ports/health-integrations.port';
 import { HealthIntegrationsService } from './infrastructure/services/health-integrations.service';
 
@@ -24,7 +23,6 @@ import { HealthIntegrationsService } from './infrastructure/services/health-inte
     BigQueryHealthIndicator,
     StorageHealthIndicator,
     RedisHealthIndicator,
-    // PubSubListenerExample,
     {
       provide: HEALTH_INTEGRATIONS,
       useClass: HealthIntegrationsService,

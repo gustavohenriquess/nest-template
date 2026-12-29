@@ -63,24 +63,6 @@ describe('RefreshToken Entity', () => {
     expect(token.isValid).toBe(false);
   });
 
-  it('should revoke an active refresh token and mark it invalid', () => {
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-
-    const token = RefreshToken.create({
-      token: 'some-token-hash',
-      userId: 'user-123',
-      jti: 'jti-123',
-      isRevoked: false,
-      expiresAt,
-    });
-
-    expect(token.isValid).toBe(true);
-    token.revoke();
-    expect(token.isRevoked).toBe(true);
-    expect(token.isValid).toBe(false);
-  });
-
   it('should not be valid if expired', () => {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() - 1);

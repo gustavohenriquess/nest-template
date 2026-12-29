@@ -23,7 +23,7 @@ async sendWelcomeEmail(userId: string) {
 ```
 
 **Listening to a Subscription:**
-Check `src/health/application/listeners/pubsub-listener.example.ts` for a robust example of how to attach a listener using the `OnModuleInit` lifecycle hook, and safely detach it using `OnModuleDestroy`.
+Check `docs/examples/pubsub-listener.example.ts` for a robust example of how to attach a listener using the `OnModuleInit` lifecycle hook, and safely detach it using `OnModuleDestroy`.
 
 ## 2. BigQuery (Data Warehousing)
 The `BigQueryService` enables you to push analytics data efficiently.

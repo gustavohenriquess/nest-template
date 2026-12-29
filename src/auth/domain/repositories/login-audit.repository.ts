@@ -1,9 +1,12 @@
-import { LoginAuditProps } from '@/auth/domain/entities/login-audit.entity';
-
 export const LOGIN_AUDIT_REPOSITORY = Symbol('LOGIN_AUDIT_REPOSITORY');
 
-export interface LoginAuditData extends Partial<LoginAuditProps> {
+export interface LoginAuditData {
+  userId?: string | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
   status: string;
+  jti?: string | null;
+  createdAt?: Date;
 }
 
 export interface LoginAuditRepository {
