@@ -15,6 +15,17 @@ describe('User Entity', () => {
     expect(user.status).toBe(UserStatus.ACTIVE);
   });
 
+  it('should copy only known fields from the input', () => {
+    const user = new User({
+      name: 'Test',
+      email: 'test@test.com',
+      isAdmin: true,
+    } as Partial<User>);
+
+    expect(user.name).toBe('Test');
+    expect(user).not.toHaveProperty('isAdmin');
+  });
+
   it('isActive should return true if status is ACTIVE and deletedAt is null', () => {
     const user = new User({
       status: UserStatus.ACTIVE,
