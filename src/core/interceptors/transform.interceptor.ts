@@ -59,7 +59,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
         let data = result as T;
         let dynamicMeta = {};
 
-        // Se o controller retornar um objeto com data e meta (ex: paginação)
+        // The controller returned an object with data and meta (e.g. pagination)
         if (
           result &&
           typeof result === 'object' &&

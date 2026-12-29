@@ -1,6 +1,6 @@
 export interface IPrismaService {
   connect(): Promise<void>;
   disconnect(): Promise<void>;
-  // Permitir acesso a propriedades dinâmicas do PrismaClient
+  // Allow access to the PrismaClient dynamic model properties
   [key: string]: any;
 }

@@ -65,7 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       exp: typeof payload.exp === 'number' ? payload.exp : undefined,
     };
 
-    // Populamos o contexto global da requisição
+    // Populate the request-wide context
     RequestContext.user = user;
 
     return user;

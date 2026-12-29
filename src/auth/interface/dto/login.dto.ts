@@ -3,8 +3,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UseZodSchema } from '@/core/decorators/zod.decorator';
 
 export const LoginSchema = z.object({
-  email: z.string().email('E-mail inválido'),
-  password: z.string().min(1, 'A senha é obrigatória'),
+  email: z.string().email('Invalid email'),
+  password: z.string().min(1, 'Password is required'),
   deviceName: z.string().trim().min(1).max(100).optional(),
 });
 
