@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { HealthCheckError } from '@nestjs/terminus';
-import { RedisHealthIndicator } from './redis.health';
+import { RedisHealthIndicator } from './redis.health-indicator';
 import { CacheService } from '@/core/cache/cache.service';
 
 describe('RedisHealthIndicator', () => {

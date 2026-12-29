@@ -26,7 +26,7 @@ This is a heavy endpoint designed for load balancer readiness probes. It activel
 
 If you add a new external integration (e.g., Redis), you should create a custom indicator.
 
-1. Create `redis.health.ts` in `src/health/infrastructure/indicators/`.
+1. Create `redis.health-indicator.ts` in `src/health/infrastructure/indicators/`.
 2. Extend `HealthIndicator`.
 3. Add it to `health-integrations.service.ts`.
 

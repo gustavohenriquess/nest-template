@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken, PinoLogger } from 'nestjs-pino';
-import { BigQueryHealthIndicator } from './bigquery.health';
+import { BigQueryHealthIndicator } from './bigquery.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 

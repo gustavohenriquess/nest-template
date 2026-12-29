@@ -1,8 +1,7 @@
 import type { DomainEvent } from '@/core/events/event-publisher.port';
+import type { LoginAuditStatus } from '@/auth/domain/repositories/login-audit.repository';
 
 export const LOGIN_ATTEMPTED_EVENT = 'auth.login.attempted';
-
-export type LoginAuditStatus = 'SUCCESS' | 'FAILED';
 
 export interface LoginAttemptedEventProps {
   userId?: string | null;

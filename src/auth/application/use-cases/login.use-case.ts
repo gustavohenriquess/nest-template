@@ -16,6 +16,7 @@ import {
   type RefreshTokenRepository,
   SESSION_REPOSITORY,
   type SessionRepository,
+  type LoginAuditStatus,
 } from '@/auth/domain/repositories';
 import {
   BLACKLIST_REPOSITORY,
@@ -68,7 +69,7 @@ export class LoginUseCase {
   ) {}
 
   private emitAuditEvent(
-    status: 'SUCCESS' | 'FAILED',
+    status: LoginAuditStatus,
     userId: string | null,
     jti: string | null,
     metadata?: LoginMetadata,
