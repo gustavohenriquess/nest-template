@@ -81,6 +81,20 @@ export default tseslint.config(
       }],
     },
   },
+  // Auth reads users through the USER_AUTH_READER port, not the repository.
+  // Specs may wire the Users use cases they exercise
+  {
+    files: ['src/auth/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [noParentImports, {
+          group: ['@/users/domain/repositories/*'],
+          message: 'Read users through USER_AUTH_READER (@/users/application/ports).',
+        }],
+      }],
+    },
+  },
   // Roles reads permissions through the PERMISSION_READER port, not the repository
   {
     files: ['src/roles/**/*.ts'],

@@ -102,6 +102,7 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { email: 'test@test.com', deletedAt: null },
+        omit: { password: false },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },
@@ -136,6 +137,7 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
+        omit: { password: true },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },

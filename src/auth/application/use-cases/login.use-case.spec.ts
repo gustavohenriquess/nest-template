@@ -22,9 +22,9 @@ import {
 } from '@/users/domain/password-hasher';
 import { UserStatus } from '@/users/domain/entities/user.entity';
 import {
-  USER_REPOSITORY,
-  type UserRepository,
-} from '@/users/domain/repositories/user.repository';
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -63,7 +63,7 @@ const testUser = ({
 
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
-  let userRepository: jest.Mocked<UserRepository>;
+  let userReader: jest.Mocked<UserAuthReader>;
   let passwordHasher: jest.Mocked<PasswordHasher>;
   let refreshTokenRepository: jest.Mocked<RefreshTokenRepository>;
   let sessionRepository: jest.Mocked<SessionRepository>;
@@ -86,9 +86,10 @@ describe('LoginUseCase', () => {
         TokenIssuerService,
         LoginUseCase,
         {
-          provide: USER_REPOSITORY,
+          provide: USER_AUTH_READER,
           useValue: {
-            findWithRolesAndPermissions: jest.fn(),
+            findForLogin: jest.fn(),
+            findForRefresh: jest.fn(),
           },
         },
         {
@@ -161,7 +162,7 @@ describe('LoginUseCase', () => {
     }).compile();
 
     useCase = module.get<LoginUseCase>(LoginUseCase);
-    userRepository = module.get(USER_REPOSITORY);
+    userReader = module.get(USER_AUTH_READER);
     passwordHasher = module.get(PASSWORD_HASHER);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
     sessionRepository = module.get(SESSION_REPOSITORY);
@@ -232,9 +233,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should login, add jti to JWT, create refresh token, emit SUCCESS event, and return both tokens', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
     const expectedExp = Math.floor(Date.now() / 1000) + 900;
     jwtService.sign.mockReturnValue('mocked-jwt-token');
@@ -254,9 +253,7 @@ describe('LoginUseCase', () => {
     expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
       after + 7 * 24 * 60 * 60 * 1000,
     );
-    expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
-      email: loginDto.email,
-    });
+    expect(userReader.findForLogin).toHaveBeenCalledWith(loginDto.email);
     expect(passwordHasher.verify).toHaveBeenCalledWith(
       'hashed-password',
       'password123',
@@ -329,9 +326,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if user is not found', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      null,
-    );
+    userReader.findForLogin.mockResolvedValue(null);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
@@ -354,9 +349,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should log and not fail the login flow when publishing the event fails', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      null,
-    );
+    userReader.findForLogin.mockResolvedValue(null);
     eventPublisher.publish.mockRejectedValue(new Error('bus down'));
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -370,9 +363,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if password is incorrect', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(false);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -393,9 +384,7 @@ describe('LoginUseCase', () => {
 
   it('should throw ForbiddenError for a soft-deleted user even with ACTIVE status', async () => {
     const deletedUser = testUser({ ...mockUserData, deletedAt: new Date() });
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      deletedUser,
-    );
+    userReader.findForLogin.mockResolvedValue(deletedUser);
     passwordHasher.verify.mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -409,9 +398,7 @@ describe('LoginUseCase', () => {
       ...mockUserData,
       status: UserStatus.INACTIVE,
     });
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      inactiveUser,
-    );
+    userReader.findForLogin.mockResolvedValue(inactiveUser);
     passwordHasher.verify.mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -439,9 +426,7 @@ describe('LoginUseCase', () => {
       status: UserStatus.ACTIVE,
     });
 
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      userWithoutRolesAndPermissions,
-    );
+    userReader.findForLogin.mockResolvedValue(userWithoutRolesAndPermissions);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-2');
     jwtService.decode.mockReturnValue(null);
@@ -490,9 +475,7 @@ describe('LoginUseCase', () => {
       roles: [{ id: 'role-1', name: 'USER' }],
     });
 
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      userWithRolesWithoutPermissions,
-    );
+    userReader.findForLogin.mockResolvedValue(userWithRolesWithoutPermissions);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-3');
     refreshTokenRepository.create.mockResolvedValue(undefined);
@@ -514,9 +497,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should evict least-recently-used sessions when AUTH_MAX_ACTIVE_SESSIONS limit is reached', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token');
     refreshTokenRepository.create.mockResolvedValue(undefined);

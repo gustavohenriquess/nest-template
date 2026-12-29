@@ -19,7 +19,7 @@ import type {
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 
-// Most queries omit the hash; only the login query includes roles and permissions
+// Most queries omit the hash; only the login query (by email) loads it
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
   password?: string;
   roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
@@ -81,6 +81,8 @@ export class PrismaUserRepository implements UserRepository {
   ): Promise<User | null> {
     const prismaUser = await this.prisma.user.findFirst({
       where: { ...where, deletedAt: null },
+      // Only the login (by email) verifies the password
+      omit: { password: 'id' in where },
       include: {
         roles: {
           include: {
