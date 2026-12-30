@@ -111,6 +111,23 @@ Unlike traditional cache invalidation methods that scan Redis using expensive co
 
 ---
 
+## 🐘 Cache Stampede Protection (Single-Flight)
+
+When an entry is missing (cold start, TTL expiry, or right after `@InvalidateCache` bumps the version), concurrent requests for the same key do not all hit the database. The `CacheInterceptor` deduplicates the work in two layers:
+
+1. **In the process**: a `Map<key, Promise>` holds the run in flight. The first miss runs the handler; the others with the same key await the same promise. The entry is removed when the run settles, so a failure reaches every waiting caller, is never cached, and the next request tries again.
+2. **Across instances**: on a miss, the instance runs `SET lock:{key} {token} NX PX 5000`.
+   - The lock holder runs the handler, stores the response and then releases the lock with the compare-and-delete Lua script (`RELEASE_LOCK_SCRIPT` in `cache.service.ts`, shared with the auth token cleanup lock). Storing still does not delay the response.
+   - The others poll the key every 50 ms for up to 3 s and answer with the stored value. If the wait runs out (slow or failed holder) or Redis fails, they run the handler themselves (fail-open).
+
+The values are constants in `cache.interceptor.ts` (`LOCK_TTL_MS`, `LOCK_WAIT_MS`, `LOCK_POLL_MS`). Measured with two instances on one Redis: a burst of 30 requests on a cold `GET /api/v1/roles` went from 30 database queries to 1.
+
+### Redis failures degrade fast
+
+The ioredis client is created with `commandTimeout: 200`, `maxRetriesPerRequest: 1` and `enableOfflineQueue: false`. A paused Redis (no TCP reset) costs at most 200 ms per command, and a miss runs up to three in a row (version, value, lock): about 0.6 s before the response comes from the database, instead of hanging for more than 40 s. A stopped Redis fails each command at once (about 7 ms per request, instead of about 50 s). Cache reads and writes, the auth cleanup lock and the health check all treat these errors as before: log and carry on without the cache. Right after boot, commands fail until the connection is ready, so the first requests go to the database.
+
+---
+
 ## 📊 API Response Metadata (`cached` flag)
 
 To allow client applications to easily identify if a response was served from the cache, the interceptor pipeline stamps a `cached` boolean property inside the response's `meta` envelope.

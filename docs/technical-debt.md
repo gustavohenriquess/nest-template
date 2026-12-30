@@ -21,7 +21,7 @@ tags:
   - pagination
   - naming-conventions
 created_at: 2026-12-09
-updated_at: 2026-12-28
+updated_at: 2026-12-30
 related:
   - path: ../.agents/AGENTS.md
     label: Índice de Regras e Skills do Projeto
@@ -44,7 +44,7 @@ related:
 # Auditoria de Padrões e Dependências Técnicas (Technical Debt)
 
 > **Data da Auditoria:** 2026-12-09  
-> **Última atualização de status:** 2026-12-30 (107 de 107 resolvidos: todos os P0 e P1, mais #40 a #107; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
+> **Última atualização de status:** 2026-12-30 (108 de 108 resolvidos: todos os P0 e P1, mais #40 a #108; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
 > **Escopo:** Auditoria completa do repositório (`src/`, `prisma/`, `test/`, `docs/`, `.agents/`, `.specs/`, `.github/workflows/` e arquivos de configuração na raiz).
 
 ---
@@ -60,10 +60,10 @@ O projeto possui uma base sólida e moderna (NestJS 11, TypeScript, Prisma 7 com
 | Severidade | Quantidade | Principais Frentes Afetadas |
 | :--- | :---: | :--- |
 | **Crítica (P0)** | **9** | RBAC ausente em `Roles`/`Permissions`; log de senha em texto puro; `GET /health/cleancache` público mutando estado; `ZodValidationPipe` descartando erros de campo; `issueAuthTokens` quebrando claim paths aninhados; race condition TOCTOU no refresh; `RefreshTokenSchema` rejeitando cookie-only sem body; `Entity.equals` comparando por referência; vazamento de erro interno 500. |
-| **Alta (P1)** | **31** | Paginação sem limite/validação em `Roles`/`Permissions`; ausência de Swagger em `Auth`/`Roles`/`Permissions` e falta de `addBearerAuth()` no `main.ts`; `:id` sem validação UUID; `HealthController` com `@Cache()` e sem `@SkipThrottle()`; `DomainError` com `PinoLogger` invertido e acoplado ao domínio; `application/` acoplada a `interface/dto`; inversão `core/auth` → `auth/infrastructure`; `postgres/` vs `prisma/`; `logger.config.ts` sem stdout em produção; `SimpleSpanProcessor` no OTel; `PostgresBlacklistRepository.revoke` não-idempotente; colisão de email em soft-delete; `db-helper.ts` quebrado no Prisma 7; falso positivo em E2E; CI/C4/`docs/flow/` quebrados ou desatualizados. |
+| **Alta (P1)** | **32** | Paginação sem limite/validação em `Roles`/`Permissions`; ausência de Swagger em `Auth`/`Roles`/`Permissions` e falta de `addBearerAuth()` no `main.ts`; `:id` sem validação UUID; `HealthController` com `@Cache()` e sem `@SkipThrottle()`; `DomainError` com `PinoLogger` invertido e acoplado ao domínio; `application/` acoplada a `interface/dto`; inversão `core/auth` → `auth/infrastructure`; `postgres/` vs `prisma/`; `logger.config.ts` sem stdout em produção; `SimpleSpanProcessor` no OTel; `PostgresBlacklistRepository.revoke` não-idempotente; colisão de email em soft-delete; `db-helper.ts` quebrado no Prisma 7; falso positivo em E2E; CI/C4/`docs/flow/` quebrados ou desatualizados; cache stampede e Redis lento pendurando requisições. |
 | **Média (P2)** | **49** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
 | **Baixa (P3)** | **18** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
-| **Total** | **107** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
+| **Total** | **108** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
 
 ---
 
@@ -441,7 +441,7 @@ Os padrões abaixo estão estabelecidos em `.agents/rules/` e nas configuraçõe
 
 <!-- ai:section id="project-overview.technical-debt.matrix" category="architecture" tags="matrix,table,issues,prioritized" -->
 
-Tabela consolidada com todos os **107** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
+Tabela consolidada com todos os **108** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
 
 | number | Severidade | Concern | Location (file:line) | Impact | Mitigation | resolved |
 | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -552,5 +552,6 @@ Tabela consolidada com todos os **107** achados identificados nesta auditoria, o
 | 105 | Baixa | ESLint não bloqueia Auth e Roles importando a infraestrutura de Users e Permissions | `eslint.config.mjs` (blocos `src/auth/**` e `src/roles/**`) | Só o repositório de domínio do outro módulo estava bloqueado: Auth podia importar `@/users/infrastructure/*` ou `@/permissions/infrastructure/*` (ex.: `PrismaUserRepository`) e Roles, `@/permissions/infrastructure/*`, contornando as portas (#62) | Grupos `@/users/infrastructure/*` e `@/permissions/infrastructure/*` no `no-restricted-imports` de Auth e `@/permissions/infrastructure/*` no de Roles (que já bloqueia `@/users/*`), repetindo os padrões existentes porque o flat config substitui as opções da regra. _Registrado e resolvido após #62._ | [x] |
 | 106 | Baixa | `PERMISSION_READER` entrega o repositório inteiro a Roles | `src/permissions/permissions.module.ts:19` | `useExisting: PERMISSION_REPOSITORY` fazia Roles receber a instância com `create`, `update` e `delete`; a porta limitava só o tipo, não o objeto injetado | `PermissionReaderService` (`src/permissions/application/ports/permission-reader.service.ts`) expõe só `findByIds`, como o `UserAuthReaderService` de Users. _Registrado e resolvido após #62._ | [x] |
 | 107 | Média | Login rejeita e-mails guardados fora do formato `z.email()` | `src/auth/interface/dto/login.dto.ts:6` | O VO `Email` aceita e-mails mais soltos (e `Email.restore` carrega qualquer linha), mas o `LoginSchema` usava `z.email()`: esses usuários recebiam `400` e não conseguiam logar | `email` do login vira string não vazia com `trim`; e-mail inexistente ou malformado cai no mesmo `401 Incorrect email or password`, sem revelar o motivo. E2E em `test/auth.e2e-spec.ts`. _Registrado e resolvido após #62._ | [x] |
+| 108 | Alta | Cache stampede no `@Cache()` e Redis lento pendurando requisições | `src/core/cache/interceptors/cache.interceptor.ts`; `src/core/cache/cache.service.ts` | No miss, o interceptor chamava o handler direto: cache vazio (TTL expirado ou `@InvalidateCache`) com 30 requisições concorrentes dava 30 consultas ao banco, com 1 ou 2 instâncias. Sem `commandTimeout`, Redis pausado pendurava as requisições por mais de 40 s, e Redis parado levava cerca de 50 s até cair no banco (`maxRetriesPerRequest` 20) | Single-flight em duas camadas: `Map<chave, Promise>` no processo (erro vai para todos, não é cacheado, a próxima tenta de novo) e lock `SET lock:<chave> NX PX 5000` entre instâncias, liberado pelo compare-and-delete em Lua compartilhado com o auth-cleanup (`RELEASE_LOCK_SCRIPT`); quem não pega o lock faz polling da chave a cada 50 ms por até 3 s e, no prazo ou em erro do Redis, vai ao banco (fail-open). Cliente ioredis com `commandTimeout` 200 ms, `maxRetriesPerRequest` 1 e `enableOfflineQueue: false`. Rajada de 30 com 2 instâncias: 1 consulta; Redis parado responde em ~7 ms e pausado em ~620 ms, vindo do banco. E2E em `test/cache-single-flight.e2e-spec.ts`. _Registrado e resolvido após #107._ | [x] |
 
 <!-- ai:doc-end id="project-overview.technical-debt" -->
