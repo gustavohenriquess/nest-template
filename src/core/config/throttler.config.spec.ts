@@ -2,6 +2,13 @@ import { ConfigService } from '@nestjs/config';
 import { throttlerOptionsFactory } from './throttler.config';
 
 describe('throttlerOptionsFactory', () => {
+  // A test deletes variables CI may set; restore them for the other tests
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
   it('builds the global and authenticated throttlers from the config', () => {
     const config = new ConfigService({
       THROTTLE_TTL: 1000,

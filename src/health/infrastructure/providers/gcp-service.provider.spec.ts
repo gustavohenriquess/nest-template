@@ -5,6 +5,13 @@ import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { gcpServiceProvider } from './gcp-service.provider';
 
 describe('gcpServiceProvider', () => {
+  // A test deletes variables CI may set; restore them for the other tests
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
   const info = jest.fn();
   const logger = { setContext: jest.fn(), info } as unknown as PinoLogger;
 
