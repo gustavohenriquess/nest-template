@@ -2,7 +2,10 @@
 import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
-import { PubSubHealthIndicator } from './pubsub.health-indicator';
+import {
+  PUBSUB_HEALTH_TIMEOUT_MS,
+  PubSubHealthIndicator,
+} from './pubsub.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { ConfigService } from '@nestjs/config';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
@@ -63,6 +66,26 @@ describe('PubSubHealthIndicator', () => {
       { err: expect.any(Error) as unknown },
       expect.any(String),
     );
+  });
+
+  it('should report down when PubSub does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      pubSubMock.checkConnection.mockReturnValue(new Promise(() => {}));
+      const check = indicator.isHealthy('pubsub');
+      const assertion = expect(check).rejects.toMatchObject({
+        causes: {
+          pubsub: {
+            status: 'down',
+            message: `PubSub did not answer within ${PUBSUB_HEALTH_TIMEOUT_MS} ms`,
+          },
+        },
+      });
+      await vi.advanceTimersByTimeAsync(PUBSUB_HEALTH_TIMEOUT_MS);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should handle non-error rejections', async () => {

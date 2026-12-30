@@ -66,4 +66,24 @@ describe('Pub/Sub health check (e2e)', () => {
       vi.restoreAllMocks();
     }
   });
+
+  // A paused emulator held /health/integrations for the 60 s gRPC deadline
+  it('should report Pub/Sub down quickly when it does not answer', async () => {
+    const app = helper.getApp();
+    const mock = app.get<{ checkConnection: ReturnType<typeof vi.fn> }>(
+      PubSubService,
+    );
+    mock.checkConnection.mockReturnValueOnce(new Promise(() => {}));
+
+    const start = Date.now();
+    const res = await request(app.getHttpServer() as never)
+      .get('/api/v1/health/integrations')
+      .set(
+        'x-api-key',
+        app.get(ConfigService).getOrThrow<string>('HEALTH_API_KEY'),
+      )
+      .expect(503);
+    expect(Date.now() - start).toBeLessThan(5000);
+    expect(JSON.stringify(res.body)).toContain('did not answer');
+  }, 10000);
 });
