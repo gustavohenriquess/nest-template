@@ -5,12 +5,14 @@ This project avoids manual DevOps tasks. Everything from code quality enforcemen
 ## 1. Modular Pipelines
 Instead of one massive YAML file, our workflows are modular and reusable (`.github/workflows/`):
 
-- `integration.yml` (pushes and PRs to `develop`) and `production.yml` (`main`): the orchestrators. Both call the reusable workflows below.
+- `integration.yml` (pushes to `develop` and every PR) and `production.yml` (pushes and PRs to `main`): the orchestrators. Both call the reusable workflows below, so a PR to `develop` runs one pipeline. Each job restores the `node_modules` cache filled by `_setup.yml` and runs `npm ci && npx prisma generate` itself when the cache is missing.
 - `_setup.yml`: Installs Node.js and caches `npm` modules.
 - `_quality.yml`: Runs `npm audit`, ESLint (`npm run lint`), typecheck and build.
 - `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, 100% on all four metrics).
 - `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
 - `release-please.yml`: Runs on every push to `main` and keeps the release PR up to date; merging it creates the tag and the GitHub Release.
+
+Every workflow declares `permissions:` (`contents: read` for CI, which runs code from pull requests), and actions are pinned by commit SHA with the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`); Renovate (`helpers:pinGitHubActionDigests`) updates the SHA and the comment together.
 
 ## 2. Generating a Release
 

@@ -3,6 +3,10 @@ name: E2E Tests
 on:
   workflow_call:
 
+# Read-only token: these jobs run code from pull requests
+permissions:
+  contents: read
+
 jobs:
   e2e_tests:
     runs-on: ubuntu-latest
@@ -10,7 +14,8 @@ jobs:
     # the environment comes from test/.env.e2e
     services:
       postgres-test:
-        image: postgres:17-alpine
+        # Same major as the dev database and postgres-test (docker-compose.yml)
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -34,19 +39,26 @@ jobs:
           - 6390:6379
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       - name: Restore Cache
-        uses: actions/cache@v6
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             node_modules
             ~/.npm
           key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema/**/*.prisma') }}
+
+      # The setup job fills the cache; install here if it is gone (evicted or
+      # removed since then) instead of failing with "module not found"
+      - name: Install dependencies (cache miss)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: npm ci && npx prisma generate
 
       - name: Prisma Migrate Deploy
         run: npm run test:e2e:migrate

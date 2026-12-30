@@ -5,12 +5,14 @@ Este projeto evita tarefas DevOps manuais. Tudo, desde a aplicação da qualidad
 ## 1. Pipelines Modulares
 Em vez de um arquivo YAML gigantesco, nossos fluxos de trabalho são modulares e reutilizáveis (`.github/workflows/`):
 
-- `integration.yml` (pushes e PRs para `develop`) e `production.yml` (`main`): os orquestradores. Os dois chamam os workflows reutilizáveis abaixo.
+- `integration.yml` (pushes na `develop` e todo PR) e `production.yml` (pushes e PRs para a `main`): os orquestradores. Os dois chamam os workflows reutilizáveis abaixo, então um PR para a `develop` roda uma pipeline só. Cada job restaura o cache de `node_modules` preenchido pelo `_setup.yml` e roda `npm ci && npx prisma generate` por conta própria quando o cache não vem.
 - `_setup.yml`: Instala o Node.js e faz cache dos módulos `npm`.
 - `_quality.yml`: Roda `npm audit`, ESLint (`npm run lint`), typecheck e build.
 - `_tests.yml`: Roda a suíte unitária com cobertura (`npm run test:cov`; limites no `package.json`, 100% nas quatro métricas).
 - `_e2e-tests.yml`: Levanta o Postgres e roda a suíte E2E.
 - `release-please.yml`: Roda a cada push na `main` e mantém o PR de release atualizado; o merge dele cria a tag e a Release no GitHub.
+
+Todo workflow declara `permissions:` (`contents: read` no CI, que roda código de pull requests), e as actions são pinadas por SHA do commit com a versão num comentário (`uses: actions/checkout@<sha> # v7.0.1`); o Renovate (`helpers:pinGitHubActionDigests`) atualiza o SHA e o comentário juntos.
 
 ## 2. Gerando uma Release
 

@@ -7,12 +7,17 @@ on:
       - 'docs/**'
       - '**.md'
       - '.github/workflows/release-please.yml'
+  # PRs to develop run integration.yml only
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main ]
     paths-ignore:
       - 'docs/**'
       - '**.md'
       - '.github/workflows/release-please.yml'
+
+# Read-only token: these jobs run code from pull requests
+permissions:
+  contents: read
 
 jobs:
   # The "Do Once" root

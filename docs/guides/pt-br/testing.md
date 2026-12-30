@@ -17,7 +17,7 @@ Testes E2E simulam requisições HTTP reais contra a aplicação NestJS totalmen
 
 ### Isolamento de Banco de Dados
 Testes E2E NUNCA devem rodar contra o banco de dados de desenvolvimento.
-1. O `test/.env.e2e` aponta a suíte para o serviço descartável `postgres-test` (porta 5433, banco `nest_test`) e, para a suíte de cache, o serviço descartável `redis-test` (porta 6390); o CI sobe os mesmos serviços.
+1. O `test/.env.e2e` aponta a suíte para o serviço descartável `postgres-test` (`postgres:18-alpine`, porta 5433, banco `nest_test`) e, para a suíte de cache, o serviço descartável `redis-test` (porta 6390); o CI sobe os mesmos serviços, e o banco de dev (`postgres` no `docker-compose.yml`) está no mesmo major do PostgreSQL, o 18.
 2. Limpamos as tabelas antes de cada suíte para evitar vazamento de estado entre os testes.
 
 ### Mockando Provedores Externos (GCP)

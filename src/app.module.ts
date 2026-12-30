@@ -15,6 +15,7 @@ import { throttlerOptionsFactory } from '@/core/config/throttler.config';
 import { LifecycleService } from '@/core/infrastructure/lifecycle.service';
 import { ZodValidationPipe } from '@/core/pipes/zod-validation.pipe';
 import { CacheModule } from '@/core/cache/cache.module';
+import { RedisThrottlerStorage } from '@/core/cache/redis-throttler.storage';
 import { CacheInterceptor } from '@/core/cache/interceptors/cache.interceptor';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 import { EventsModule } from '@/core/infrastructure/events/events.module';
@@ -31,8 +32,8 @@ import { RolesModule } from '@/roles/roles.module';
       isGlobal: true,
     }),
     ThrottlerModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
+      imports: [ConfigModule, CacheModule],
+      inject: [ConfigService, RedisThrottlerStorage],
       useFactory: throttlerOptionsFactory,
     }),
     LoggerModule.forRoot(loggerConfig),

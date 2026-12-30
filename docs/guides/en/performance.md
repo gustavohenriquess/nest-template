@@ -28,12 +28,14 @@ Add the following settings to your `.env` to customize the request rate limits:
 
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `THROTTLE_TTL` | `number` | `60000` | The window in milliseconds (e.g., 60 seconds). Each request counts for `THROTTLE_TTL` after it was made (a sliding window per tracker in the `@nestjs/throttler` 6.8 in-memory storage), and the request over the limit blocks the tracker for another `THROTTLE_TTL` (`blockDuration` defaults to the TTL). |
+| `THROTTLE_TTL` | `number` | `60000` | The window in milliseconds (e.g., 60 seconds). With the Redis storage (`CACHE_ENABLED=true`) it is a fixed window per tracker: it starts at the first request and every request in it counts until it ends. With the in-memory storage (no Redis, or Redis down) it is a sliding window: each request counts for `THROTTLE_TTL` after it was made (`@nestjs/throttler` 6.8). In both, the request over the limit blocks the tracker for another `THROTTLE_TTL` (`blockDuration` defaults to the TTL), and `Retry-After` is the time left on that block. |
 | `THROTTLE_LIMIT` | `number` | `10` | Maximum number of allowed requests for anonymous (unauthenticated) clients within the TTL. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Maximum number of allowed requests for authenticated clients within the TTL. |
 | `TRUST_PROXY` | `string` | `false` | Express `trust proxy`. Off, `X-Forwarded-For` is ignored and the client is the TCP peer. See [Behind a proxy](#behind-a-proxy-trust_proxy). |
 
-> **Per instance:** the `ThrottlerModule` has no `storage`, so the counters live in each process's memory. With N replicas the effective limit is N × the configured limit (a login brute force gets N × `THROTTLE_LIMIT` attempts per window), and a restart resets the counters. Size the limits per instance (debt 121).
+### Shared counters (Redis)
+
+With `CACHE_ENABLED=true` the counters live in Redis (`RedisThrottlerStorage` in `src/core/cache/redis-throttler.storage.ts`, on the `CacheService` client), so every replica shares one limit and a restart does not reset it. Without Redis the limit is **per instance**: with N replicas a client gets up to N × `THROTTLE_LIMIT`. If Redis fails or is down, the counters fall back to the instance memory for that request (a warning is logged): requests are still limited and never fail because of Redis. `test/throttler-redis.e2e-spec.ts` covers both cases.
 
 ### Behind a proxy (`TRUST_PROXY`)
 

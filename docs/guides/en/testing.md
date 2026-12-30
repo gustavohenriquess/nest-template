@@ -17,7 +17,7 @@ E2E tests simulate real HTTP requests against the fully compiled NestJS applicat
 
 ### Database Isolation
 E2E tests should NEVER run against the development database.
-1. `test/.env.e2e` points the suite at the disposable `postgres-test` service (port 5433, database `nest_test`) and, for the cache suite, the disposable `redis-test` service (port 6390); CI runs the same services.
+1. `test/.env.e2e` points the suite at the disposable `postgres-test` service (`postgres:18-alpine`, port 5433, database `nest_test`) and, for the cache suite, the disposable `redis-test` service (port 6390); CI runs the same services, and the dev database (`postgres` in `docker-compose.yml`) is the same PostgreSQL major, 18.
 2. We clean the tables before every suite to prevent state leakage between tests.
 
 ### Mocking External Providers (GCP)
