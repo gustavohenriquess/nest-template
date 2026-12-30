@@ -351,12 +351,12 @@ describe('CacheService', () => {
       expect(result).toBe(0);
     });
 
-    it('should handle error when getNamespaceVersion rejects', async () => {
+    it('should handle error when getNamespaceVersion rejects (null, version unknown)', async () => {
       const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockRejectedValueOnce(new Error('error'));
 
       const result = await service.getNamespaceVersion('users');
-      expect(result).toBe(0);
+      expect(result).toBeNull();
     });
 
     it('should call incr for incrementNamespaceVersion', async () => {

@@ -124,7 +124,7 @@ Os valores são constantes em `cache.interceptor.ts` (`LOCK_TTL_MS`, `LOCK_WAIT_
 
 ### Falhas do Redis degradam rápido
 
-O cliente ioredis é criado com `commandTimeout: 200`, `maxRetriesPerRequest: 1` e `enableOfflineQueue: false`. Um Redis pausado (sem reset de TCP) custa no máximo 200 ms por comando, e um miss executa até três em sequência (versão, valor, lock): cerca de 0,6 s até a resposta vir do banco, em vez de pendurar por mais de 40 s. Um Redis parado falha cada comando na hora (cerca de 7 ms por requisição, em vez de cerca de 50 s). Leitura e gravação do cache, o lock da limpeza de tokens e o health check tratam esses erros como antes: registram no log e seguem sem o cache. Logo após o boot, os comandos falham até a conexão ficar pronta, então as primeiras requisições vão ao banco.
+O cliente ioredis é criado com `commandTimeout: 200`, `maxRetriesPerRequest: 1` e `enableOfflineQueue: false`. Um Redis pausado (sem reset de TCP) custa no máximo 200 ms por comando, e um miss executa até três em sequência (versão, valor, lock): cerca de 0,6 s até a resposta vir do banco, em vez de pendurar por mais de 40 s. Um Redis parado falha cada comando na hora (cerca de 7 ms por requisição, em vez de cerca de 50 s). Leitura e gravação do cache, o lock da limpeza de tokens e o health check tratam esses erros como antes: registram no log e seguem sem o cache. Se só a leitura da versão do namespace falhar, a requisição pula o cache inteiro (sem leitura, gravação ou lock): supor `v0` poderia servir uma entrada de antes de um `@InvalidateCache`. Logo após o boot, os comandos falham até a conexão ficar pronta, então as primeiras requisições vão ao banco.
 
 ---
 

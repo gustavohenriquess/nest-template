@@ -124,7 +124,7 @@ The values are constants in `cache.interceptor.ts` (`LOCK_TTL_MS`, `LOCK_WAIT_MS
 
 ### Redis failures degrade fast
 
-The ioredis client is created with `commandTimeout: 200`, `maxRetriesPerRequest: 1` and `enableOfflineQueue: false`. A paused Redis (no TCP reset) costs at most 200 ms per command, and a miss runs up to three in a row (version, value, lock): about 0.6 s before the response comes from the database, instead of hanging for more than 40 s. A stopped Redis fails each command at once (about 7 ms per request, instead of about 50 s). Cache reads and writes, the auth cleanup lock and the health check all treat these errors as before: log and carry on without the cache. Right after boot, commands fail until the connection is ready, so the first requests go to the database.
+The ioredis client is created with `commandTimeout: 200`, `maxRetriesPerRequest: 1` and `enableOfflineQueue: false`. A paused Redis (no TCP reset) costs at most 200 ms per command, and a miss runs up to three in a row (version, value, lock): about 0.6 s before the response comes from the database, instead of hanging for more than 40 s. A stopped Redis fails each command at once (about 7 ms per request, instead of about 50 s). Cache reads and writes, the auth cleanup lock and the health check all treat these errors as before: log and carry on without the cache. If only the namespace version read fails, the request skips the cache entirely (no read, write or lock): guessing `v0` could serve an entry from before an `@InvalidateCache`. Right after boot, commands fail until the connection is ready, so the first requests go to the database.
 
 ---
 

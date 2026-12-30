@@ -92,6 +92,11 @@ export class CacheInterceptor implements NestInterceptor {
     if (cacheMetadata && req?.method === 'GET') {
       const namespace = cacheMetadata.key || controller.name;
       const version = await this.cacheService.getNamespaceVersion(namespace);
+      // Unknown version: skip the cache (no read, write or lock), since the
+      // v0 key could serve data from before an @InvalidateCache
+      if (version === null) {
+        return next.handle();
+      }
       const query = JSON.stringify(
         Object.keys(req.query)
           .sort()

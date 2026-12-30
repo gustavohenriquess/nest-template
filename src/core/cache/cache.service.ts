@@ -106,7 +106,9 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
-  async getNamespaceVersion(namespace: string): Promise<number> {
+  // Null when Redis fails: without the current version the caller cannot tell
+  // a fresh entry from one written before the last invalidation
+  async getNamespaceVersion(namespace: string): Promise<number | null> {
     if (!this.isEnabled || !this.redisClient) {
       return 0;
     }
@@ -119,7 +121,7 @@ export class CacheService implements OnModuleDestroy {
         { err, namespace },
         'Error getting namespace version from Redis',
       );
-      return 0;
+      return null;
     }
   }
 

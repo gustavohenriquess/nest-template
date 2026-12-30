@@ -364,6 +364,27 @@ describe('CacheInterceptor', () => {
       });
     });
 
+    it('should skip the cache when the namespace version is unknown (Redis error)', async () => {
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
+        metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+      );
+      // Only the version read times out; the v0 entry from before an
+      // invalidation would still answer
+      (mockCacheService.getNamespaceVersion as Mock).mockResolvedValue(null);
+      (mockCacheService.get as Mock).mockResolvedValue('stale_v0_response');
+
+      const result = await interceptor.intercept(
+        mockExecutionContext as ExecutionContext,
+        mockCallHandler as CallHandler,
+      );
+
+      await expect(firstValueFrom(result)).resolves.toBe('new_response');
+      expect(mockCallHandler.handle).toHaveBeenCalledTimes(1);
+      expect(mockCacheService.get).not.toHaveBeenCalled();
+      expect(mockCacheService.set).not.toHaveBeenCalled();
+      expect(mockCacheService.acquireLock).not.toHaveBeenCalled();
+    });
+
     describe('single-flight', () => {
       const KEY = 'TestController:v1:GET /api/v1/users/123:[["q","search"]]';
 
