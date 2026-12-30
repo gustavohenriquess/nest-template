@@ -9,6 +9,8 @@ import { GetUsersUseCase } from './application/use-cases/get-users.use-case';
 import { GetUserUseCase } from './application/use-cases/get-user.use-case';
 import { UpdateUserUseCase } from './application/use-cases/update-user.use-case';
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
+import { USER_AUTH_READER } from './application/ports/user-auth-reader.port';
+import { UserAuthReaderService } from './application/ports/user-auth-reader.service';
 
 @Module({
   controllers: [UsersController],
@@ -26,7 +28,9 @@ import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case'
     GetUserUseCase,
     UpdateUserUseCase,
     DeleteUserUseCase,
+    { provide: USER_AUTH_READER, useClass: UserAuthReaderService },
   ],
-  exports: [USER_REPOSITORY, PASSWORD_HASHER],
+  // Auth reads users only through USER_AUTH_READER
+  exports: [USER_AUTH_READER, PASSWORD_HASHER],
 })
 export class UsersModule {}

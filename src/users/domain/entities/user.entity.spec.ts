@@ -32,6 +32,15 @@ describe('User Entity', () => {
     );
   });
 
+  it('should restore a stored user without checking the email', () => {
+    const user = User.restore(
+      { ...props, email: 'legacy user@example.com' },
+      new UniqueEntityId('1'),
+    );
+
+    expect(user.email).toBe('legacy user@example.com');
+  });
+
   it('isActive should return true if status is ACTIVE and deletedAt is null', () => {
     const user = User.create({ ...props, deletedAt: null });
     expect(user.isActive).toBe(true);

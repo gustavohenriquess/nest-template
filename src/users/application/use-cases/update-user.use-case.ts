@@ -10,6 +10,7 @@ import {
 } from '@/users/domain/repositories/user.repository';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
+import { Email } from '@/users/domain/value-objects/email';
 
 export interface UpdateUserInput {
   name?: string;
@@ -42,6 +43,9 @@ export class UpdateUserUseCase {
     }
 
     if (input.email && input.email !== user.email) {
+      // Checks only a new email, so a stored one that predates the check
+      // does not block other edits
+      Email.create(input.email);
       if (await this.userRepository.existsByEmail(input.email)) {
         throw new ConflictError('Email is already in use');
       }

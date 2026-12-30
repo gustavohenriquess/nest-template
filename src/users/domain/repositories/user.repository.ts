@@ -25,6 +25,7 @@ export interface UserRepository {
     sort?: ListSort<UserSortField>,
   ): Promise<PaginatedResult<User>>;
   findById(id: string): Promise<User | null>;
+  /** Loads the password hash only when looking up by email (login). */
   findWithRolesAndPermissions(
     where: { id: string } | { email: string },
   ): Promise<User | null>;

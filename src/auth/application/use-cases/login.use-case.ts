@@ -8,9 +8,9 @@ import {
   type PasswordHasher,
 } from '@/users/domain/password-hasher';
 import {
-  USER_REPOSITORY,
-  type UserRepository,
-} from '@/users/domain/repositories/user.repository';
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -50,8 +50,8 @@ export interface LoginMetadata {
 @Injectable()
 export class LoginUseCase {
   constructor(
-    @Inject(USER_REPOSITORY)
-    private readonly userRepository: UserRepository,
+    @Inject(USER_AUTH_READER)
+    private readonly userReader: UserAuthReader,
     @Inject(PASSWORD_HASHER)
     private readonly passwordHasher: PasswordHasher,
     @Inject(REFRESH_TOKEN_REPOSITORY)
@@ -101,9 +101,7 @@ export class LoginUseCase {
     accessTokenExpiresAt: Date;
     refreshTokenExpiresAt: Date;
   }> {
-    const user = await this.userRepository.findWithRolesAndPermissions({
-      email: input.email,
-    });
+    const user = await this.userReader.findForLogin(input.email);
 
     // Always run a verification so response time does not reveal unknown emails
     const isPasswordValid = await this.passwordHasher.verify(

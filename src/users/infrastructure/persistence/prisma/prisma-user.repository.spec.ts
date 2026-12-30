@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
   type CreateUserProps,
@@ -74,6 +76,19 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should load a stored email that the create check would reject', async () => {
+    const legacy = { ...mockPrismaUser, email: 'legacy user@example.com' };
+    prismaService.user.findFirst.mockResolvedValue(legacy);
+    prismaService.user.findMany.mockResolvedValue([legacy]);
+    prismaService.user.count.mockResolvedValue(1);
+
+    const found = await repository.findById('1');
+    const { items } = await repository.findAll(1, 10);
+
+    expect(found?.email).toBe('legacy user@example.com');
+    expect(items[0].email).toBe('legacy user@example.com');
+  });
+
   it('should return null if find by id not found', async () => {
     prismaService.user.findFirst.mockResolvedValue(null);
     const user = await repository.findById('1');
@@ -89,12 +104,47 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { email: 'test@test.com', deletedAt: null },
+        omit: { password: false },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },
         },
       }),
     );
+  });
+
+  it('should map roles and permissions to the Role and Permission entities', async () => {
+    const permission = {
+      id: 'perm-1',
+      name: 'users:read',
+      description: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    prismaService.user.findFirst.mockResolvedValue({
+      ...mockPrismaUser,
+      roles: [
+        {
+          id: 'role-1',
+          name: 'ADMIN',
+          description: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          permissions: [permission],
+        },
+      ],
+      permissions: [permission],
+    });
+
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'test@test.com',
+    });
+
+    expect(user?.roles?.[0]).toBeInstanceOf(Role);
+    expect(user?.roles?.[0].id.toString()).toBe('role-1');
+    expect(user?.roles?.[0].permissions?.[0]).toBeInstanceOf(Permission);
+    expect(user?.permissions?.[0].id.toString()).toBe('perm-1');
+    expect(user?.permissions?.[0].name).toBe('users:read');
   });
 
   it('should find by email and handle missing roles', async () => {
@@ -123,6 +173,7 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
+        omit: { password: true },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },

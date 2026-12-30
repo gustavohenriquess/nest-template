@@ -1,24 +1,13 @@
 import { Entity } from '@/core/entities/entity';
 import { type UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Email } from '@/users/domain/value-objects/email';
+import { type Role } from '@/roles/domain/entities/role.entity';
+import { type Permission } from '@/permissions/domain/entities/permission.entity';
 
 export enum UserStatus {
   ACTIVE = 'ACTIVE',
   INACTIVE = 'INACTIVE',
   PENDING = 'PENDING',
-}
-
-export interface UserRole {
-  id: string;
-  name: string;
-  description?: string | null;
-  permissions?: UserPermission[];
-}
-
-export interface UserPermission {
-  id: string;
-  name: string;
-  description?: string | null;
 }
 
 export interface UserProps {
@@ -27,8 +16,9 @@ export interface UserProps {
   password?: string;
   avatarUrl?: string | null;
   status: UserStatus;
-  roles?: UserRole[];
-  permissions?: UserPermission[];
+  // Same Role and Permission as their modules (Users -> Roles -> Permissions)
+  roles?: Role[];
+  permissions?: Permission[];
   createdAt?: Date;
   updatedAt?: Date;
   deletedAt?: Date | null;
@@ -37,12 +27,21 @@ export interface UserProps {
 export type CreateUserProps = Omit<UserProps, 'email'> & { email: string };
 
 export class User extends Entity<UserProps> {
-  // Copies only the known fields, so extra input such as a raw Prisma row or
-  // a request body never lands on the entity
-  static create(
+  // Checks the email; use it for new users. Copies only the known fields, so
+  // extra input such as a raw Prisma row or a request body never lands on the
+  // entity
+  static create(props: CreateUserProps, id?: UniqueEntityId): User {
+    return User.build(props, Email.create(props.email), id);
+  }
+
+  // Rebuilds a stored user without checking the email (see Email.restore)
+  static restore(props: CreateUserProps, id: UniqueEntityId): User {
+    return User.build(props, Email.restore(props.email), id);
+  }
+
+  private static build(
     {
       name,
-      email,
       password,
       avatarUrl,
       status,
@@ -52,12 +51,13 @@ export class User extends Entity<UserProps> {
       updatedAt,
       deletedAt,
     }: CreateUserProps,
+    email: Email,
     id?: UniqueEntityId,
   ): User {
     return new User(
       {
         name,
-        email: Email.create(email),
+        email,
         password,
         avatarUrl,
         status,
@@ -92,11 +92,11 @@ export class User extends Entity<UserProps> {
     return this.props.status;
   }
 
-  get roles(): UserRole[] | undefined {
+  get roles(): Role[] | undefined {
     return this.props.roles;
   }
 
-  get permissions(): UserPermission[] | undefined {
+  get permissions(): Permission[] | undefined {
     return this.props.permissions;
   }
 

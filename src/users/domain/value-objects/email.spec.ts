@@ -17,6 +17,10 @@ describe('Email', () => {
     },
   );
 
+  it('should restore a stored value without checking it', () => {
+    expect(Email.restore('a b@example.com').value).toBe('a b@example.com');
+  });
+
   it('should compare by value', () => {
     expect(Email.create('a@b.c').equals(Email.create('a@b.c'))).toBe(true);
     expect(Email.create('a@b.c').equals(Email.create('x@b.c'))).toBe(false);
