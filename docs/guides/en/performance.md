@@ -4,7 +4,7 @@ This template includes several pre-configured optimizations to ensure your appli
 
 ## Response Compression (Gzip & Brotli)
 
-To drastically reduce the bandwidth consumed by your API and speed up response times for the client, we have implemented the `compression` middleware natively in the application bootstrap (`src/main.ts`).
+To drastically reduce the bandwidth consumed by your API and speed up response times for the client, we have implemented the `compression` middleware natively in the application bootstrap (`configureApp` in `src/core/bootstrap/configure-app.ts`, used by `src/main.ts` and the e2e helper).
 
 ### How it Works
 
@@ -13,7 +13,6 @@ When a client (like a web browser or a mobile app) sends an HTTP request, it typ
 If the response payload is larger than `1KB`, our NestJS middleware intercepts it and compresses the JSON data before sending it over the network. This is especially impactful for:
 - Large paginated lists (e.g., fetching 100 users).
 - Bulky analytical data or reports.
-- GraphQL query responses.
 
 You don't need to manually invoke compression in your controllers; it is handled entirely behind the scenes by the global pipeline.
 
@@ -29,14 +28,16 @@ Add the following settings to your `.env` to customize the request rate limits:
 
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `THROTTLE_TTL` | `number` | `60000` | The sliding window size in milliseconds (e.g., 60 seconds). |
+| `THROTTLE_TTL` | `number` | `60000` | The window in milliseconds (e.g., 60 seconds). Each request counts for `THROTTLE_TTL` after it was made (a sliding window per tracker in the `@nestjs/throttler` 6.8 in-memory storage), and the request over the limit blocks the tracker for another `THROTTLE_TTL` (`blockDuration` defaults to the TTL). |
 | `THROTTLE_LIMIT` | `number` | `10` | Maximum number of allowed requests for anonymous (unauthenticated) clients within the TTL. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Maximum number of allowed requests for authenticated clients within the TTL. |
 | `TRUST_PROXY` | `string` | `false` | Express `trust proxy`. Off, `X-Forwarded-For` is ignored and the client is the TCP peer. See [Behind a proxy](#behind-a-proxy-trust_proxy). |
 
+> **Per instance:** the `ThrottlerModule` has no `storage`, so the counters live in each process's memory. With N replicas the effective limit is N × the configured limit (a login brute force gets N × `THROTTLE_LIMIT` attempts per window), and a restart resets the counters. Size the limits per instance (debt 121).
+
 ### Behind a proxy (`TRUST_PROXY`)
 
-Behind a load balancer (Cloud Run, GCLB, nginx) the TCP peer is the proxy, so without `TRUST_PROXY` every anonymous client shares one `THROTTLE_LIMIT` bucket (a handful of failed logins blocks the login for everybody) and `sessions.ipAddress` and `login_audits.ipAddress` store the proxy address. `TRUST_PROXY` sets Express `trust proxy` (`applyTrustProxy` in `src/core/bootstrap/http-options.ts`, used by `main.ts` and the e2e helper), and `req.ip` becomes the client read from `X-Forwarded-For`:
+Behind a load balancer (Cloud Run, GCLB, nginx) the TCP peer is the proxy, so without `TRUST_PROXY` every anonymous client shares one `THROTTLE_LIMIT` bucket (a handful of failed logins blocks the login for everybody) and `sessions.ipAddress` and `login_audits.ipAddress` store the proxy address. `TRUST_PROXY` sets Express `trust proxy` (`applyTrustProxy` in `src/core/bootstrap/http-options.ts`, called by `configureApp`, used by `main.ts` and the e2e helper), and `req.ip` becomes the client read from `X-Forwarded-For`:
 
 | Value | Meaning |
 | :--- | :--- |

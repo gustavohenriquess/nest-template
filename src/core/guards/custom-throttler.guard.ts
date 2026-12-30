@@ -46,7 +46,9 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
     };
 
     if (res && typeof res.header === 'function') {
-      const secondsRemaining = throttlerLimitDetail.timeToExpire;
+      // Only called when blocked: the block, not the window, is what the
+      // client must wait out, or a retry at Retry-After is refused again
+      const secondsRemaining = throttlerLimitDetail.timeToBlockExpire;
       res.header('X-RateLimit-Remaining', '0');
       res.header('X-RateLimit-Reset', secondsRemaining.toString());
       res.header('Retry-After', secondsRemaining.toString());
