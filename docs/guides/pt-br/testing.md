@@ -45,3 +45,8 @@ O custo: com `isolatedModules: false` a suíte unitária fica cerca de 3 vezes m
 Com a meta em 100%, um ramo que nenhum teste alcança precisa ser tratado de forma explícita:
 1. Primeiro, remova o código morto. Uma checagem defensiva que nunca roda não vale a pena manter.
 2. Se não der para remover, marque com `/* istanbul ignore next */` e um comentário dizendo por que ele é inalcançável, e cite no PR.
+
+### Arquivos excluídos da cobertura só têm wiring
+O `coveragePathIgnorePatterns` do `package.json` exclui `main.ts`, `tracing.ts`, `load-env.ts` e os arquivos `*.module.ts`. Eles rodam no import ou no boot e são exercitados pela suíte E2E e por um start real, então a suíte unitária não os carrega. Essa exclusão só vale enquanto eles tiverem apenas wiring: imports, providers fixos, `useClass`, `useExisting` e chamadas a outro código.
+
+Qualquer lógica real (um `if`, um ternário, `??`, um loop, um `try/catch`, uma função factory) vai para um arquivo próprio e testado, e o arquivo excluído só a chama. Exemplos: `src/core/bootstrap/` tem os helpers de boot que `main.ts` e `load-env.ts` chamam, `src/core/infrastructure/telemetry/otel-sdk.ts` tem o que o `tracing.ts` monta, e os factory providers ficam junto do código do módulo (`auth.providers.ts`, `gcp-service.provider.ts`, `prisma-service.provider.ts`, `throttler.config.ts`).

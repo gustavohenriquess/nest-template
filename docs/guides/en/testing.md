@@ -45,3 +45,8 @@ The trade-off: with `isolatedModules: false` the unit suite runs about 3 times s
 The gate is 100%, so a branch that no test can reach has to be dealt with explicitly:
 1. First, remove the dead code. A defensive check that can never run is not worth keeping.
 2. If it cannot be removed, mark it with `/* istanbul ignore next */` plus a comment saying why it is unreachable, and list it in the PR description.
+
+### Files excluded from coverage hold only wiring
+`coveragePathIgnorePatterns` in `package.json` excludes `main.ts`, `tracing.ts`, `load-env.ts` and the `*.module.ts` files. They run on import or at boot and are exercised by the E2E suite and a real start, so the unit suite does not load them. That exclusion only holds while they contain nothing but wiring: imports, fixed providers, `useClass`, `useExisting` and calls into other code.
+
+Any real logic (an `if`, a ternary, `??`, a loop, a `try/catch`, a factory function) goes into its own tested file, and the excluded file only calls it. For example: `src/core/bootstrap/` holds the boot helpers that `main.ts` and `load-env.ts` call, `src/core/infrastructure/telemetry/otel-sdk.ts` holds what `tracing.ts` builds, and factory providers live next to their module's code (`auth.providers.ts`, `gcp-service.provider.ts`, `prisma-service.provider.ts`, `throttler.config.ts`).

@@ -5,12 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
 import {
-  AUTH_TOKEN_TTL,
-  type AuthTokenTtl,
-} from '@/auth/domain/auth-token-ttl';
-import {
   BLACKLIST_REPOSITORY,
-  CLEANABLE_TOKEN_REPOSITORIES,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
   SESSION_REPOSITORY,
@@ -38,19 +33,18 @@ import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup
 import { ApiKeyGuard } from '@/auth/interface/guards/api-key.guard';
 import { JwtAuthGuard } from '@/auth/interface/guards/jwt-auth.guard';
 import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
+import {
+  authTokenTtlProvider,
+  cleanableTokenRepositoriesProvider,
+  jwtModuleOptionsFactory,
+} from '@/auth/infrastructure/config/auth.providers';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn:
-            configService.getOrThrow<number>('AUTH_ACCESS_TOKEN_TTL') / 1000,
-        },
-      }),
+      useFactory: jwtModuleOptionsFactory,
       inject: [ConfigService],
     }),
   ],
@@ -61,18 +55,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PolicyGuard },
     { provide: APP_GUARD, useClass: ApiKeyGuard },
-    {
-      provide: AUTH_TOKEN_TTL,
-      useFactory: (configService: ConfigService): AuthTokenTtl => ({
-        accessTokenMs: configService.getOrThrow<number>(
-          'AUTH_ACCESS_TOKEN_TTL',
-        ),
-        refreshTokenMs: configService.getOrThrow<number>(
-          'AUTH_REFRESH_TOKEN_TTL',
-        ),
-      }),
-      inject: [ConfigService],
-    },
+    authTokenTtlProvider,
     JwtStrategy,
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
     TokenIssuerService,
@@ -103,19 +86,7 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
       provide: LOGIN_AUDIT_REPOSITORY,
       useClass: PrismaLoginAuditRepository,
     },
-    {
-      provide: CLEANABLE_TOKEN_REPOSITORIES,
-      useFactory: (
-        blacklistRepository: PrismaBlacklistRepository,
-        refreshTokenRepository: PrismaRefreshTokenRepository,
-        sessionRepository: PrismaSessionRepository,
-      ) => [blacklistRepository, refreshTokenRepository, sessionRepository],
-      inject: [
-        PrismaBlacklistRepository,
-        PrismaRefreshTokenRepository,
-        PrismaSessionRepository,
-      ],
-    },
+    cleanableTokenRepositoriesProvider,
     AuthCleanupService,
     AuthCleanupScheduler,
   ],
