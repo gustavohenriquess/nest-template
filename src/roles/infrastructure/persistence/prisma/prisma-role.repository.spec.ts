@@ -187,17 +187,65 @@ describe('PrismaRoleRepository', () => {
     });
   });
 
+  const prismaError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError(code, {
+      code,
+      clientVersion: 'test',
+    });
+
   it('should map a role deleted before the update (P2025) to NotFoundError', async () => {
-    prisma.role.update.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('not found', {
-        code: 'P2025',
-        clientVersion: 'test',
-      }),
-    );
+    prisma.role.update.mockRejectedValue(prismaError('P2025'));
+    prisma.role.findUnique.mockResolvedValue(null);
 
     await expect(repository.update('1', { description: 'x' })).rejects.toThrow(
       new NotFoundError('Role not found'),
     );
+  });
+
+  it.each(['P2025', 'P2003'])(
+    'should map a permission deleted before the update (%s) to NotFoundError',
+    async (code) => {
+      prisma.role.update.mockRejectedValue(prismaError(code));
+      prisma.role.findUnique.mockResolvedValue({ id: '1' });
+
+      await expect(
+        repository.update('1', {
+          permissions: [
+            Permission.create({ name: 'users' }, new UniqueEntityId('2')),
+          ],
+        }),
+      ).rejects.toThrow(new NotFoundError('Permission not found'));
+    },
+  );
+
+  it('should rethrow any other error of the update', async () => {
+    const error = prismaError('P2002');
+    prisma.role.update.mockRejectedValue(error);
+
+    await expect(repository.update('1', { description: 'x' })).rejects.toBe(
+      error,
+    );
+    expect(prisma.role.findUnique).not.toHaveBeenCalled();
+  });
+
+  it.each(['P2025', 'P2003'])(
+    'should map a permission deleted before the create (%s) to NotFoundError',
+    async (code) => {
+      prisma.role.create.mockRejectedValue(prismaError(code));
+
+      await expect(
+        repository.create(Role.create({ name: 'ADMIN' })),
+      ).rejects.toThrow(new NotFoundError('Permission not found'));
+    },
+  );
+
+  it('should rethrow any other error of the create', async () => {
+    const error = new Error('boom');
+    prisma.role.create.mockRejectedValue(error);
+
+    await expect(
+      repository.create(Role.create({ name: 'ADMIN' })),
+    ).rejects.toBe(error);
   });
 
   it('should delete the role inside a locked transaction when unused', async () => {

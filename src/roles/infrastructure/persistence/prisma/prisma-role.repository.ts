@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  Permission as PrismaPermission,
-  Role as PrismaRole,
+import {
+  Prisma,
+  type Permission as PrismaPermission,
+  type Role as PrismaRole,
 } from '@prisma/client';
 import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
+import { NotFoundError } from '@/core/errors/domain.error';
 import type {
   RoleRepository,
   RoleSortField,
@@ -16,6 +17,18 @@ import type {
 import { Role, type RoleProps } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+
+/**
+ * A row deleted between the use case's read and this write: P2025 (a connect
+ * or update found no row) or P2003 (the role and permission join row lost
+ * its foreign key).
+ */
+function isMissingRow(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2025' || error.code === 'P2003')
+  );
+}
 
 @Injectable()
 export class PrismaRoleRepository implements RoleRepository {
@@ -34,20 +47,28 @@ export class PrismaRoleRepository implements RoleRepository {
   }
 
   async create(role: Role): Promise<Role> {
-    const record = await this.prisma.role.create({
-      data: {
-        name: role.name,
-        description: role.description,
-        permissions: role.permissions
-          ? {
-              connect: role.permissions.map(({ id }) => ({
-                id: id.toString(),
-              })),
-            }
-          : undefined,
-      },
-      include: { permissions: true },
-    });
+    const record = await this.prisma.role
+      .create({
+        data: {
+          name: role.name,
+          description: role.description,
+          permissions: role.permissions
+            ? {
+                connect: role.permissions.map(({ id }) => ({
+                  id: id.toString(),
+                })),
+              }
+            : undefined,
+        },
+        include: { permissions: true },
+      })
+      .catch((error: unknown) => {
+        // Only a permission can be missing: the role is the row being created
+        if (isMissingRow(error)) {
+          throw new NotFoundError('Permission not found');
+        }
+        throw error;
+      });
     return this.mapToDomain(record);
   }
 
@@ -111,8 +132,20 @@ export class PrismaRoleRepository implements RoleRepository {
         },
         include: { permissions: true },
       })
-      // Deleted between the use case's read and this write
-      .catch(rethrowNotFound('Role not found'));
+      // The role or one of the permissions was deleted after the use
+      // case's read: tell them apart by looking the role up again
+      .catch(async (error: unknown) => {
+        if (!isMissingRow(error)) {
+          throw error;
+        }
+        const role = await this.prisma.role.findUnique({
+          where: { id },
+          select: { id: true },
+        });
+        throw new NotFoundError(
+          role ? 'Permission not found' : 'Role not found',
+        );
+      });
     return this.mapToDomain(record);
   }
 
