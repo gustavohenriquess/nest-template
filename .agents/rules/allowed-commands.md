@@ -16,6 +16,7 @@ Para este projeto, é permitido e encorajado a execução apenas dos seguintes c
 - `make prisma-migrate`
 - `make prisma-seed`
 - `make test`
+- `make test-docker`
 - `make build`
 - `make start`
 - `make auth-token`

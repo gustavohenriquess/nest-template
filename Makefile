@@ -1,4 +1,4 @@
-.PHONY: setup install sys-up sys-down sys-reset prisma-gen prisma-migrate prisma-seed test build start clean help rebuild auth-token
+.PHONY: setup install sys-up sys-down sys-reset prisma-gen prisma-migrate prisma-seed test build start clean help rebuild auth-token test-docker
 
 # Default target
 help:
@@ -15,6 +15,8 @@ help:
 	@echo "  prisma-migrate Apply pending migrations (prisma migrate deploy)"
 	@echo "  prisma-seed Populate database with initial data"
 	@echo "  test        Run tests with coverage"
+	@echo "  test-docker Run the tests in Docker with their own Postgres and Redis, then remove them"
+	@echo "              SUITE=unit|e2e|cov|all (default all), FILTER=<file>, NAME=<test name pattern>"
 	@echo "  build       Build the application"
 	@echo "  start       Start application in development mode"
 	@echo "  clean       Remove dist and coverage folders"
@@ -51,6 +53,24 @@ prisma-seed:
 
 test:
 	npm run test:cov -- --no-cache
+
+# SUITE picks the run: unit, e2e, cov (unit with coverage) or all (cov then
+# e2e). FILTER narrows to files matching it, NAME to tests matching the
+# pattern. The trap removes the stack, volumes included, even on failure or
+# Ctrl-C; the recipe exits with the tests' exit code
+TEST_COMPOSE := docker compose -f docker-compose.test.yml
+SUITE ?= all
+VITEST_ARGS = $(FILTER) $(if $(NAME),-t '$(NAME)')
+E2E_RUN := npm run test:e2e:migrate && npm run test:e2e -- $(VITEST_ARGS)
+TEST_CMD_unit := npm run test -- $(VITEST_ARGS)
+TEST_CMD_cov := npm run test:cov -- $(VITEST_ARGS)
+TEST_CMD_e2e := $(E2E_RUN)
+TEST_CMD_all := npm run test:cov -- $(VITEST_ARGS) && $(E2E_RUN)
+
+test-docker:
+	@test -n "$(TEST_CMD_$(SUITE))" || { echo "SUITE must be unit, e2e, cov or all" >&2; exit 2; }
+	@trap '$(TEST_COMPOSE) down -v --remove-orphans >/dev/null 2>&1' EXIT INT TERM; \
+	$(TEST_COMPOSE) run --rm --build tests sh -c "$(TEST_CMD_$(SUITE))"
 
 build:
 	npm run build

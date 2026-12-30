@@ -32,6 +32,14 @@ npm run test:e2e
 
 O `test/global-setup.ts` clona o banco migrado uma vez por worker do Vitest e devolve o teardown que apaga os clones. O `test/setup-env.ts` aponta cada worker para o seu clone via `VITEST_POOL_ID`. Antes de qualquer SQL, o `assertSafeTemplateDatabase` recusa um banco cujo nome não termine em `_test`, e a porta 5432 fora do CI.
 
+### Rodando os Testes no Docker
+```bash
+make test-docker                                   # unitários com cobertura, depois e2e
+make test-docker SUITE=unit                        # unit | e2e | cov | all (padrão)
+make test-docker SUITE=e2e FILTER=test/health NAME=correlation
+```
+Ele builda o `Dockerfile.test` e o roda com o `docker-compose.test.yml`: projeto compose `nest-template-test-docker`, Postgres próprio (ouvindo na 5433 dentro da rede) e Redis, sem portas publicadas e sem `container_name`, então roda ao lado da stack de dev e do `postgres-test`. A saída vai para o terminal colorida, o `make` sai com código diferente de zero quando um teste falha, e um trap roda `docker compose down -v` no final, também em falha ou Ctrl-C. O `FILTER` restringe aos arquivos que casam com ele e o `NAME` aos testes que casam com o padrão (`vitest -t`); com `FILTER` a cobertura costuma ficar abaixo da barreira de 100%, então use `SUITE=unit` ou `SUITE=e2e` nesse caso.
+
 ## 3. Barreira de Cobertura (Coverage Gate)
 Para visualizar o relatório de cobertura localmente:
 ```bash
