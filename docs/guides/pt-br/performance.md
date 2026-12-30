@@ -28,12 +28,14 @@ Adicione as seguintes definições no seu arquivo `.env` para customizar as taxa
 
 | Variável | Tipo | Padrão | Descrição |
 | :--- | :--- | :--- | :--- |
-| `THROTTLE_TTL` | `number` | `60000` | A janela em milissegundos (ex: 60 segundos). Cada requisição conta por `THROTTLE_TTL` a partir de quando foi feita (janela deslizante por rastreador no storage em memória do `@nestjs/throttler` 6.8), e a requisição acima do limite bloqueia o rastreador por mais um `THROTTLE_TTL` (o `blockDuration` padrão é o TTL). |
+| `THROTTLE_TTL` | `number` | `60000` | A janela em milissegundos (ex: 60 segundos). Com o storage no Redis (`CACHE_ENABLED=true`) é uma janela fixa por rastreador: começa na primeira requisição e toda requisição dentro dela conta até ela acabar. Com o storage em memória (sem Redis, ou com o Redis fora) é uma janela deslizante: cada requisição conta por `THROTTLE_TTL` a partir de quando foi feita (`@nestjs/throttler` 6.8). Nos dois, a requisição acima do limite bloqueia o rastreador por mais um `THROTTLE_TTL` (o `blockDuration` padrão é o TTL), e o `Retry-After` é o tempo que falta desse bloqueio. |
 | `THROTTLE_LIMIT` | `number` | `10` | Quantidade máxima de requisições permitidas para clientes anônimos (não autenticados) dentro da janela de tempo. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Quantidade máxima de requisições permitidas para clientes autenticados dentro da janela de tempo. |
 | `TRUST_PROXY` | `string` | `false` | `trust proxy` do Express. Desligado, o `X-Forwarded-For` é ignorado e o cliente é o peer TCP. Veja [Atrás de um proxy](#atrás-de-um-proxy-trust_proxy). |
 
-> **Por instância:** o `ThrottlerModule` não tem `storage`, então os contadores ficam na memória de cada processo. Com N réplicas o limite efetivo é N × o limite configurado (um brute force no login tem N × `THROTTLE_LIMIT` tentativas por janela), e um restart zera os contadores. Dimensione os limites por instância (débito 121).
+### Contadores compartilhados (Redis)
+
+Com `CACHE_ENABLED=true` os contadores ficam no Redis (`RedisThrottlerStorage` em `src/core/cache/redis-throttler.storage.ts`, sobre o cliente do `CacheService`), então todas as réplicas dividem um único limite e um restart não o zera. Sem Redis o limite é **por instância**: com N réplicas um cliente chega a N × `THROTTLE_LIMIT`. Se o Redis falhar ou cair, os contadores voltam para a memória da instância naquela requisição (com um warning no log): as requisições continuam limitadas e nunca falham por causa do Redis. O `test/throttler-redis.e2e-spec.ts` cobre os dois casos.
 
 ### Atrás de um proxy (`TRUST_PROXY`)
 
