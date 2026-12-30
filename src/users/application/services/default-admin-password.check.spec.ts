@@ -6,6 +6,16 @@ import type { PasswordHasher } from '@/users/domain/password-hasher';
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
 import { DefaultAdminPasswordCheck } from './default-admin-password.check';
 
+// NODE_ENV as captured at boot, before ConfigModule fills in its default
+const bootEnv = vi.hoisted(() => ({
+  nodeEnv: undefined as string | undefined,
+}));
+vi.mock('@/core/config/boot-node-env', () => ({
+  get BOOT_NODE_ENV() {
+    return bootEnv.nodeEnv;
+  },
+}));
+
 describe('DefaultAdminPasswordCheck', () => {
   let userRepository: Pick<
     Mocked<UserRepository>,
@@ -26,7 +36,6 @@ describe('DefaultAdminPasswordCheck', () => {
     );
 
   beforeEach(() => {
-    vi.unstubAllEnvs();
     userRepository = { findWithRolesAndPermissions: vi.fn() };
     passwordHasher = { hash: vi.fn(), verify: vi.fn() };
     check = new DefaultAdminPasswordCheck(
@@ -35,14 +44,10 @@ describe('DefaultAdminPasswordCheck', () => {
     );
   });
 
-  afterAll(() => {
-    vi.unstubAllEnvs();
-  });
-
   it.each([['production'], [undefined]])(
     'should refuse to start with NODE_ENV %p while the seed admin has admin123',
     async (nodeEnv) => {
-      vi.stubEnv('NODE_ENV', nodeEnv);
+      bootEnv.nodeEnv = nodeEnv;
       userRepository.findWithRolesAndPermissions.mockResolvedValue(admin());
       passwordHasher.verify.mockResolvedValue(true);
 
@@ -60,7 +65,7 @@ describe('DefaultAdminPasswordCheck', () => {
   );
 
   it('should start when the seed admin has another password', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
+    bootEnv.nodeEnv = 'production';
     userRepository.findWithRolesAndPermissions.mockResolvedValue(admin());
     passwordHasher.verify.mockResolvedValue(false);
 
@@ -68,7 +73,7 @@ describe('DefaultAdminPasswordCheck', () => {
   });
 
   it('should start when the seed admin is missing or inactive', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
+    bootEnv.nodeEnv = 'production';
     userRepository.findWithRolesAndPermissions.mockResolvedValueOnce(null);
     await expect(check.onApplicationBootstrap()).resolves.toBeUndefined();
 
@@ -82,7 +87,7 @@ describe('DefaultAdminPasswordCheck', () => {
   it.each([['development'], ['test']])(
     'should skip the check with NODE_ENV %s',
     async (nodeEnv) => {
-      vi.stubEnv('NODE_ENV', nodeEnv);
+      bootEnv.nodeEnv = nodeEnv;
 
       await check.onApplicationBootstrap();
 

@@ -90,7 +90,8 @@ export class RefreshTokenUseCase {
         ? await this.sessionRepository.findById(storedToken.sessionId)
         : null;
       if (storedToken.sessionId && !tokenSession?.isActive) {
-        this.logger.info(
+        // warn: an old token replayed is still a sign of compromise
+        this.logger.warn(
           {
             userId: storedToken.userId,
             tokenId: storedToken.id.toString(),

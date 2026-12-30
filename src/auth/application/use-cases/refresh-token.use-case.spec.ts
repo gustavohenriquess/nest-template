@@ -618,7 +618,7 @@ describe('RefreshTokenUseCase', () => {
         expect(revokeAllForUserMock).not.toHaveBeenCalled();
         expect(sessionRevokeAllForUserMock).not.toHaveBeenCalled();
         expect(blacklistRevokeManyMock).not.toHaveBeenCalled();
-        expect(mockLogger.info).toHaveBeenCalledWith(
+        expect(mockLogger.warn).toHaveBeenCalledWith(
           {
             userId: 'user-123',
             tokenId: 'token-rotated',

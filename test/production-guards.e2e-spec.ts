@@ -109,6 +109,20 @@ describe('Production environment guards (e2e)', () => {
       }
     });
 
+    // ConfigModule writes its default NODE_ENV=development into process.env
+    // before the check runs, so this needs the value captured at boot
+    it('should refuse to start with NODE_ENV unset while the admin has admin123', async () => {
+      await setAdminPassword('admin123');
+      const helper = await bootWith({ ...PRODUCTION_ENV, NODE_ENV: undefined });
+      try {
+        await expect(helper.bootstrap()).rejects.toThrow(
+          'Refusing to start in production: admin@admin.com still has the seed default password',
+        );
+      } finally {
+        await helper.teardown();
+      }
+    });
+
     it('should start once the admin password is changed', async () => {
       await setAdminPassword('a-new-admin-password');
       const helper = await bootWith(PRODUCTION_ENV);

@@ -16,6 +16,7 @@ import {
   DEFAULT_ADMIN_PASSWORD,
 } from '@/users/domain/default-admin';
 import { runsProductionChecks } from '@/core/config/env.schema';
+import { BOOT_NODE_ENV } from '@/core/config/boot-node-env';
 
 /**
  * The seed creates admin@admin.com with admin123 whenever it runs without
@@ -33,8 +34,9 @@ export class DefaultAdminPasswordCheck implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    // The raw value: unset NODE_ENV runs the production checks too
-    if (!runsProductionChecks(process.env.NODE_ENV)) {
+    // The value before ConfigModule filled in its default: unset NODE_ENV
+    // runs the production checks too
+    if (!runsProductionChecks(BOOT_NODE_ENV)) {
       return;
     }
     const admin = await this.userRepository.findWithRolesAndPermissions({
