@@ -40,6 +40,8 @@ describe('jwtModuleOptionsFactory', () => {
   });
 
   it('fails fast without a secret', () => {
+    // ConfigService falls back to process.env, which CI may populate
+    delete process.env.JWT_SECRET;
     expect(() =>
       jwtModuleOptionsFactory(
         new ConfigService({ AUTH_ACCESS_TOKEN_TTL: 1000 }),

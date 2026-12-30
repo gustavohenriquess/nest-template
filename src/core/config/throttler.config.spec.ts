@@ -16,6 +16,10 @@ describe('throttlerOptionsFactory', () => {
   });
 
   it('falls back to 10 and 500 requests per minute', () => {
+    // ConfigService falls back to process.env, which CI may populate
+    delete process.env.THROTTLE_TTL;
+    delete process.env.THROTTLE_LIMIT;
+    delete process.env.THROTTLE_LIMIT_AUTHENTICATED;
     expect(throttlerOptionsFactory(new ConfigService({}))).toEqual([
       { name: 'global', ttl: 60000, limit: 10 },
       { name: 'authenticated', ttl: 60000, limit: 500 },

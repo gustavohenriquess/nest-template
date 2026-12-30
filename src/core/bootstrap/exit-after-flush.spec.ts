@@ -12,15 +12,19 @@ const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 let exitSpy: jest.SpyInstance;
 
 beforeEach(() => {
+  // The 5 s safety timer must never fire for real: it would call the real
+  // process.exit after the spy is restored
+  jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
   exitSpy = jest
     .spyOn(process, 'exit')
     .mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
   exitSpy.mockRestore();
   process.exitCode = undefined;
-  jest.useRealTimers();
 });
 
 describe('createExitAfterFlush', () => {
@@ -91,8 +95,6 @@ describe('createExitAfterFlush', () => {
   });
 
   it('forces the exit after 5 s when closing hangs', () => {
-    jest.useFakeTimers();
-
     createExitAfterFlush(
       app(() => new Promise(() => undefined)),
       shutdownOtel(),

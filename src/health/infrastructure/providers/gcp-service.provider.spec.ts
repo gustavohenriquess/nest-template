@@ -36,6 +36,8 @@ describe('gcpServiceProvider', () => {
   });
 
   it('fails at boot when the flag is on without a project id', async () => {
+    // ConfigService falls back to process.env, which CI may populate
+    delete process.env.GCP_PRIMARY_PROJECT_ID;
     await expect(resolve({ BIGQUERY_ENABLED: true })).rejects.toThrow(
       'GCP_PRIMARY_PROJECT_ID',
     );
