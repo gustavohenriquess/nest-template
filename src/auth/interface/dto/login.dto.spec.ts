@@ -11,16 +11,25 @@ describe('LoginDto Schema', () => {
     expect(result.success).toBe(true);
   });
 
-  it('should fail if email is invalid', () => {
-    const payload = {
-      email: 'invalid-email',
+  it('should accept and trim an email outside the z.email() format', () => {
+    const result = LoginSchema.safeParse({
+      email: '  legacy@localhost  ',
       password: 'password123',
-    };
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBe('legacy@localhost');
+    }
+  });
 
-    const result = LoginSchema.safeParse(payload);
+  it('should fail if email is blank', () => {
+    const result = LoginSchema.safeParse({
+      email: '   ',
+      password: 'password123',
+    });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0].message).toBe('Invalid email');
+      expect(result.error.issues[0].message).toBe('Email is required');
     }
   });
 
