@@ -28,10 +28,12 @@ Para enviar alterações de forma segura em ambiente de desenvolvimento:
 npx prisma migrate dev --name <nome-da-migracao>
 ```
 
-Para deploy em produção, o pipeline CI/CD ou o entrypoint do Docker deve executar:
+Para deploy em produção, rode `prisma migrate deploy` antes de subir a nova imagem da app. A imagem de produção não consegue (não tem o CLI do prisma, o `dotenv` nem o `prisma.config.ts`), então o `Dockerfile` tem um target `migrate`, construído do mesmo commit. Ele aplica as migrations pendentes e sai (com 0 também quando não há nada a aplicar):
 ```bash
-npx prisma migrate deploy
+docker build --target migrate -t my-api-migrate .
+docker run --rm -e DATABASE_URL='postgresql://user:pass@host:5432/db?schema=public' my-api-migrate
 ```
+No Kubernetes, rode como Job ou init container, com o mesmo `DATABASE_URL` da app. Localmente, `npx prisma migrate deploy` faz o mesmo.
 
 ### Histórico de migrations zerado (um `init`)
 O histórico de migrations virou uma única migration `<timestamp>_init` (debt 96). Ela também renomeou `User`, `Role` e `Permission` para `users`, `roles` e `permissions` (snake_case no plural, como as outras tabelas de `auth`) e transformou `login_audits.status` no enum `auth."LoginAuditStatus"` (que substitui o antigo `CHECK`). Tudo fica no schema `auth`, com chaves estrangeiras entre módulos (users, roles, permissions, sessions, tokens), por isso é uma migration só e não uma por módulo.

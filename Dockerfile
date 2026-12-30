@@ -26,7 +26,27 @@ RUN npm run build
 # Otimização: Remover pacotes de desenvolvimento ANTES de copiar para prod
 RUN npm prune --omit=dev
 
-# Stage 3: Production
+# Stage 3: Migrate (docker build --target migrate)
+# Applies prisma/migrations with `prisma migrate deploy` and exits. The
+# production image drops the prisma CLI and dotenv (devDependencies) and has no
+# prisma.config.ts, so it cannot migrate. Run it with DATABASE_URL before
+# rolling out a new production image; see docs/guides/en/prisma-database.md
+FROM node:24-alpine AS migrate
+
+ENV NODE_ENV=production
+
+WORKDIR /app
+
+COPY --chown=node:node --from=development /app/package*.json ./
+COPY --chown=node:node --from=development /app/node_modules ./node_modules
+COPY --chown=node:node --from=development /app/prisma ./prisma
+COPY --chown=node:node --from=development /app/prisma.config.ts ./
+
+USER node
+
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+
+# Stage 4: Production (default target: keep it the last stage)
 FROM node:24-alpine AS production
 
 # Setar modo de produção 
