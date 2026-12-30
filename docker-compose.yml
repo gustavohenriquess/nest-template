@@ -99,6 +99,19 @@ services:
       timeout: 5s
       retries: 15
 
+  # Disposable Redis for the e2e cache tests only (npm run test:e2e:db). Never the dev Redis.
+  redis-test:
+    image: redis:8-alpine
+    container_name: nest-template-redis-test
+    profiles: [ "test" ]
+    ports:
+      - "6390:6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   jaeger:
     image: jaegertracing/all-in-one:latest
     container_name: jaeger

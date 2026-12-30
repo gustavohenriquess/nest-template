@@ -22,6 +22,16 @@ jobs:
           --health-retries=15
         ports:
           - 5433:5432
+      # Same as the local redis-test service, for the cache e2e suite
+      redis-test:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=2s
+          --health-timeout=5s
+          --health-retries=15
+        ports:
+          - 6390:6379
 
     steps:
       - uses: actions/checkout@v7
