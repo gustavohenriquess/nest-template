@@ -35,7 +35,9 @@ flowchart TD
     CheckFound -- "Não" --> Err1["Log error + Throw UnauthorizedError"]
     CheckFound -- "Sim" --> CheckRevoked{"Token já revogado? (reuso)"}
 
-    CheckRevoked -- "Sim" --> RevokeAll["Blacklist do jti do token e dos currentJtis ativos, revoga todos os RefreshTokens e Sessions do usuário"] --> Err2["Log warn e error + Throw UnauthorizedError"]
+    CheckRevoked -- "Sim" --> CheckTokenSession{"A sessão do token ainda está ativa? (logout, troca de senha, desativação e evicção revogam a sessão)"}
+    CheckTokenSession -- "Não" --> Err2b["Log info + Throw UnauthorizedError, sem cascata"]
+    CheckTokenSession -- "Sim, ou token legado sem sessão" --> RevokeAll["Blacklist do jti do token e dos currentJtis ativos, revoga todos os RefreshTokens e Sessions do usuário"] --> Err2["Log warn e error + Throw UnauthorizedError"]
     CheckRevoked -- "Não" --> CheckExpired{"Token expirado?"}
 
     CheckExpired -- "Sim" --> Err3["Log error + Throw UnauthorizedError"]

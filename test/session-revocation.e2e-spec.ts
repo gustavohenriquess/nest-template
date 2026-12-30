@@ -100,6 +100,44 @@ describe('Session revocation on credential change (e2e)', () => {
     await login('victim@revocation.test', 'NewPass123');
   });
 
+  // The old refresh token is the one an attacker would hold: replaying it
+  // after the password change gets 401 and must not log the victim out of
+  // the session opened with the new password
+  it('should keep the session opened after a password change when an old refresh token is replayed', async () => {
+    const victim = await createUser('replay@revocation.test', 'OldPass123');
+    const firstLogin = await login('replay@revocation.test', 'OldPass123');
+    const rotated = refreshTokenFrom(firstLogin);
+    // A refresh before the change: the first token is now rotated, not just revoked
+    const refreshed = await http()
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', [`refreshToken=${rotated}`])
+      .expect(200);
+    const current = refreshTokenFrom(refreshed);
+
+    await http()
+      .patch(`/api/v1/users/${victim.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ password: 'NewPass123' })
+      .expect(200);
+    const newLogin = await login('replay@revocation.test', 'NewPass123');
+
+    for (const oldToken of [current, rotated]) {
+      await http()
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', [`refreshToken=${oldToken}`])
+        .expect(401);
+    }
+
+    await http()
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${newLogin.body.data.accessToken}`)
+      .expect(200);
+    await http()
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', [`refreshToken=${refreshTokenFrom(newLogin)}`])
+      .expect(200);
+  });
+
   it('should cut a deactivated admin off with the JWT it already had', async () => {
     const admin2 = await createUser(
       'admin2@revocation.test',

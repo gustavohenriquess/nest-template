@@ -588,6 +588,47 @@ describe('RefreshTokenUseCase', () => {
       expectFamilyRevoked();
     });
 
+    // Debt 109 follow-up: a password change, a deactivation or a logout
+    // revokes the session; replaying its old token must not log the user
+    // out of the sessions opened after it
+    it.each([
+      ['gone', null],
+      [
+        'revoked',
+        Session.create(
+          {
+            userId: 'user-123',
+            currentJti: 'old-jti',
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+            revokedAt: new Date(),
+          },
+          new UniqueEntityId('session-1'),
+        ),
+      ],
+    ])(
+      'returns 401 without revoking the family when the session is %s',
+      async (_case, session) => {
+        findByTokenMock.mockResolvedValue(rotatedToken(21_000, 'session-1'));
+        sessionFindByIdMock.mockResolvedValue(session);
+
+        await expect(useCase.execute('rotated-token')).rejects.toThrow(
+          'Refresh token has been revoked',
+        );
+        expect(sessionFindByIdMock).toHaveBeenCalledWith('session-1');
+        expect(revokeAllForUserMock).not.toHaveBeenCalled();
+        expect(sessionRevokeAllForUserMock).not.toHaveBeenCalled();
+        expect(blacklistRevokeManyMock).not.toHaveBeenCalled();
+        expect(mockLogger.info).toHaveBeenCalledWith(
+          {
+            userId: 'user-123',
+            tokenId: 'token-rotated',
+            sessionId: 'session-1',
+          },
+          'Revoked refresh token of a revoked session presented; no reuse cascade',
+        );
+      },
+    );
+
     it('gives no tolerance to legacy tokens without a session', async () => {
       findByTokenMock.mockResolvedValue(rotatedToken(1_000, null));
 
