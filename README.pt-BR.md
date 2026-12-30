@@ -45,6 +45,8 @@ Requer Node.js 24+, Docker com Compose e `make`. A stack publica as portas 1888,
 
 Para rodar a API num contêiner em vez do host, use `docker compose --profile app up -d` (não junto com o `make start`: os dois usam a porta 3000). `make sys-down` para os serviços e mantém o banco; `make sys-reset` também apaga os volumes (banco incluído).
 
+Para rodar as verificações só com o Docker e o `make` instalados, use `make test-docker` (lint, typecheck, build, testes unitários com cobertura e depois e2e, parando na primeira falha). Ele builda uma imagem de teste, sobe Postgres e Redis próprios sem portas publicadas, mostra a saída dos testes no terminal, sai com código diferente de zero quando uma verificação falha e remove os containers, a rede, os volumes e a imagem no final; execuções em paralelo não colidem. Variantes: `SUITE=lint|typecheck|build|unit|cov|e2e`, `FILTER=<arquivo>` e `NAME=<padrão do nome do teste>`; veja a [Estratégia de Testes](docs/guides/pt-br/testing.md#rodando-os-testes-no-docker).
+
 ## 📚 Documentação Detalhada
 
 Para entender as decisões de design e aprender como usar as funcionalidades avançadas, consulte nossos guias detalhados:

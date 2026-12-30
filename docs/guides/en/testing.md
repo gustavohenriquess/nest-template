@@ -32,6 +32,14 @@ npm run test:e2e
 
 `test/global-setup.ts` clones the migrated database once per Vitest worker and returns the teardown that drops the clones. `test/setup-env.ts` points each worker at its clone through `VITEST_POOL_ID`. Before any SQL runs, `assertSafeTemplateDatabase` refuses a database whose name does not end in `_test`, and port 5432 outside CI.
 
+### Running the Tests in Docker
+```bash
+make test-docker                                   # lint, typecheck, build, unit with coverage, then e2e
+make test-docker SUITE=unit                        # lint | typecheck | build | unit | cov | e2e | all (default)
+make test-docker SUITE=e2e FILTER=test/health NAME=correlation
+```
+It builds `Dockerfile.test` and runs it with `docker-compose.test.yml`: a new compose project per run (`nest-template-test-<pid>`, or `TEST_PROJECT=<name>`) with its own Postgres (listening on 5433 inside the network) and Redis, no published ports and no `container_name`, so it runs next to the dev stack, `postgres-test` and other `make test-docker` runs, from this or another worktree. The output goes to the terminal in color, `all` stops at the first failing step and `make` exits non-zero when a check fails (lint only checks, without `--fix`, inside the image), and a trap runs `docker compose down -v --rmi local` for that project at the end, on failure, Ctrl-C or SIGTERM too (the BuildKit cache stays, so the next build is quick). `FILTER` narrows to files matching it and `NAME` to tests matching the pattern (`vitest -t`); with `FILTER` the coverage run usually misses the 100% gate, so use `SUITE=unit` or `SUITE=e2e` for it.
+
 ## 3. Coverage Gate
 To view the coverage report locally:
 ```bash

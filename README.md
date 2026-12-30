@@ -45,6 +45,8 @@ Requires Node.js 24+, Docker with Compose and `make`. The stack publishes ports 
 
 To run the API in a container instead of on the host, use `docker compose --profile app up -d` (not together with `make start`: both use port 3000). `make sys-down` stops the services and keeps the database; `make sys-reset` also deletes the volumes (database included).
 
+To run the checks with only Docker and `make` installed, use `make test-docker` (lint, typecheck, build, unit tests with coverage, then e2e, stopping at the first failure). It builds a test image, starts its own Postgres and Redis with no published ports, prints the test output in the terminal, exits non-zero when a check fails and removes its containers, network, volumes and image at the end; runs in parallel do not collide. Variants: `SUITE=lint|typecheck|build|unit|cov|e2e`, `FILTER=<file>` and `NAME=<test name pattern>`; see the [Testing Strategy](docs/guides/en/testing.md#running-the-tests-in-docker).
+
 ## 📚 Detailed Documentation
 
 To understand the core design decisions and learn how to use the advanced features, please refer to our detailed guides:
