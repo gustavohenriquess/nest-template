@@ -15,8 +15,8 @@ help:
 	@echo "  prisma-migrate Apply pending migrations (prisma migrate deploy)"
 	@echo "  prisma-seed Populate database with initial data"
 	@echo "  test        Run tests with coverage"
-	@echo "  test-docker Run the tests in Docker with their own Postgres and Redis, then remove them"
-	@echo "              SUITE=unit|e2e|cov|all (default all), FILTER=<file>, NAME=<test name pattern>"
+	@echo "  test-docker Run lint, typecheck, build and the tests in Docker with their own Postgres and Redis, then remove them"
+	@echo "              SUITE=lint|typecheck|build|unit|cov|e2e|all (default all), FILTER=<file>, NAME=<test name pattern>"
 	@echo "  build       Build the application"
 	@echo "  start       Start application in development mode"
 	@echo "  clean       Remove dist and coverage folders"
@@ -54,23 +54,34 @@ prisma-seed:
 test:
 	npm run test:cov -- --no-cache
 
-# SUITE picks the run: unit, e2e, cov (unit with coverage) or all (cov then
-# e2e). FILTER narrows to files matching it, NAME to tests matching the
-# pattern. The trap removes the stack, volumes included, even on failure or
-# Ctrl-C; the recipe exits with the tests' exit code
+# SUITE picks the run: lint, typecheck, build, unit, cov (unit with
+# coverage), e2e or all (lint, typecheck, build, cov and e2e in that order,
+# stopping at the first failure). Lint only checks, it never runs --fix and
+# writes nothing on the host (the source is copied into the image). FILTER narrows to files matching it, NAME to tests matching the
+# pattern. Each run is its own compose project (TEST_PROJECT, default
+# nest-template-test-<pid>), so runs in parallel never share or remove each
+# other's stack. The EXIT trap removes this project's containers, network,
+# volumes and image, on failure, Ctrl-C or SIGTERM too; compose runs in the
+# background so a TERM to make reaches the trap at once. The recipe exits with
+# the tests' exit code
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 SUITE ?= all
 VITEST_ARGS = $(FILTER) $(if $(NAME),-t '$(NAME)')
 E2E_RUN := npm run test:e2e:migrate && npm run test:e2e -- $(VITEST_ARGS)
+TEST_CMD_lint := npm run lint
+TEST_CMD_typecheck := npm run typecheck
+TEST_CMD_build := npm run build
 TEST_CMD_unit := npm run test -- $(VITEST_ARGS)
 TEST_CMD_cov := npm run test:cov -- $(VITEST_ARGS)
 TEST_CMD_e2e := $(E2E_RUN)
-TEST_CMD_all := npm run test:cov -- $(VITEST_ARGS) && $(E2E_RUN)
+TEST_CMD_all := npm run lint && npm run typecheck && npm run build && npm run test:cov -- $(VITEST_ARGS) && $(E2E_RUN)
 
 test-docker:
-	@test -n "$(TEST_CMD_$(SUITE))" || { echo "SUITE must be unit, e2e, cov or all" >&2; exit 2; }
-	@trap '$(TEST_COMPOSE) down -v --remove-orphans >/dev/null 2>&1' EXIT INT TERM; \
-	$(TEST_COMPOSE) run --rm --build tests sh -c "$(TEST_CMD_$(SUITE))"
+	@test -n "$(TEST_CMD_$(SUITE))" || { echo "SUITE must be lint, typecheck, build, unit, cov, e2e or all" >&2; exit 2; }
+	@compose="$(TEST_COMPOSE) -p $(or $(TEST_PROJECT),nest-template-test-$$$$)"; \
+	trap "$$compose down -v --remove-orphans --rmi local >/dev/null 2>&1" EXIT; \
+	trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$$compose run --rm --build tests sh -c "$(TEST_CMD_$(SUITE))" & wait $$!
 
 build:
 	npm run build

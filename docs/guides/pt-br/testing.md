@@ -34,11 +34,11 @@ O `test/global-setup.ts` clona o banco migrado uma vez por worker do Vitest e de
 
 ### Rodando os Testes no Docker
 ```bash
-make test-docker                                   # unitários com cobertura, depois e2e
-make test-docker SUITE=unit                        # unit | e2e | cov | all (padrão)
+make test-docker                                   # lint, typecheck, build, unitários com cobertura e depois e2e
+make test-docker SUITE=unit                        # lint | typecheck | build | unit | cov | e2e | all (padrão)
 make test-docker SUITE=e2e FILTER=test/health NAME=correlation
 ```
-Ele builda o `Dockerfile.test` e o roda com o `docker-compose.test.yml`: projeto compose `nest-template-test-docker`, Postgres próprio (ouvindo na 5433 dentro da rede) e Redis, sem portas publicadas e sem `container_name`, então roda ao lado da stack de dev e do `postgres-test`. A saída vai para o terminal colorida, o `make` sai com código diferente de zero quando um teste falha, e um trap roda `docker compose down -v` no final, também em falha ou Ctrl-C. O `FILTER` restringe aos arquivos que casam com ele e o `NAME` aos testes que casam com o padrão (`vitest -t`); com `FILTER` a cobertura costuma ficar abaixo da barreira de 100%, então use `SUITE=unit` ou `SUITE=e2e` nesse caso.
+Ele builda o `Dockerfile.test` e o roda com o `docker-compose.test.yml`: um projeto compose novo por execução (`nest-template-test-<pid>`, ou `TEST_PROJECT=<nome>`) com Postgres próprio (ouvindo na 5433 dentro da rede) e Redis, sem portas publicadas e sem `container_name`, então roda ao lado da stack de dev, do `postgres-test` e de outras execuções do `make test-docker`, deste ou de outro worktree. A saída vai para o terminal colorida, o `all` para no primeiro passo que falha e o `make` sai com código diferente de zero quando uma verificação falha (o lint só verifica, sem `--fix`, dentro da imagem), e um trap roda `docker compose down -v --rmi local` desse projeto no final, também em falha, Ctrl-C ou SIGTERM (o cache do BuildKit fica, então o próximo build é rápido). O `FILTER` restringe aos arquivos que casam com ele e o `NAME` aos testes que casam com o padrão (`vitest -t`); com `FILTER` a cobertura costuma ficar abaixo da barreira de 100%, então use `SUITE=unit` ou `SUITE=e2e` nesse caso.
 
 ## 3. Barreira de Cobertura (Coverage Gate)
 Para visualizar o relatório de cobertura localmente:

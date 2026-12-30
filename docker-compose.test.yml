@@ -1,8 +1,8 @@
 # Throwaway stack for `make test-docker`: the tests in a container next to
-# their own Postgres and Redis. No published ports, no container_name and its
-# own project name, so it never touches the dev stack or postgres-test (5433).
-# `make test-docker` removes the containers, network and volumes at the end
-name: nest-template-test-docker
+# their own Postgres and Redis. No published ports, no container_name and no
+# fixed project name: `make test-docker` passes a new one (-p) on every run, so
+# it never touches the dev stack, postgres-test (5433) or another run, and
+# removes that project's containers, network, volumes and image at the end
 
 services:
   tests:

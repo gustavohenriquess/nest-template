@@ -34,11 +34,11 @@ npm run test:e2e
 
 ### Running the Tests in Docker
 ```bash
-make test-docker                                   # unit with coverage, then e2e
-make test-docker SUITE=unit                        # unit | e2e | cov | all (default)
+make test-docker                                   # lint, typecheck, build, unit with coverage, then e2e
+make test-docker SUITE=unit                        # lint | typecheck | build | unit | cov | e2e | all (default)
 make test-docker SUITE=e2e FILTER=test/health NAME=correlation
 ```
-It builds `Dockerfile.test` and runs it with `docker-compose.test.yml`: compose project `nest-template-test-docker`, its own Postgres (listening on 5433 inside the network) and Redis, no published ports and no `container_name`, so it runs next to the dev stack and `postgres-test`. The output goes to the terminal in color, `make` exits non-zero when a test fails, and a trap runs `docker compose down -v` at the end, on failure or Ctrl-C too. `FILTER` narrows to files matching it and `NAME` to tests matching the pattern (`vitest -t`); with `FILTER` the coverage run usually misses the 100% gate, so use `SUITE=unit` or `SUITE=e2e` for it.
+It builds `Dockerfile.test` and runs it with `docker-compose.test.yml`: a new compose project per run (`nest-template-test-<pid>`, or `TEST_PROJECT=<name>`) with its own Postgres (listening on 5433 inside the network) and Redis, no published ports and no `container_name`, so it runs next to the dev stack, `postgres-test` and other `make test-docker` runs, from this or another worktree. The output goes to the terminal in color, `all` stops at the first failing step and `make` exits non-zero when a check fails (lint only checks, without `--fix`, inside the image), and a trap runs `docker compose down -v --rmi local` for that project at the end, on failure, Ctrl-C or SIGTERM too (the BuildKit cache stays, so the next build is quick). `FILTER` narrows to files matching it and `NAME` to tests matching the pattern (`vitest -t`); with `FILTER` the coverage run usually misses the 100% gate, so use `SUITE=unit` or `SUITE=e2e` for it.
 
 ## 3. Coverage Gate
 To view the coverage report locally:
