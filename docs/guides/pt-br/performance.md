@@ -4,7 +4,7 @@ Este template inclui diversas otimizações pré-configuradas para garantir que 
 
 ## Compressão de Resposta (Gzip & Brotli)
 
-Para reduzir drasticamente a largura de banda consumida pela sua API e acelerar o tempo de resposta para o cliente, nós implementamos o middleware `compression` nativamente na inicialização da aplicação (`src/main.ts`).
+Para reduzir drasticamente a largura de banda consumida pela sua API e acelerar o tempo de resposta para o cliente, nós implementamos o middleware `compression` nativamente na inicialização da aplicação (`configureApp` em `src/core/bootstrap/configure-app.ts`, usado pelo `src/main.ts` e pelo helper de e2e).
 
 ### Como Funciona
 
@@ -13,7 +13,6 @@ Quando um cliente (como um navegador web ou aplicativo mobile) envia uma requisi
 Se a carga de resposta (payload) for maior que `1KB`, nosso middleware do NestJS a intercepta e compacta os dados JSON antes de enviá-los pela rede. Isso tem um impacto enorme para:
 - Listas paginadas muito grandes (ex: buscando 100 usuários).
 - Dados analíticos pesados ou relatórios.
-- Respostas complexas de queries GraphQL.
 
 Você não precisa invocar a compactação manualmente nos seus controllers; ela é gerenciada totalmente nos bastidores (behind the scenes) pelo pipeline global.
 
@@ -29,14 +28,16 @@ Adicione as seguintes definições no seu arquivo `.env` para customizar as taxa
 
 | Variável | Tipo | Padrão | Descrição |
 | :--- | :--- | :--- | :--- |
-| `THROTTLE_TTL` | `number` | `60000` | O tamanho da janela de tempo em milissegundos (ex: 60 segundos). |
+| `THROTTLE_TTL` | `number` | `60000` | A janela em milissegundos (ex: 60 segundos). Cada requisição conta por `THROTTLE_TTL` a partir de quando foi feita (janela deslizante por rastreador no storage em memória do `@nestjs/throttler` 6.8), e a requisição acima do limite bloqueia o rastreador por mais um `THROTTLE_TTL` (o `blockDuration` padrão é o TTL). |
 | `THROTTLE_LIMIT` | `number` | `10` | Quantidade máxima de requisições permitidas para clientes anônimos (não autenticados) dentro da janela de tempo. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Quantidade máxima de requisições permitidas para clientes autenticados dentro da janela de tempo. |
 | `TRUST_PROXY` | `string` | `false` | `trust proxy` do Express. Desligado, o `X-Forwarded-For` é ignorado e o cliente é o peer TCP. Veja [Atrás de um proxy](#atrás-de-um-proxy-trust_proxy). |
 
+> **Por instância:** o `ThrottlerModule` não tem `storage`, então os contadores ficam na memória de cada processo. Com N réplicas o limite efetivo é N × o limite configurado (um brute force no login tem N × `THROTTLE_LIMIT` tentativas por janela), e um restart zera os contadores. Dimensione os limites por instância (débito 121).
+
 ### Atrás de um proxy (`TRUST_PROXY`)
 
-Atrás de um load balancer (Cloud Run, GCLB, nginx) o peer TCP é o proxy. Sem `TRUST_PROXY`, todo cliente anônimo divide o mesmo balde de `THROTTLE_LIMIT` (algumas tentativas de login erradas bloqueiam o login de todo mundo), e `sessions.ipAddress` e `login_audits.ipAddress` gravam o endereço do proxy. `TRUST_PROXY` define o `trust proxy` do Express (`applyTrustProxy` em `src/core/bootstrap/http-options.ts`, usado pelo `main.ts` e pelo helper de e2e), e o `req.ip` passa a ser o cliente lido do `X-Forwarded-For`:
+Atrás de um load balancer (Cloud Run, GCLB, nginx) o peer TCP é o proxy. Sem `TRUST_PROXY`, todo cliente anônimo divide o mesmo balde de `THROTTLE_LIMIT` (algumas tentativas de login erradas bloqueiam o login de todo mundo), e `sessions.ipAddress` e `login_audits.ipAddress` gravam o endereço do proxy. `TRUST_PROXY` define o `trust proxy` do Express (`applyTrustProxy` em `src/core/bootstrap/http-options.ts`, chamado pelo `configureApp`, usado pelo `main.ts` e pelo helper de e2e), e o `req.ip` passa a ser o cliente lido do `X-Forwarded-For`:
 
 | Valor | Significado |
 | :--- | :--- |
