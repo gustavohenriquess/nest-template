@@ -113,6 +113,27 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should find the active users with a role or e-mail, with the hash', async () => {
+    prismaService.user.findMany.mockResolvedValue([mockPrismaUser]);
+
+    const users = await repository.findActiveByRoleOrEmail(
+      'ADMIN',
+      'admin@admin.com',
+    );
+
+    expect(users.map((user) => user.password)).toEqual(['hash']);
+    expect(prismaService.user.findMany).toHaveBeenCalledWith({
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        OR: [
+          { email: 'admin@admin.com' },
+          { roles: { some: { name: 'ADMIN' } } },
+        ],
+      },
+    });
+  });
+
   it('should map roles and permissions to the Role and Permission entities', async () => {
     const permission = {
       id: 'perm-1',

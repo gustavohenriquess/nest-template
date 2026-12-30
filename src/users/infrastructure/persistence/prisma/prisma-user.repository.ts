@@ -101,6 +101,20 @@ export class PrismaUserRepository implements UserRepository {
     return this.mapToDomain(prismaUser);
   }
 
+  async findActiveByRoleOrEmail(
+    roleName: string,
+    email: string,
+  ): Promise<User[]> {
+    const users = await this.prisma.user.findMany({
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        OR: [{ email }, { roles: { some: { name: roleName } } }],
+      },
+    });
+    return users.map((user) => this.mapToDomain(user));
+  }
+
   async existsByEmail(email: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { email },

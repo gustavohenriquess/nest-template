@@ -34,6 +34,7 @@ describe('GetUserUseCase', () => {
       findAll: vi.fn(),
       findById: vi.fn(),
       findWithRolesAndPermissions: vi.fn(),
+      findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),

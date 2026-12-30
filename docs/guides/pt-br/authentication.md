@@ -125,7 +125,7 @@ Com `NODE_ENV=production`, ou com `NODE_ENV` ausente (só `development` ou `test
 
 Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para rodar localmente.
 
-`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo aceita `admin123` e, se aceitar, recusa subir. Troque essa senha ou desative o usuário.
+`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo, ou qualquer outro usuário ativo com o papel `ADMIN` (o admin do seed renomeado, por exemplo), aceita `admin123` e, se algum aceitar, recusa subir. Troque essa senha ou desative o usuário.
 
 ## Revogação de Sessões ao Trocar Credenciais
 

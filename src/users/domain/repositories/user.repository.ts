@@ -29,6 +29,8 @@ export interface UserRepository {
   findWithRolesAndPermissions(
     where: { id: string } | { email: string },
   ): Promise<User | null>;
+  /** Active users with this role or e-mail, with the password hash. */
+  findActiveByRoleOrEmail(roleName: string, email: string): Promise<User[]>;
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
   update(id: string, data: UpdateUserData): Promise<User>;

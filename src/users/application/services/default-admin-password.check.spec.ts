@@ -17,26 +17,18 @@ vi.mock('@/core/config/boot-node-env', () => ({
 }));
 
 describe('DefaultAdminPasswordCheck', () => {
-  let userRepository: Pick<
-    Mocked<UserRepository>,
-    'findWithRolesAndPermissions'
-  >;
+  let userRepository: Pick<Mocked<UserRepository>, 'findActiveByRoleOrEmail'>;
   let passwordHasher: Mocked<PasswordHasher>;
   let check: DefaultAdminPasswordCheck;
 
-  const admin = (status = UserStatus.ACTIVE) =>
+  const admin = (email = 'admin@admin.com', password = 'argon2-hash') =>
     User.create(
-      {
-        name: 'Administrator',
-        email: 'admin@admin.com',
-        password: 'argon2-hash',
-        status,
-      },
-      new UniqueEntityId('admin-1'),
+      { name: 'Administrator', email, password, status: UserStatus.ACTIVE },
+      new UniqueEntityId(email),
     );
 
   beforeEach(() => {
-    userRepository = { findWithRolesAndPermissions: vi.fn() };
+    userRepository = { findActiveByRoleOrEmail: vi.fn() };
     passwordHasher = { hash: vi.fn(), verify: vi.fn() };
     check = new DefaultAdminPasswordCheck(
       userRepository as unknown as UserRepository,
@@ -48,15 +40,16 @@ describe('DefaultAdminPasswordCheck', () => {
     'should refuse to start with NODE_ENV %p while the seed admin has admin123',
     async (nodeEnv) => {
       bootEnv.nodeEnv = nodeEnv;
-      userRepository.findWithRolesAndPermissions.mockResolvedValue(admin());
+      userRepository.findActiveByRoleOrEmail.mockResolvedValue([admin()]);
       passwordHasher.verify.mockResolvedValue(true);
 
       await expect(check.onApplicationBootstrap()).rejects.toThrow(
         'Refusing to start in production: admin@admin.com still has the seed default password',
       );
-      expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
-        email: 'admin@admin.com',
-      });
+      expect(userRepository.findActiveByRoleOrEmail).toHaveBeenCalledWith(
+        'ADMIN',
+        'admin@admin.com',
+      );
       expect(passwordHasher.verify).toHaveBeenCalledWith(
         'argon2-hash',
         'admin123',
@@ -64,22 +57,34 @@ describe('DefaultAdminPasswordCheck', () => {
     },
   );
 
-  it('should start when the seed admin has another password', async () => {
+  // The seed admin renamed, or another ADMIN given the seed password
+  it('should refuse to start while any admin has admin123', async () => {
     bootEnv.nodeEnv = 'production';
-    userRepository.findWithRolesAndPermissions.mockResolvedValue(admin());
+    userRepository.findActiveByRoleOrEmail.mockResolvedValue([
+      admin('admin@admin.com', 'strong-hash'),
+      admin('renamed@example.com', 'seed-hash'),
+    ]);
+    passwordHasher.verify.mockImplementation((hash) =>
+      Promise.resolve(hash === 'seed-hash'),
+    );
+
+    await expect(check.onApplicationBootstrap()).rejects.toThrow(
+      'Refusing to start in production: renamed@example.com still has the seed default password',
+    );
+  });
+
+  it('should start when every admin has another password', async () => {
+    bootEnv.nodeEnv = 'production';
+    userRepository.findActiveByRoleOrEmail.mockResolvedValue([admin()]);
     passwordHasher.verify.mockResolvedValue(false);
 
     await expect(check.onApplicationBootstrap()).resolves.toBeUndefined();
   });
 
-  it('should start when the seed admin is missing or inactive', async () => {
+  it('should start when there is no active admin', async () => {
     bootEnv.nodeEnv = 'production';
-    userRepository.findWithRolesAndPermissions.mockResolvedValueOnce(null);
-    await expect(check.onApplicationBootstrap()).resolves.toBeUndefined();
+    userRepository.findActiveByRoleOrEmail.mockResolvedValue([]);
 
-    userRepository.findWithRolesAndPermissions.mockResolvedValueOnce(
-      admin(UserStatus.INACTIVE),
-    );
     await expect(check.onApplicationBootstrap()).resolves.toBeUndefined();
     expect(passwordHasher.verify).not.toHaveBeenCalled();
   });
@@ -91,7 +96,7 @@ describe('DefaultAdminPasswordCheck', () => {
 
       await check.onApplicationBootstrap();
 
-      expect(userRepository.findWithRolesAndPermissions).not.toHaveBeenCalled();
+      expect(userRepository.findActiveByRoleOrEmail).not.toHaveBeenCalled();
     },
   );
 });

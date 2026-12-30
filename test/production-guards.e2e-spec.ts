@@ -48,11 +48,37 @@ const setAdminPassword = async (password: string) => {
   }
 };
 
+// Another user with the ADMIN role, e.g. the seed admin renamed by PATCH
+const RENAMED_ADMIN_EMAIL = 'renamed-admin@guards.test';
+const createRenamedAdmin = async (password: string) => {
+  const pool = db();
+  try {
+    const role = await pool.query<{ id: string }>(
+      `INSERT INTO "auth"."roles" ("id", "name", "updatedAt")
+       VALUES (gen_random_uuid(), 'ADMIN', now())
+       ON CONFLICT ("name") DO UPDATE SET "name" = EXCLUDED."name"
+       RETURNING "id"`,
+    );
+    const user = await pool.query<{ id: string }>(
+      `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
+       VALUES (gen_random_uuid(), 'Renamed admin', $1, $2, 'ACTIVE', now())
+       RETURNING "id"`,
+      [RENAMED_ADMIN_EMAIL, await argon2.hash(password)],
+    );
+    await pool.query(
+      `INSERT INTO "auth"."_RoleToUser" ("A", "B") VALUES ($1, $2)`,
+      [role.rows[0].id, user.rows[0].id],
+    );
+  } finally {
+    await pool.end();
+  }
+};
+
 const deleteAdmin = async () => {
   const pool = db();
-  await pool.query(
-    `DELETE FROM "auth"."users" WHERE "email" = 'admin@admin.com'`,
-  );
+  await pool.query(`DELETE FROM "auth"."users" WHERE "email" = ANY($1)`, [
+    ['admin@admin.com', RENAMED_ADMIN_EMAIL],
+  ]);
   await pool.end();
 };
 
@@ -151,6 +177,20 @@ describe('Production environment guards (e2e)', () => {
       try {
         await expect(helper.bootstrap()).rejects.toThrow(
           'Refusing to start in production: admin@admin.com still has the seed default password',
+        );
+      } finally {
+        await helper.teardown();
+      }
+    });
+
+    // Debt 136: renaming the seed admin used to keep admin123 and boot
+    it('should refuse to start while any ADMIN has admin123, whatever the e-mail', async () => {
+      await setAdminPassword('a-strong-admin-password');
+      await createRenamedAdmin('admin123');
+      const helper = await bootWith(PRODUCTION_ENV);
+      try {
+        await expect(helper.bootstrap()).rejects.toThrow(
+          `Refusing to start in production: ${RENAMED_ADMIN_EMAIL} still has the seed default password`,
         );
       } finally {
         await helper.teardown();
