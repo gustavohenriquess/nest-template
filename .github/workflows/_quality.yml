@@ -27,9 +27,11 @@ jobs:
             ~/.npm
           key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema/**/*.prisma') }}
 
-      - name: Security Audit
-        continue-on-error: true
-        run: npm audit --audit-level=high
+      # Blocks on high/critical advisories in production dependencies (the
+      # ones shipped in the image). Exceptions, if ever needed, are listed in
+      # docs/technical-debt.md (#111) and must not use --force
+      - name: Security Audit (production)
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint
