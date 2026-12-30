@@ -8,7 +8,7 @@ import {
 } from '@/users/domain/entities/user.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
-import { JwtService } from '@nestjs/jwt';
+import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.port';
 import { ConfigService } from '@nestjs/config';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { getLoggerToken } from 'nestjs-pino';
@@ -211,7 +211,6 @@ describe('RefreshTokenUseCase', () => {
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: vi.fn(),
-      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 
@@ -253,7 +252,7 @@ describe('RefreshTokenUseCase', () => {
           useValue: userReader,
         },
         {
-          provide: JwtService,
+          provide: ACCESS_TOKEN_CODEC,
           useValue: {
             sign: signMock,
             decode: decodeMock,

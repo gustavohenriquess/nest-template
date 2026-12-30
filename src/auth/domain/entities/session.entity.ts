@@ -69,8 +69,4 @@ export class Session extends Entity<SessionProps> {
   get isActive(): boolean {
     return !this.revokedAt && this.expiresAt > new Date();
   }
-
-  revoke(at: Date = new Date()): void {
-    this.props.revokedAt = at;
-  }
 }

@@ -77,6 +77,28 @@ describe('HealthController (e2e)', () => {
     ).toBe(id);
   });
 
+  // Debt 129: a client id that is too long or has other characters is not
+  // echoed to the response, the envelope and the logs
+  it.each([
+    ['too long', 'a'.repeat(65)],
+    ['with other characters', 'bad id<script>'],
+  ])(
+    'replaces an x-correlation-id %s with a new UUID',
+    async (_, correlationId) => {
+      const res = await request(helper.getApp().getHttpServer() as never)
+        .get('/api/v1/health')
+        .set('x-correlation-id', correlationId)
+        .expect(200);
+      const id = res.headers['x-correlation-id'];
+      expect(id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      );
+      expect(
+        (res.body as { meta: { correlationId: string } }).meta.correlationId,
+      ).toBe(id);
+    },
+  );
+
   it('/api/v1/health/integrations (GET)', () => {
     return request(helper.getApp().getHttpServer() as never)
       .get('/api/v1/health/integrations')

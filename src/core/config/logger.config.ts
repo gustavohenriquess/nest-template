@@ -39,6 +39,8 @@ export const loggerConfig: Params = {
         'req.headers.authorization',
         'req.headers.cookie',
         'req.headers["x-api-key"]',
+        // Raw client value, up to ~16 KB; the sanitized id is req.id
+        'req.headers["x-correlation-id"]',
         ...redactPaths,
       ],
       censor: '[REDACTED]',

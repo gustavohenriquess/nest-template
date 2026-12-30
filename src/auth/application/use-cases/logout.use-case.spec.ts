@@ -1,7 +1,7 @@
 import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
-import { JwtService } from '@nestjs/jwt';
+import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.port';
 import { getLoggerToken } from 'nestjs-pino';
 import { LogoutUseCase } from './logout.use-case';
 import {
@@ -62,7 +62,6 @@ describe('LogoutUseCase', () => {
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: blacklistIsRevokedMock,
-      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 
@@ -104,7 +103,7 @@ describe('LogoutUseCase', () => {
           useValue: refreshTokenRepository,
         },
         { provide: SESSION_REPOSITORY, useValue: sessionRepository },
-        { provide: JwtService, useValue: { verify: jwtVerifyMock } },
+        { provide: ACCESS_TOKEN_CODEC, useValue: { verify: jwtVerifyMock } },
         {
           provide: getLoggerToken(LogoutUseCase.name),
           useValue: mockLogger,

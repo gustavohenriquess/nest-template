@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
+import type { DistributedLock } from '@/core/interfaces/distributed-lock.interface';
 
 // Deletes a lock only if the caller still owns it (compare-and-delete)
 export const RELEASE_LOCK_SCRIPT =
@@ -15,7 +16,7 @@ export const RELEASE_LOCK_SCRIPT =
 const REDIS_COMMAND_TIMEOUT_MS = 200;
 
 @Injectable()
-export class CacheService implements OnModuleDestroy {
+export class CacheService implements OnModuleDestroy, DistributedLock {
   private redisClient: Redis | undefined;
   private readonly isEnabled: boolean;
 

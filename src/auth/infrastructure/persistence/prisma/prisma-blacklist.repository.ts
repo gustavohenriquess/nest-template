@@ -22,14 +22,6 @@ export class PrismaBlacklistRepository
     return !!token;
   }
 
-  async revoke(jti: string, expiresAt: Date): Promise<void> {
-    await this.prisma.blacklistedToken.upsert({
-      where: { jti },
-      create: { jti, expiresAt },
-      update: { expiresAt },
-    });
-  }
-
   async revokeMany(
     entries: Array<{ jti: string; expiresAt: Date }>,
   ): Promise<void> {

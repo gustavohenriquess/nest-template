@@ -14,6 +14,10 @@ import {
   PERMISSION_REPOSITORY,
   type PermissionRepository,
 } from '@/permissions/domain/repositories/permission.repository';
+import {
+  PERMISSION_READER,
+  type PermissionReader,
+} from '@/permissions/application/ports/permission-reader.port';
 
 // Debt 115: a row deleted between the use case's read and the repository's
 // update (Prisma P2025) answers 404, not 500
@@ -100,6 +104,79 @@ describe('Update racing a delete in Roles and Permissions (e2e)', () => {
 
     const res = await patch(`permissions/${permission.id}`).expect(404);
     expect(res.body.error.code).toBe(ErrorCode.NOT_FOUND);
+  });
+
+  // Debt 133: a permission deleted between resolvePermissions and the write
+  // answered 500 (P2003) or 404 "Role not found" (P2025) for a role that exists
+  describe('a permission deleted after resolvePermissions', () => {
+    const deleteAfterRead = () => {
+      const reader = app.get<PermissionReader>(PERMISSION_READER);
+      const findByIds = reader.findByIds.bind(reader);
+      vi.spyOn(reader, 'findByIds').mockImplementationOnce(async (ids) => {
+        const found = await findByIds(ids);
+        await prisma.permission.deleteMany({ where: { id: { in: ids } } });
+        return found;
+      });
+    };
+
+    it('should answer 404 "Permission not found" on PATCH /roles/:id', async () => {
+      const role = await prisma.role.create({ data: { name: 'RACE_PERM' } });
+      const permission = await prisma.permission.create({
+        data: { name: 'race:patch' },
+      });
+      deleteAfterRead();
+
+      const res = await http()
+        .patch(`/api/v1/roles/${role.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ permissionIds: [permission.id] })
+        .expect(404);
+      expect(res.body.error.code).toBe(ErrorCode.NOT_FOUND);
+      expect(res.body.error.message).toBe('Permission not found');
+    });
+
+    it('should answer 404 "Permission not found" on POST /roles', async () => {
+      const permission = await prisma.permission.create({
+        data: { name: 'race:post' },
+      });
+      deleteAfterRead();
+
+      const res = await http()
+        .post('/api/v1/roles')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'RACE_POST', permissionIds: [permission.id] })
+        .expect(404);
+      expect(res.body.error.code).toBe(ErrorCode.NOT_FOUND);
+      expect(res.body.error.message).toBe('Permission not found');
+    });
+
+    it('should never answer 500 for a PATCH with permissionIds racing the permission DELETE', async () => {
+      const role = await prisma.role.create({ data: { name: 'RACE_SET' } });
+      const answers = new Set<string>();
+      for (let i = 0; i < 20; i++) {
+        const permission = await prisma.permission.create({
+          data: { name: `race:set:${i}` },
+        });
+        const [res] = await Promise.all([
+          http()
+            .patch(`/api/v1/roles/${role.id}`)
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({ permissionIds: [permission.id] }),
+          new Promise((resolve) => setTimeout(resolve, i % 8)).then(() =>
+            prisma.permission.deleteMany({ where: { id: permission.id } }),
+          ),
+        ]);
+        // resolvePermissions names the missing ids: "Permission not found: <id>"
+        answers.add(
+          res.status === 404
+            ? `404 ${(res.body.error.message as string).split(':')[0]}`
+            : String(res.status),
+        );
+      }
+      for (const answer of answers) {
+        expect(['200', '404 Permission not found']).toContain(answer);
+      }
+    });
   });
 
   it('should never answer 500 for a PATCH racing a DELETE (audit probe)', async () => {

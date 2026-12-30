@@ -10,6 +10,7 @@ vi.mock('@google-cloud/pubsub', () => {
           publishMessage: vi.fn(),
         }),
         createTopic: vi.fn(),
+        getTopics: vi.fn(),
         subscription: vi.fn().mockReturnValue({
           on: vi.fn(),
         }),
@@ -30,6 +31,7 @@ describe('PubSubService', () => {
   let pubsubMock: {
     topic: Mock;
     createTopic: Mock;
+    getTopics: Mock;
     subscription: Mock;
   };
   const projectId = 'test-project';
@@ -83,6 +85,49 @@ describe('PubSubService', () => {
       await expect(service.publishMessage(topicName, {})).rejects.toBe(
         'String error',
       );
+    });
+  });
+
+  describe('checkConnection', () => {
+    it('should list one topic without publishing', async () => {
+      pubsubMock.getTopics.mockResolvedValue([[]]);
+
+      await service.checkConnection();
+
+      expect(pubsubMock.getTopics).toHaveBeenCalledWith({
+        pageSize: 1,
+        autoPaginate: false,
+      });
+      expect(pubsubMock.topic).not.toHaveBeenCalled();
+    });
+
+    it('should read the metadata of the given topic', async () => {
+      const getMetadata = vi.fn().mockResolvedValue([{}]);
+      pubsubMock.topic.mockReturnValue({ getMetadata });
+
+      await service.checkConnection('health-check-topic');
+
+      expect(pubsubMock.topic).toHaveBeenCalledWith('health-check-topic');
+      expect(getMetadata).toHaveBeenCalled();
+      expect(pubsubMock.getTopics).not.toHaveBeenCalled();
+    });
+
+    it('should reject when the given topic does not exist', async () => {
+      const notFound = new Error('5 NOT_FOUND: Topic not found');
+      pubsubMock.topic.mockReturnValue({
+        getMetadata: vi.fn().mockRejectedValue(notFound),
+      });
+
+      await expect(
+        service.checkConnection('health-check-topic'),
+      ).rejects.toThrow(notFound);
+    });
+
+    it('should throw if listing fails', async () => {
+      const error = new Error('Permission denied');
+      pubsubMock.getTopics.mockRejectedValue(error);
+
+      await expect(service.checkConnection()).rejects.toThrow(error);
     });
   });
 

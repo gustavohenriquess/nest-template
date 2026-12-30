@@ -78,6 +78,28 @@ describe('CorrelationIdMiddleware', () => {
     );
   });
 
+  it.each([
+    ['longer than 64 characters', 'a'.repeat(65)],
+    ['with other characters', 'bad id'],
+    ['sent twice', ['a', 'b']],
+  ])(
+    'should ignore an x-correlation-id %s and use the trace id',
+    (_, header) => {
+      (trace.getSpanContext as Mock).mockReturnValue({
+        traceId: 'otel-trace-id',
+      });
+      req.headers = { 'x-correlation-id': header };
+
+      middleware.use(req as Request, res as Response, next);
+
+      const resMock = res as unknown as { setHeader: Mock };
+      expect(resMock.setHeader).toHaveBeenCalledWith(
+        'x-correlation-id',
+        'otel-trace-id',
+      );
+    },
+  );
+
   it('should set correlation.id attribute on active span', () => {
     const mockSpan = { setAttribute: vi.fn() };
     (trace.getSpanContext as Mock).mockReturnValue({ traceId: 'otel-id' });

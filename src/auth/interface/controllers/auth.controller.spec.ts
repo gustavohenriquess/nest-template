@@ -418,7 +418,11 @@ describe('AuthController', () => {
       revokeSessionUseCase.execute.mockResolvedValue(undefined);
       const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
-      await controller.revokeSession(userSession, 'sess-other', mockResponse);
+      await controller.revokeSession(
+        userSession,
+        { sessionId: 'sess-other' },
+        mockResponse,
+      );
 
       expect(revokeSessionUseCase.execute).toHaveBeenCalledWith(
         'user-123',
@@ -431,7 +435,11 @@ describe('AuthController', () => {
       revokeSessionUseCase.execute.mockResolvedValue(undefined);
       const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
-      await controller.revokeSession(userSession, 'sess-current', mockResponse);
+      await controller.revokeSession(
+        userSession,
+        { sessionId: 'sess-current' },
+        mockResponse,
+      );
 
       expect(mockResponse.clearCookie).toHaveBeenCalledTimes(3);
     });

@@ -7,7 +7,7 @@ import {
   UserStatus as UserStatusEnum,
 } from '@/users/domain/entities/user.entity';
 import { type ConfigService } from '@nestjs/config';
-import { type JwtService } from '@nestjs/jwt';
+import { type AccessTokenCodec } from '@/auth/application/ports/access-token-codec.port';
 import { type AuthTokenTtl } from '@/auth/domain/auth-token-ttl';
 import { type RefreshTokenRepository } from '@/auth/domain/repositories';
 import { UserStatus } from '@/users/domain/entities/user.entity';
@@ -74,7 +74,7 @@ describe('TokenIssuerService', () => {
     const jwtService = {
       sign: signMock,
       decode: decodeMock,
-    } as unknown as JwtService;
+    } as unknown as AccessTokenCodec;
 
     const configService = {
       get: vi.fn((key: string) => config[key]),

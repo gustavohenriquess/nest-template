@@ -32,7 +32,7 @@ describe('JwtAccessTokenVerifier', () => {
   });
 
   const token = (payload: Record<string, unknown> = {}) =>
-    jwtService.sign({ sub: 'user-1', jti: 'jti-1', ...payload });
+    jwtService.sign({ sub: 'user-1', jti: 'jti-1', sid: 'sid-1', ...payload });
 
   const request = (parts: {
     authorization?: string;
@@ -51,7 +51,7 @@ describe('JwtAccessTokenVerifier', () => {
     );
 
     expect(session).toEqual(expect.objectContaining({ sub: 'user-1' }));
-    expect(isRevoked).toHaveBeenCalledWith('jti-1', undefined);
+    expect(isRevoked).toHaveBeenCalledWith('jti-1', 'sid-1');
   });
 
   it('should accept the token from the accessToken cookie', async () => {

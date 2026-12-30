@@ -1,8 +1,13 @@
+/* eslint-disable @typescript-eslint/unbound-method */
 import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
-import { PubSubHealthIndicator } from './pubsub.health-indicator';
+import {
+  PUBSUB_HEALTH_TIMEOUT_MS,
+  PubSubHealthIndicator,
+} from './pubsub.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
+import { ConfigService } from '@nestjs/config';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 
 describe('PubSubHealthIndicator', () => {
@@ -10,11 +15,16 @@ describe('PubSubHealthIndicator', () => {
   let pubSubMock: Mocked<PubSubService>;
 
   const logger = { error: vi.fn() };
+  let healthTopic: string | undefined;
+  const configService = {
+    get: vi.fn(() => healthTopic),
+  } as unknown as ConfigService;
 
   beforeEach(async () => {
     logger.error.mockClear();
+    healthTopic = undefined;
     pubSubMock = {
-      publishMessage: vi.fn(),
+      checkConnection: vi.fn(),
     } as unknown as Mocked<PubSubService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -24,20 +34,31 @@ describe('PubSubHealthIndicator', () => {
           useValue: logger,
         },
         { provide: PubSubService, useValue: pubSubMock },
+        { provide: ConfigService, useValue: configService },
       ],
     }).compile();
 
     indicator = module.get<PubSubHealthIndicator>(PubSubHealthIndicator);
   });
 
-  it('should return healthy if publish succeeds', async () => {
-    pubSubMock.publishMessage.mockResolvedValue('msg-123');
+  it('should return healthy if listing topics succeeds', async () => {
+    pubSubMock.checkConnection.mockResolvedValue(undefined);
     const result = await indicator.isHealthy('pubsub');
     expect(result).toEqual({ pubsub: { status: 'up' } });
+    expect(pubSubMock.checkConnection).toHaveBeenCalledWith(undefined);
   });
 
-  it('should throw HealthCheckError if publish fails', async () => {
-    pubSubMock.publishMessage.mockRejectedValue(new Error('Auth failed'));
+  it('should check PUBSUB_HEALTH_TOPIC when it is set', async () => {
+    healthTopic = 'health-check-topic';
+    pubSubMock.checkConnection.mockResolvedValue(undefined);
+    await indicator.isHealthy('pubsub');
+    expect(pubSubMock.checkConnection).toHaveBeenCalledWith(
+      'health-check-topic',
+    );
+  });
+
+  it('should throw HealthCheckError if listing topics fails', async () => {
+    pubSubMock.checkConnection.mockRejectedValue(new Error('Auth failed'));
     await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
       HealthCheckError,
     );
@@ -47,8 +68,28 @@ describe('PubSubHealthIndicator', () => {
     );
   });
 
+  it('should report down when PubSub does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      pubSubMock.checkConnection.mockReturnValue(new Promise(() => {}));
+      const check = indicator.isHealthy('pubsub');
+      const assertion = expect(check).rejects.toMatchObject({
+        causes: {
+          pubsub: {
+            status: 'down',
+            message: `PubSub did not answer within ${PUBSUB_HEALTH_TIMEOUT_MS} ms`,
+          },
+        },
+      });
+      await vi.advanceTimersByTimeAsync(PUBSUB_HEALTH_TIMEOUT_MS);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should handle non-error rejections', async () => {
-    pubSubMock.publishMessage.mockRejectedValue('String error');
+    pubSubMock.checkConnection.mockRejectedValue('String error');
     await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
       HealthCheckError,
     );
@@ -58,6 +99,7 @@ describe('PubSubHealthIndicator', () => {
     const disabled = new PubSubHealthIndicator(
       null,
       logger as unknown as PinoLogger,
+      configService,
     );
     await expect(disabled.isHealthy('pubsub')).rejects.toMatchObject({
       causes: { pubsub: { status: 'down', message: 'PubSub is disabled' } },

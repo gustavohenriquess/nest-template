@@ -1,3 +1,5 @@
+import { Writable } from 'node:stream';
+import pino from 'pino';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
@@ -65,6 +67,34 @@ describe('loggerConfig', () => {
             'client_secret',
           ]),
         );
+      });
+
+      // Debt 129 review: the raw header (up to ~16 KB) was logged in
+      // req.headers twice per request; the sanitized id is req.id
+      it('should not log the raw x-correlation-id header', () => {
+        const lines: string[] = [];
+        const logger = pino(
+          { redact: pinoHttp.redact },
+          new Writable({
+            write(chunk: Buffer, _encoding, done) {
+              lines.push(chunk.toString());
+              done();
+            },
+          }),
+        );
+
+        logger.info({
+          req: {
+            id: 'safe-id',
+            headers: { 'x-correlation-id': 'x'.repeat(16000) },
+          },
+        });
+
+        const logged = JSON.parse(lines[0]) as {
+          req: { id: string; headers: Record<string, string> };
+        };
+        expect(logged.req.headers['x-correlation-id']).toBe('[REDACTED]');
+        expect(logged.req.id).toBe('safe-id');
       });
     });
 

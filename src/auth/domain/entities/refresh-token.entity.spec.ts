@@ -23,7 +23,6 @@ describe('RefreshToken Entity', () => {
     expect(token.isRevoked).toBe(false);
     expect(token.expiresAt).toBe(expiresAt);
     expect(token.createdAt).toBeInstanceOf(Date);
-    expect(token.isValid).toBe(true);
     // Not rotated yet
     expect(token.rotatedAt).toBeNull();
   });
@@ -40,7 +39,6 @@ describe('RefreshToken Entity', () => {
     });
 
     expect(token.rotatedAt).toBe(rotatedAt);
-    expect(token.isValid).toBe(false);
   });
 
   it('should preserve provided createdAt and id when creating a refresh token', () => {
@@ -63,35 +61,5 @@ describe('RefreshToken Entity', () => {
 
     expect(token.id).toBe(customId);
     expect(token.createdAt).toBe(createdAt);
-  });
-
-  it('should not be valid if revoked initially', () => {
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-
-    const token = RefreshToken.create({
-      token: 'some-token-hash',
-      userId: 'user-123',
-      jti: 'jti-123',
-      isRevoked: true,
-      expiresAt,
-    });
-
-    expect(token.isValid).toBe(false);
-  });
-
-  it('should not be valid if expired', () => {
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() - 1);
-
-    const token = RefreshToken.create({
-      token: 'some-token-hash',
-      userId: 'user-123',
-      jti: 'jti-123',
-      isRevoked: false,
-      expiresAt,
-    });
-
-    expect(token.isValid).toBe(false);
   });
 });

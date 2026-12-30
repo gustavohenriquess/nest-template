@@ -117,7 +117,7 @@ When an entry is missing (cold start, TTL expiry, or right after `@InvalidateCac
 
 1. **In the process**: a `Map<key, Promise>` holds the run in flight. The first miss runs the handler; the others with the same key await the same promise. The entry is removed when the run settles, so a failure reaches every waiting caller, is never cached, and the next request tries again.
 2. **Across instances**: on a miss, the instance runs `SET lock:{key} {token} NX PX 5000`.
-   - The lock holder runs the handler, stores the response and then releases the lock with the compare-and-delete Lua script (`RELEASE_LOCK_SCRIPT` in `cache.service.ts`, shared with the auth token cleanup lock). Storing still does not delay the response.
+   - The lock holder runs the handler, stores the response and then releases the lock with the compare-and-delete Lua script (`RELEASE_LOCK_SCRIPT` in `cache.service.ts`; the auth token cleanup takes the same lock through the `DistributedLock` port, `DISTRIBUTED_LOCK`). Storing still does not delay the response.
    - The others poll the key every 50 ms for up to 3 s and answer with the stored value. If the wait runs out (slow or failed holder) or Redis fails, they run the handler themselves (fail-open).
 
 The values are constants in `cache.interceptor.ts` (`LOCK_TTL_MS`, `LOCK_WAIT_MS`, `LOCK_POLL_MS`). Measured with two instances on one Redis: a burst of 30 requests on a cold `GET /api/v1/roles` went from 30 database queries to 1.
