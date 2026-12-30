@@ -12,6 +12,8 @@ Instead of one massive YAML file, our workflows are modular and reusable (`.gith
 - `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
 - `release-please.yml`: Runs on every push to `main` and keeps the release PR up to date; merging it creates the tag and the GitHub Release.
 
+Every workflow declares `permissions:` (`contents: read` for CI, which runs code from pull requests), and actions are pinned by commit SHA with the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`); Renovate (`helpers:pinGitHubActionDigests`) updates the SHA and the comment together.
+
 ## 2. Generating a Release
 
 We use [release-please](https://github.com/googleapis/release-please) and Conventional Commits (`feat:`, `fix:`, `feat!:` / `BREAKING CHANGE:`) to calculate SemVer version bumps. Releases come from `main`; nobody bumps the version or tags by hand.

@@ -12,6 +12,8 @@ Em vez de um arquivo YAML gigantesco, nossos fluxos de trabalho são modulares e
 - `_e2e-tests.yml`: Levanta o Postgres e roda a suíte E2E.
 - `release-please.yml`: Roda a cada push na `main` e mantém o PR de release atualizado; o merge dele cria a tag e a Release no GitHub.
 
+Todo workflow declara `permissions:` (`contents: read` no CI, que roda código de pull requests), e as actions são pinadas por SHA do commit com a versão num comentário (`uses: actions/checkout@<sha> # v7.0.1`); o Renovate (`helpers:pinGitHubActionDigests`) atualiza o SHA e o comentário juntos.
+
 ## 2. Gerando uma Release
 
 Nós usamos [release-please](https://github.com/googleapis/release-please) e Conventional Commits (`feat:`, `fix:`, `feat!:` / `BREAKING CHANGE:`) para calcular incrementos de versão SemVer. As releases saem da `main`; ninguém incrementa versão ou cria tag à mão.

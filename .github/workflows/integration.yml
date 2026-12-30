@@ -12,6 +12,10 @@ on:
       - 'docs/**'
       - '**.md'
 
+# Read-only token: these jobs run code from pull requests
+permissions:
+  contents: read
+
 jobs:
   # The "Do Once" root
   setup:
