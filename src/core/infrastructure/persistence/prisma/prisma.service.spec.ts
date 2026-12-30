@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
 import { type PinoLogger } from 'nestjs-pino';
+import { Pool } from 'pg';
 import { PrismaService } from './prisma.service';
 
 // Mocking pg
@@ -43,14 +44,32 @@ const mockLogger = {
 describe('PrismaService', () => {
   let service: PrismaService;
   const dbUrl = 'postgresql://user:password@localhost:5432/db';
+  const poolOptions = {
+    max: 7,
+    connectionTimeoutMs: 5000,
+    idleTimeoutMs: 10000,
+    statementTimeoutMs: 15000,
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new PrismaService(dbUrl, mockLogger);
+    service = new PrismaService(dbUrl, mockLogger, poolOptions);
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('should build the pool with the size and timeouts it was given', () => {
+    expect(Pool).toHaveBeenCalledWith({
+      connectionString: dbUrl,
+      max: 7,
+      connectionTimeoutMillis: 5000,
+      idleTimeoutMillis: 10000,
+      statement_timeout: 15000,
+      // Client-side deadline a little after the server-side one
+      query_timeout: 16000,
+    });
   });
 
   describe('connect', () => {

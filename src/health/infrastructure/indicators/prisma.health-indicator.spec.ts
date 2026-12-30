@@ -1,7 +1,10 @@
 import type { Mock, Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
-import { PrismaHealthIndicator } from './prisma.health-indicator';
+import {
+  PRISMA_HEALTH_TIMEOUT_MS,
+  PrismaHealthIndicator,
+} from './prisma.health-indicator';
 import { HealthCheckError } from '@nestjs/terminus';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 
@@ -54,5 +57,36 @@ describe('PrismaHealthIndicator', () => {
     await expect(indicator.isHealthy('database')).rejects.toThrow(
       HealthCheckError,
     );
+  });
+
+  it('should answer down when the query does not finish in time', async () => {
+    vi.useFakeTimers();
+    try {
+      (prismaMock.$queryRaw as Mock).mockReturnValue(new Promise(() => {}));
+      const check = indicator.isHealthy('database');
+      const assertion = expect(check).rejects.toThrow(HealthCheckError);
+
+      await vi.advanceTimersByTimeAsync(PRISMA_HEALTH_TIMEOUT_MS);
+
+      await assertion;
+      expect(logger.error).toHaveBeenCalledWith(
+        { err: expect.any(Error) as unknown },
+        'database is not reachable',
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should clear the timer when the query answers', async () => {
+    vi.useFakeTimers();
+    try {
+      (prismaMock.$queryRaw as Mock).mockResolvedValue([1]);
+      await indicator.isHealthy('database');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

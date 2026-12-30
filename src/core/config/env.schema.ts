@@ -123,6 +123,23 @@ const envObjectSchema = z.object({
   SHADOW_DATABASE_URL: z.url().optional(),
   DATABASE_URL_PRIMARY: z.url().optional(),
   DATABASE_URL_SECONDARY: z.url().optional(),
+  // pg pool behind Prisma. Without these a slow or unreachable database, or an
+  // exhausted pool, hangs every request with no deadline
+  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+  // Wait for a free connection (or to open one) before failing the query
+  DATABASE_CONNECTION_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5000),
+  // An idle connection is closed after this
+  DATABASE_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+  // Postgres cancels any statement running longer than this
+  DATABASE_STATEMENT_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15000),
 
   // OpenTelemetry Configuration
   // Read from process.env by src/core/config/otel.config.ts before this

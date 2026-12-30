@@ -13,6 +13,18 @@ During startup, `$connect()` is executed. If it fails, the application will cras
 ### 2. Disconnecting (`OnModuleDestroy`)
 When gracefully shutting down (e.g., via SIGTERM), `$disconnect()` ensures all connection pools are properly closed.
 
+### 3. Pool limits and timeouts
+Prisma talks to Postgres through a `pg` pool (`@prisma/adapter-pg`). Its limits come from the env schema, so a slow or unreachable database, or an exhausted pool, fails the request instead of hanging it with no deadline:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `DATABASE_POOL_MAX` | `10` | Connections per instance. Instances × this must stay below the server's `max_connections`. |
+| `DATABASE_CONNECTION_TIMEOUT_MS` | `5000` | Wait for a free connection (or to open one); then the query fails. |
+| `DATABASE_IDLE_TIMEOUT_MS` | `10000` | An idle connection is closed after this. |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | Postgres `statement_timeout`; the client gives up 1 s later (`query_timeout`) if the server stops answering. |
+
+All must be positive integers. The integrations health check (`PrismaHealthIndicator`) also answers down after 3 s. `test/database-pool-timeouts.e2e-spec.ts` runs with a pool of 1 and checks both timeouts.
+
 ## Working with Prisma
 
 ### The Schema
