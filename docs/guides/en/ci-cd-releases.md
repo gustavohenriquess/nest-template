@@ -8,7 +8,7 @@ Instead of one massive YAML file, our workflows are modular and reusable (`.gith
 - `integration.yml` (pushes and PRs to `develop`) and `production.yml` (`main`): the orchestrators. Both call the reusable workflows below.
 - `_setup.yml`: Installs Node.js and caches `npm` modules.
 - `_quality.yml`: Runs `npm audit`, ESLint (`npm run lint`), typecheck and build.
-- `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, branches 87% and lines 90%).
+- `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, 100% on all four metrics).
 - `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
 - `release-please.yml`: Runs on every push to `main` and keeps the release PR up to date; merging it creates the tag and the GitHub Release.
 

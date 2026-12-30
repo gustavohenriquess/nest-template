@@ -36,10 +36,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
 
     const http = context.switchToHttp();
     const request = http.getRequest<RequestWithMeta & { isCached?: boolean }>();
-    const response =
-      typeof http.getResponse === 'function'
-        ? http.getResponse<Response>()
-        : undefined;
+    const response = http.getResponse<Response>();
     const customMeta = this.reflector.getAllAndOverride<
       Record<string, unknown>
     >(RESPONSE_META_KEY, [context.getHandler(), context.getClass()]);
@@ -49,7 +46,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
     return next.handle().pipe(
       map((result: T | { data: T; meta: Record<string, unknown> }) => {
         // Read after the handler: @HttpCode and res.status() are applied by then
-        const statusCode: number = response?.statusCode ?? HttpStatus.OK;
+        const statusCode = response.statusCode;
         // 204 has no body: never wrap it in the envelope
         if (statusCode === Number(HttpStatus.NO_CONTENT)) {
           return undefined;

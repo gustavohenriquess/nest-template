@@ -116,7 +116,14 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.ts$": "ts-jest",
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "isolatedModules": false
+          }
+        }
+      ],
       "^.+\\.js$": [
         "ts-jest",
         {
@@ -149,10 +156,10 @@
     "testEnvironment": "node",
     "coverageThreshold": {
       "global": {
-        "branches": 87,
-        "functions": 90,
-        "lines": 90,
-        "statements": 90
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
       }
     }
   },
