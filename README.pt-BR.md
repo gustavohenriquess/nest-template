@@ -16,7 +16,9 @@ Um template NestJS altamente opinativo e pronto para produção, projetado para 
 
 ## 🚀 Como Iniciar (Quick Start)
 
-Requer Node.js 24+, Docker com Compose e `make`. A stack publica as portas 3090, 3100, 4317, 4318, 5432, 6379, 9090 e 16686 no host, e a API usa a 3000.
+Requer Node.js 24+, Docker com Compose e `make`. A stack publica as portas 1888, 3090, 3100, 4317, 4318, 5432, 6379, 9090, 13133, 16686 e 55679 no host, e a API usa a 3000.
+
+> **Rodando ao lado de outra stack (ou de um segundo clone):** todo serviço tem `container_name` fixo (`nest-template-db`, `jaeger`, `grafana`...), então trocar as portas não basta: coloque os novos `container_name` e as portas num `docker-compose.override.yml`. Depois ajuste também o `.env`: o `DATABASE_URL` aponta para `localhost:5432` independente do `POSTGRES_PORT`, então, trocando só o `POSTGRES_PORT`, o `make setup` migra e roda o seed no Postgres que responder na 5432. Ajuste também `PORT`, `REDIS_PORT` e a porta do `OTEL_EXPORTER_OTLP_ENDPOINT`. O contêiner do profile `app` usa o mesmo `REDIS_PORT` para falar com o `redis`, então um `REDIS_PORT` remapeado quebra o Redis nele.
 
 1. **Clonar e Configurar**
    ```bash

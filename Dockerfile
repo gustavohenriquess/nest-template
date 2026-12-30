@@ -28,8 +28,9 @@ RUN npm prune --omit=dev
 
 # Stage 3: Migrate (docker build --target migrate)
 # Applies prisma/migrations with `prisma migrate deploy` and exits. The
-# production image drops the prisma CLI and dotenv (devDependencies) and has no
-# prisma.config.ts, so it cannot migrate. Run it with DATABASE_URL before
+# production image has no prisma.config.ts (schema path and datasource URL),
+# so it cannot migrate; its prisma CLI and dotenv are only transitive
+# dependencies (of @prisma/client and @nestjs/config). Run it with DATABASE_URL before
 # rolling out a new production image; see docs/guides/en/prisma-database.md
 FROM node:24-alpine AS migrate
 
