@@ -88,7 +88,13 @@ export const loggerConfig: Params = {
                     recordProcessorType: 'batch',
                     exporterOptions: {
                       protocol: 'http',
-                      url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
+                      httpExporterOptions: {
+                        url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
+                        // pino blocks process.exit until this transport closes,
+                        // which waits for the last export; keeps SIGTERM
+                        // within docker stop's grace without a Collector
+                        timeoutMillis: 500,
+                      },
                     },
                   },
                 },
