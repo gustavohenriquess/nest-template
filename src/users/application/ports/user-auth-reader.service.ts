@@ -5,6 +5,7 @@ import {
 } from '@/users/domain/repositories/user.repository';
 import type { User } from '@/users/domain/entities/user.entity';
 import type { UserAuthReader } from '@/users/application/ports/user-auth-reader.port';
+import { normalizeEmail } from '@/users/domain/value-objects/email';
 
 @Injectable()
 export class UserAuthReaderService implements UserAuthReader {
@@ -14,7 +15,9 @@ export class UserAuthReaderService implements UserAuthReader {
   ) {}
 
   findForLogin(email: string): Promise<User | null> {
-    return this.userRepository.findWithRolesAndPermissions({ email });
+    return this.userRepository.findWithRolesAndPermissions({
+      email: normalizeEmail(email),
+    });
   }
 
   findForRefresh(id: string): Promise<User | null> {

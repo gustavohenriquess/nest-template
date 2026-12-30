@@ -102,6 +102,15 @@ npx prisma migrate status   # "Database schema is up to date!"
 ```
 Testado num banco descartável criado com as migrations antigas e algumas linhas (usuários, um usuário soft-deleted, role, permission, as três tabelas de ligação, sessão, refresh token, auditorias `SUCCESS`/`FAILED`): o diff saiu vazio e todas as linhas e vínculos foram mantidos.
 
+### E-mail case-insensitive (`users_email_lower_key`)
+Os e-mails são guardados sem espaços nas pontas e em minúsculas (`normalizeEmail` no value object `Email`; os DTOs de usuário e de login fazem o mesmo), e a `20261230120000_users_email_case_insensitive` cria um índice único em `lower(email)` que o Prisma não modela (o `migrate diff` continua vazio). Antes de alterar qualquer coisa, a migration procura linhas que diferem só em maiúsculas e minúsculas ou em espaços nas pontas, incluindo as soft-deleted, e falha listando-as:
+
+```text
+auth.users has e-mails that differ only in case or surrounding spaces: ana@example.com (Ana@example.com, ana@example.com)
+```
+
+Junte ou renomeie essas contas e rode o `migrate deploy` de novo. Sem colisões, ela passa os e-mails guardados para minúsculas, então uma conta salva como `Ana@Example.com` continua logando com qualquer caixa.
+
 ## Testes E2E com Prisma
 Nós usamos um ambiente de banco de dados isolado para testes E2E, a fim de evitar corromper os dados de desenvolvimento.
 1. As variáveis `.env` apontam os testes para um schema ou banco distinto.

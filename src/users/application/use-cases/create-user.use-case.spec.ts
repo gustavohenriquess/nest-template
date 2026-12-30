@@ -89,6 +89,22 @@ describe('CreateUserUseCase', () => {
     );
   });
 
+  it('should check and store the email in lower case', async () => {
+    userRepository.existsByEmail.mockResolvedValue(false);
+    userRepository.create.mockImplementation((user) => Promise.resolve(user));
+
+    const result = await useCase.execute({
+      name: 'Test',
+      email: 'Probe-Case@Example.com',
+      password: 'password',
+    });
+
+    expect(userRepository.existsByEmail).toHaveBeenCalledWith(
+      'probe-case@example.com',
+    );
+    expect(result.email).toBe('probe-case@example.com');
+  });
+
   it('should persist the avatarUrl and always start PENDING', async () => {
     userRepository.existsByEmail.mockResolvedValue(false);
     userRepository.create.mockImplementation((user) => Promise.resolve(user));

@@ -8,7 +8,8 @@ import type { User } from '@/users/domain/entities/user.entity';
 // Base schema for reuse
 export const UserBaseSchema = z.object({
   name: z.string().min(3).max(100),
-  email: z.string().email(),
+  // Case-insensitive: stored and compared in lower case (see normalizeEmail)
+  email: z.string().trim().toLowerCase().email(),
   avatarUrl: z.string().url().optional().nullable(),
 });
 

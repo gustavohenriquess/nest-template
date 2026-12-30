@@ -9,12 +9,21 @@ interface EmailProps {
 // z.email() check on the request DTOs, so every email the API accepts passes
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/;
 
+/**
+ * E-mails are compared case-insensitively: stored, looked up and checked for
+ * uniqueness trimmed and in lower case (unique index on lower(email)).
+ */
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 export class Email extends ValueObject<EmailProps> {
   static create(value: string): Email {
-    if (!EMAIL_SHAPE.test(value)) {
+    const normalized = normalizeEmail(value);
+    if (!EMAIL_SHAPE.test(normalized)) {
       throw new BusinessRuleError('Invalid email');
     }
-    return new Email({ value });
+    return new Email({ value: normalized });
   }
 
   // Rebuilds a stored email without checking it: a row saved before this

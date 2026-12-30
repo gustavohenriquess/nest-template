@@ -18,6 +18,15 @@ describe('UserAuthReaderService', () => {
     });
   });
 
+  it('should look the login user up by the normalized email', async () => {
+    findWithRolesAndPermissions.mockResolvedValue(null);
+
+    await reader.findForLogin(' A@B.C ');
+    expect(findWithRolesAndPermissions).toHaveBeenCalledWith({
+      email: 'a@b.c',
+    });
+  });
+
   it('should look the refresh user up by id', async () => {
     findWithRolesAndPermissions.mockResolvedValue(null);
 

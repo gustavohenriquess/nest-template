@@ -287,4 +287,35 @@ describe('UpdateUserUseCase', () => {
     expect(result.email).toBe('new@test.com');
     expect(userRepository.existsByEmail).toHaveBeenCalledWith('new@test.com');
   });
+
+  it('should not treat the same email in another case as a change', async () => {
+    const userData = { id: '1', email: 'old@test.com', name: 'Old' };
+    userRepository.findById.mockResolvedValue(testUser(userData));
+    userRepository.update.mockResolvedValue(testUser(userData));
+
+    await useCase.execute('1', { email: 'Old@Test.com' });
+
+    expect(userRepository.existsByEmail).not.toHaveBeenCalled();
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ email: 'old@test.com' }),
+    );
+  });
+
+  it('should check and store a new email in lower case', async () => {
+    const userData = { id: '1', email: 'old@test.com', name: 'Old' };
+    userRepository.findById.mockResolvedValue(testUser(userData));
+    userRepository.existsByEmail.mockResolvedValue(false);
+    userRepository.update.mockResolvedValue(
+      testUser({ ...userData, email: 'new@test.com' }),
+    );
+
+    await useCase.execute('1', { email: ' New@Test.com' });
+
+    expect(userRepository.existsByEmail).toHaveBeenCalledWith('new@test.com');
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ email: 'new@test.com' }),
+    );
+  });
 });

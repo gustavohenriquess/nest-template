@@ -102,6 +102,15 @@ npx prisma migrate status   # "Database schema is up to date!"
 ```
 Tested on a disposable database built with the old migrations and a few rows (users, a soft-deleted user, role, permission, the three join tables, session, refresh token, `SUCCESS`/`FAILED` audits): the diff was empty and every row and link was kept.
 
+### Case-insensitive e-mail (`users_email_lower_key`)
+E-mails are stored trimmed and in lower case (`normalizeEmail` in the `Email` value object; the user and login DTOs do the same), and `20261230120000_users_email_case_insensitive` adds a unique index on `lower(email)` that Prisma does not model (`migrate diff` stays empty). Before touching anything the migration looks for rows that differ only in case or surrounding spaces, soft-deleted ones included, and fails listing them:
+
+```text
+auth.users has e-mails that differ only in case or surrounding spaces: ana@example.com (Ana@example.com, ana@example.com)
+```
+
+Merge or rename those accounts and run `migrate deploy` again. Otherwise it lowercases the stored e-mails, so an account saved as `Ana@Example.com` keeps logging in with any case.
+
 ## E2E Testing with Prisma
 We use an isolated database environment for E2E tests to avoid corrupting development data.
 1. The `.env` variables point tests to a distinct schema or database.

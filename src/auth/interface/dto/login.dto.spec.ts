@@ -22,6 +22,14 @@ describe('LoginDto Schema', () => {
     }
   });
 
+  it('should lower-case the email, as it is stored', () => {
+    const result = LoginSchema.parse({
+      email: ' Probe-Case@Example.com',
+      password: 'password123',
+    });
+    expect(result.email).toBe('probe-case@example.com');
+  });
+
   it('should fail if email is blank', () => {
     const result = LoginSchema.safeParse({
       email: '   ',
