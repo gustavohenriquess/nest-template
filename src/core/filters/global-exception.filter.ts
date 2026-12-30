@@ -21,6 +21,8 @@ import { ErrorCode } from '@/core/errors/error-codes';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { isDatabaseUnavailable } from '@/core/infrastructure/persistence/prisma/database-unavailable';
 
+const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = '5';
+
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
 }
@@ -82,6 +84,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code = ErrorCode.SERVICE_UNAVAILABLE;
       message = 'Service temporarily unavailable, please retry';
       logMessage = (exception as Error).message;
+      // A hint for clients and load balancers to back off, as the throttler
+      // gives on 429, instead of retrying at once against a saturated database
+      response.header('Retry-After', DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS);
     } else if (exception instanceof Error) {
       logMessage = exception.message;
     }

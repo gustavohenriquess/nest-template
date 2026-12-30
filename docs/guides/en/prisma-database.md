@@ -23,7 +23,7 @@ Prisma talks to Postgres through a `pg` pool (`@prisma/adapter-pg`). Its limits 
 | `DATABASE_IDLE_TIMEOUT_MS` | `10000` | An idle connection is closed after this. |
 | `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | Postgres `statement_timeout`; the client gives up 1 s later (`query_timeout`) if the server stops answering. |
 
-All must be positive integers. The integrations health check (`PrismaHealthIndicator`) also answers down after 3 s. When one of these limits is hit, or the database cannot be reached, the API answers `503` with code `APP-004` instead of a `500`; `isDatabaseUnavailable` (`src/core/infrastructure/persistence/prisma/database-unavailable.ts`) recognizes the pool wait, the statement timeout (Postgres `57014`), the client `query_timeout`, dropped connections and socket errors such as `ECONNREFUSED`. `test/database-pool-timeouts.e2e-spec.ts` runs with a pool of 1 and checks both timeouts and the `503`.
+All must be positive integers. The integrations health check (`PrismaHealthIndicator`) also answers down after 3 s. When one of these limits is hit, or the database cannot be reached, the API answers `503` with code `APP-004` and `Retry-After: 5` instead of a `500`; `isDatabaseUnavailable` (`src/core/infrastructure/persistence/prisma/database-unavailable.ts`) recognizes the pool wait, the statement timeout (Postgres `57014`), the client `query_timeout`, dropped connections and socket errors such as `ECONNREFUSED`. `test/database-pool-timeouts.e2e-spec.ts` runs with a pool of 1 and checks both timeouts and the `503`.
 
 ## Working with Prisma
 

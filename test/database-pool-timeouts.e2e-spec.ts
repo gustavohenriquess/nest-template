@@ -94,6 +94,8 @@ describe('Postgres pool timeouts (e2e)', () => {
     expect((res.body as { error: { code: string } }).error.code).toBe(
       ErrorCode.SERVICE_UNAVAILABLE,
     );
+    // Debt 139: a hint to back off instead of retrying at once
+    expect(res.headers['retry-after']).toBe('5');
     await holder;
   });
 });
