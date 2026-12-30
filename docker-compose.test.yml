@@ -23,14 +23,14 @@ services:
 
   # Listens on 5433: the e2e guard refuses 5432, the dev database port
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     command: [ "postgres", "-p", "5433" ]
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=nest_test
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -p 5433 -U postgres -d nest_test" ]
       interval: 2s
