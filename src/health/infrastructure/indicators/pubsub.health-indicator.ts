@@ -4,6 +4,7 @@ import {
   HealthIndicatorResult,
   HealthCheckError,
 } from '@nestjs/terminus';
+import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 
@@ -15,19 +16,23 @@ export class PubSubHealthIndicator extends HealthIndicator {
     private readonly service: PubSubService | null,
     @InjectPinoLogger(PubSubHealthIndicator.name)
     private readonly logger: PinoLogger,
+    private readonly configService: ConfigService,
   ) {
     super();
   }
 
   /**
-   * Verifies connectivity to PubSub by listing topics, without publishing.
+   * Verifies connectivity to PubSub without publishing: reads the metadata
+   * of PUBSUB_HEALTH_TOPIC (down if it does not exist), else lists topics.
    */
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
     try {
       if (!this.service) {
         throw new Error('PubSub is disabled');
       }
-      await this.service.checkConnection();
+      await this.service.checkConnection(
+        this.configService.get<string>('PUBSUB_HEALTH_TOPIC'),
+      );
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -31,8 +31,16 @@ export class PubSubService {
     }
   }
 
-  /** Read-only connectivity check: lists at most one topic. */
-  async checkConnection(): Promise<void> {
+  /**
+   * Read-only connectivity check: reads the topic's metadata when a topic is
+   * given (rejects with NOT_FOUND if it does not exist), else lists at most
+   * one topic.
+   */
+  async checkConnection(topicName?: string): Promise<void> {
+    if (topicName) {
+      await this.pubsub.topic(topicName).getMetadata();
+      return;
+    }
     await this.pubsub.getTopics({ pageSize: 1, autoPaginate: false });
   }
 

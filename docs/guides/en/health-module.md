@@ -20,7 +20,7 @@ This is a heavy endpoint designed for load balancer readiness probes. It activel
 - **Prisma Database**: Executes a `SELECT 1` against PostgreSQL.
 - **BigQuery**: Verifies dataset existence and connectivity.
 - **Cloud Storage**: Verifies bucket accessibility.
-- **Pub/Sub**: Verifies connectivity by listing one topic (`pubsub.topics.list`), without publishing.
+- **Pub/Sub**: Verifies connectivity without publishing. With `PUBSUB_HEALTH_TOPIC` set, it reads that topic's metadata (`pubsub.topics.get`) and reports down if the topic does not exist; otherwise it lists one topic (`pubsub.topics.list`).
 
 ## Creating Custom Health Indicators
 

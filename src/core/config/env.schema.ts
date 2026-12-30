@@ -110,6 +110,8 @@ const envObjectSchema = z.object({
   GCP_PROJECT_A_ID: z.string().optional(),
   GCP_PROJECT_B_ID: z.string().optional(),
   PUBSUB_ENABLED: booleanFromEnv(),
+  // Topic the health check reads (never publishes to); unset lists topics
+  PUBSUB_HEALTH_TOPIC: z.string().min(1).optional(),
   BIGQUERY_ENABLED: booleanFromEnv(),
   STORAGE_ENABLED: booleanFromEnv(),
 
