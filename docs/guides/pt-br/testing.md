@@ -38,3 +38,10 @@ npm run test:cov
 Isso gera um relatório HTML na pasta `coverage/`. O pipeline do GitHub Actions roda este comando automaticamente e falha a build se a meta de 100% não for atingida.
 
 A suíte unitária compila com `isolatedModules: false` (no bloco `jest` do `package.json`). No modo isolado o TypeScript não sabe se o tipo de um parâmetro do construtor é uma classe, então a metadata de decorator vira `typeof X !== "undefined" && X ? ... : Object`, e esses ternários gerados aparecem como branches não cobertos em toda classe decorada.
+
+O custo: com `isolatedModules: false` a suíte unitária fica cerca de 3 vezes mais lenta (de 2-4 s para 6-14 s local), em troca de uma cobertura honesta.
+
+### Ramos que não dá para testar
+Com a meta em 100%, um ramo que nenhum teste alcança precisa ser tratado de forma explícita:
+1. Primeiro, remova o código morto. Uma checagem defensiva que nunca roda não vale a pena manter.
+2. Se não der para remover, marque com `/* istanbul ignore next */` e um comentário dizendo por que ele é inalcançável, e cite no PR.

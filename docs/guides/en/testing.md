@@ -38,3 +38,10 @@ npm run test:cov
 This generates an HTML report in the `coverage/` folder. The GitHub Actions pipeline runs this command automatically and fails the build if the global threshold is missed.
 
 The unit suite compiles with `isolatedModules: false` (set in the `jest` block of `package.json`). In isolated mode TypeScript cannot tell whether a constructor parameter type is a class, so the decorator metadata it emits becomes `typeof X !== "undefined" && X ? ... : Object`, and those generated ternaries show up as uncovered branches on every decorated class.
+
+The trade-off: with `isolatedModules: false` the unit suite runs about 3 times slower (from 2-4 s to 6-14 s locally), in exchange for honest coverage numbers.
+
+### Branches that cannot be tested
+The gate is 100%, so a branch that no test can reach has to be dealt with explicitly:
+1. First, remove the dead code. A defensive check that can never run is not worth keeping.
+2. If it cannot be removed, mark it with `/* istanbul ignore next */` plus a comment saying why it is unreachable, and list it in the PR description.
