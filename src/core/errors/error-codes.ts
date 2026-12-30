@@ -7,6 +7,8 @@ export enum ErrorCode {
   INTERNAL_ERROR = 'APP-001',
   VALIDATION_ERROR = 'APP-002',
   INVALID_INPUT = 'APP-003',
+  // Database down, too slow or out of connections; retrying may work
+  SERVICE_UNAVAILABLE = 'APP-004',
 
   // Authentication & Authorization (100-199)
   UNAUTHORIZED = 'APP-100',

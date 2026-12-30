@@ -4,6 +4,7 @@ import { type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 // Small limits so the test runs fast; the defaults are in env.schema.
 // ConfigModule reads process.env when AppModule is imported, hence hoisted
@@ -72,5 +73,27 @@ describe('Postgres pool timeouts (e2e)', () => {
 
     // Once the connection is back, the pool serves again
     await expect(prisma.$queryRaw`SELECT 1`).resolves.toBeDefined();
+  });
+
+  it('should answer 503 APP-004 to an API request when the pool is exhausted', async () => {
+    const holder = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1`;
+        await sleep(2500);
+      },
+      { maxWait: 5000, timeout: 10000 },
+    );
+    await sleep(100);
+
+    // The login reads the user, which needs a connection
+    const res = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email: 'nobody@pool-timeouts.test', password: 'x' });
+
+    expect(res.status).toBe(503);
+    expect((res.body as { error: { code: string } }).error.code).toBe(
+      ErrorCode.SERVICE_UNAVAILABLE,
+    );
+    await holder;
   });
 });
