@@ -11,6 +11,7 @@ import { TransformInterceptor } from '@/core/interceptors/transform.interceptor'
 import { GlobalExceptionFilter } from '@/core/filters/global-exception.filter';
 import { CorrelationIdMiddleware } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import { loggerConfig } from '@/core/config/logger.config';
+import { throttlerOptionsFactory } from '@/core/config/throttler.config';
 import { LifecycleService } from '@/core/infrastructure/lifecycle.service';
 import { ZodValidationPipe } from '@/core/pipes/zod-validation.pipe';
 import { CacheModule } from '@/core/cache/cache.module';
@@ -32,18 +33,7 @@ import { RolesModule } from '@/roles/roles.module';
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => [
-        {
-          name: 'global',
-          ttl: config.get<number>('THROTTLE_TTL') ?? 60000,
-          limit: config.get<number>('THROTTLE_LIMIT') ?? 10,
-        },
-        {
-          name: 'authenticated',
-          ttl: config.get<number>('THROTTLE_TTL') ?? 60000,
-          limit: config.get<number>('THROTTLE_LIMIT_AUTHENTICATED') ?? 500,
-        },
-      ],
+      useFactory: throttlerOptionsFactory,
     }),
     LoggerModule.forRoot(loggerConfig),
     EventEmitterModule.forRoot(),

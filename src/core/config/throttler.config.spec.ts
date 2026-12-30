@@ -1,0 +1,24 @@
+import { ConfigService } from '@nestjs/config';
+import { throttlerOptionsFactory } from './throttler.config';
+
+describe('throttlerOptionsFactory', () => {
+  it('builds the global and authenticated throttlers from the config', () => {
+    const config = new ConfigService({
+      THROTTLE_TTL: 1000,
+      THROTTLE_LIMIT: 3,
+      THROTTLE_LIMIT_AUTHENTICATED: 30,
+    });
+
+    expect(throttlerOptionsFactory(config)).toEqual([
+      { name: 'global', ttl: 1000, limit: 3 },
+      { name: 'authenticated', ttl: 1000, limit: 30 },
+    ]);
+  });
+
+  it('falls back to 10 and 500 requests per minute', () => {
+    expect(throttlerOptionsFactory(new ConfigService({}))).toEqual([
+      { name: 'global', ttl: 60000, limit: 10 },
+      { name: 'authenticated', ttl: 60000, limit: 500 },
+    ]);
+  });
+});
