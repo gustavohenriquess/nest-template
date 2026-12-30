@@ -10,7 +10,10 @@ import {
 } from './otel-sdk';
 
 const fakeSpan = () =>
-  ({ setAttribute: vi.fn() }) as unknown as tracing.Span & {
+  ({ setAttribute: vi.fn() }) as unknown as Omit<
+    tracing.Span,
+    'setAttribute'
+  > & {
     setAttribute: Mock;
   };
 

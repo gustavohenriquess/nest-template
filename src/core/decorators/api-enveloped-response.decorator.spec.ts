@@ -11,10 +11,10 @@ class SampleDto {
 
 class SampleController {
   @ApiEnvelopedResponse(SampleDto)
-  one(): void {}
+  one(this: void): void {}
 
   @ApiEnvelopedResponse(SampleDto, HttpStatus.OK, { isArray: true })
-  many(): void {}
+  many(this: void): void {}
 }
 
 const dataSchema = (method: keyof SampleController): unknown => {
