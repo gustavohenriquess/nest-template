@@ -5,7 +5,7 @@ import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '@/core/cache/cache.service';
 import { type ExecutionContext, type CallHandler } from '@nestjs/common';
-import { of, firstValueFrom } from 'rxjs';
+import { defer, of, firstValueFrom, throwError } from 'rxjs';
 import { CACHE_METADATA_KEY } from '@/core/cache/decorators/cache.decorator';
 import { INVALIDATE_CACHE_METADATA_KEY } from '@/core/cache/decorators/invalidate-cache.decorator';
 
@@ -29,6 +29,9 @@ describe('CacheInterceptor', () => {
       del: vi.fn(),
       getNamespaceVersion: vi.fn().mockResolvedValue(1),
       incrementNamespaceVersion: vi.fn().mockResolvedValue(undefined),
+      acquireLock: vi.fn().mockResolvedValue(null),
+      releaseLock: vi.fn().mockResolvedValue(undefined),
+      waitFor: vi.fn().mockResolvedValue(null),
     };
 
     mockConfigService = {
@@ -358,6 +361,116 @@ describe('CacheInterceptor', () => {
         await expect(run()).resolves.toBe('new_response');
         expect(mockExecutionContext.switchToHttp).not.toHaveBeenCalled();
         expect(mockCacheService.get).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('single-flight', () => {
+      const KEY = 'TestController:v1:GET /api/v1/users/123:[["q","search"]]';
+
+      beforeEach(() => {
+        (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
+          metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+        );
+        (mockCacheService.get as Mock).mockResolvedValue(null);
+      });
+
+      const run = async (): Promise<unknown> =>
+        firstValueFrom(
+          await interceptor.intercept(
+            mockExecutionContext as ExecutionContext,
+            mockCallHandler as CallHandler,
+          ),
+        );
+      const burst = (size: number) => Array.from({ length: size }, () => run());
+
+      it('should run the handler once for 20 concurrent misses on the same key', async () => {
+        let finish!: (value: unknown) => void;
+        const slow = new Promise((resolve) => (finish = resolve));
+        (mockCallHandler.handle as Mock).mockReturnValue(defer(() => slow));
+
+        const responses = burst(20);
+        await new Promise((resolve) => setImmediate(resolve));
+        finish({ id: 1 });
+        const values = await Promise.all(responses);
+
+        expect(mockCallHandler.handle).toHaveBeenCalledTimes(1);
+        expect(values).toHaveLength(20);
+        values.forEach((value) => expect(value).toEqual({ id: 1 }));
+        expect(mockCacheService.set).toHaveBeenCalledTimes(1);
+      });
+
+      it('should reject all 20 callers on a failure, cache nothing and retry on the next call', async () => {
+        (mockCallHandler.handle as Mock).mockReturnValueOnce(
+          throwError(() => new Error('db down')),
+        );
+
+        const results = await Promise.allSettled(burst(20));
+
+        expect(mockCallHandler.handle).toHaveBeenCalledTimes(1);
+        results.forEach((result) =>
+          expect(result).toMatchObject({
+            status: 'rejected',
+            reason: new Error('db down'),
+          }),
+        );
+        expect(mockCacheService.set).not.toHaveBeenCalled();
+
+        await expect(run()).resolves.toBe('new_response');
+        expect(mockCallHandler.handle).toHaveBeenCalledTimes(2);
+      });
+
+      it('should take lock:<key>, store the response, then release the lock', async () => {
+        (mockCacheService.acquireLock as Mock).mockResolvedValue('token');
+
+        await expect(run()).resolves.toBe('new_response');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(mockCacheService.acquireLock).toHaveBeenCalledWith(
+          `lock:${KEY}`,
+          5000,
+        );
+        expect(mockCacheService.set).toHaveBeenCalledWith(
+          KEY,
+          'new_response',
+          60,
+        );
+        expect(mockCacheService.releaseLock).toHaveBeenCalledWith(
+          `lock:${KEY}`,
+          'token',
+        );
+      });
+
+      it('should release the lock when the handler fails', async () => {
+        (mockCacheService.acquireLock as Mock).mockResolvedValue('token');
+        (mockCallHandler.handle as Mock).mockReturnValue(
+          throwError(() => new Error('db down')),
+        );
+
+        await expect(run()).rejects.toThrow('db down');
+        expect(mockCacheService.releaseLock).toHaveBeenCalledWith(
+          `lock:${KEY}`,
+          'token',
+        );
+      });
+
+      it('should poll the key and return its value when another instance holds the lock', async () => {
+        (mockCacheService.acquireLock as Mock).mockResolvedValue(false);
+        (mockCacheService.waitFor as Mock).mockResolvedValue('from_other');
+
+        await expect(run()).resolves.toBe('from_other');
+        expect(mockCacheService.waitFor).toHaveBeenCalledWith(KEY, 3000, 50);
+        expect(mockCallHandler.handle).not.toHaveBeenCalled();
+        expect(mockCacheService.set).not.toHaveBeenCalled();
+      });
+
+      it('should fail open to the handler when the wait runs out', async () => {
+        (mockCacheService.acquireLock as Mock).mockResolvedValue(false);
+        (mockCacheService.waitFor as Mock).mockResolvedValue(null);
+
+        await expect(run()).resolves.toBe('new_response');
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(mockCallHandler.handle).toHaveBeenCalledTimes(1);
+        expect(mockCacheService.releaseLock).not.toHaveBeenCalled();
       });
     });
   });
