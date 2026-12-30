@@ -1,6 +1,6 @@
 # Estratégia de Testes
 
-A qualidade é inegociável em uma aplicação Enterprise. Este template está configurado para rejeitar qualquer PR ou commit que faça a cobertura total de testes cair abaixo de 90%.
+A qualidade é inegociável em uma aplicação Enterprise. Este template está configurado para rejeitar qualquer PR ou commit que faça a cobertura dos testes unitários cair abaixo de 100% (statements, branches, functions e lines).
 
 ## 1. Testes Unitários (`*.spec.ts`)
 Os testes unitários coabitam com seus arquivos de implementação. Usamos `jest` para mocks e asserções.
@@ -35,4 +35,6 @@ Para visualizar o relatório de cobertura localmente:
 ```bash
 npm run test:cov
 ```
-Isso gera um relatório HTML na pasta `coverage/`. O pipeline do GitHub Actions roda este comando automaticamente e falha a build se a meta de 90% não for atingida.
+Isso gera um relatório HTML na pasta `coverage/`. O pipeline do GitHub Actions roda este comando automaticamente e falha a build se a meta de 100% não for atingida.
+
+A suíte unitária compila com `isolatedModules: false` (no bloco `jest` do `package.json`). No modo isolado o TypeScript não sabe se o tipo de um parâmetro do construtor é uma classe, então a metadata de decorator vira `typeof X !== "undefined" && X ? ... : Object`, e esses ternários gerados aparecem como branches não cobertos em toda classe decorada.

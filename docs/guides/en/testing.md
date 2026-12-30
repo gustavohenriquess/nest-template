@@ -1,6 +1,6 @@
 # Testing Strategy
 
-Quality is non-negotiable in an Enterprise application. This template is configured to reject any PR or commit that drops the overall test coverage below 90%.
+Quality is non-negotiable in an Enterprise application. This template is configured to reject any PR or commit that drops unit test coverage below 100% (statements, branches, functions and lines).
 
 ## 1. Unit Tests (`*.spec.ts`)
 Unit tests are co-located with their implementation files. We use `jest` for mocking and assertions.
@@ -36,3 +36,5 @@ To view the coverage report locally:
 npm run test:cov
 ```
 This generates an HTML report in the `coverage/` folder. The GitHub Actions pipeline runs this command automatically and fails the build if the global threshold is missed.
+
+The unit suite compiles with `isolatedModules: false` (set in the `jest` block of `package.json`). In isolated mode TypeScript cannot tell whether a constructor parameter type is a class, so the decorator metadata it emits becomes `typeof X !== "undefined" && X ? ... : Object`, and those generated ternaries show up as uncovered branches on every decorated class.

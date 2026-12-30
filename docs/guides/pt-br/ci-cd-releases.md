@@ -8,7 +8,7 @@ Em vez de um arquivo YAML gigantesco, nossos fluxos de trabalho são modulares e
 - `integration.yml` (pushes e PRs para `develop`) e `production.yml` (`main`): os orquestradores. Os dois chamam os workflows reutilizáveis abaixo.
 - `_setup.yml`: Instala o Node.js e faz cache dos módulos `npm`.
 - `_quality.yml`: Roda `npm audit`, ESLint (`npm run lint`), typecheck e build.
-- `_tests.yml`: Roda a suíte unitária com cobertura (`npm run test:cov`; limites no `package.json`, branches 87% e linhas 90%).
+- `_tests.yml`: Roda a suíte unitária com cobertura (`npm run test:cov`; limites no `package.json`, 100% nas quatro métricas).
 - `_e2e-tests.yml`: Levanta o Postgres e roda a suíte E2E.
 - `release-please.yml`: Roda a cada push na `main` e mantém o PR de release atualizado; o merge dele cria a tag e a Release no GitHub.
 
