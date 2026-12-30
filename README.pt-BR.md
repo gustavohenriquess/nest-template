@@ -16,6 +16,8 @@ Um template NestJS altamente opinativo e pronto para produção, projetado para 
 
 ## 🚀 Como Iniciar (Quick Start)
 
+Requer Node.js 24+, Docker com Compose e `make`. A stack publica as portas 3090, 3100, 4317, 4318, 5432, 6379, 9090 e 16686 no host, e a API usa a 3000.
+
 1. **Clonar e Configurar**
    ```bash
    git clone https://github.com/gustavohenriquess/nest-template.git my-api
@@ -23,10 +25,13 @@ Um template NestJS altamente opinativo e pronto para produção, projetado para 
    cp .env.example .env
    ```
 
+   Os valores do `.env.example` funcionam localmente como estão (com `NODE_ENV=production` eles são recusados).
+
 2. **Setup Automatizado (Docker + Dependências + Prisma)**
    ```bash
    make setup
    ```
+   Instala as dependências (`npm ci`), sobe os serviços (Postgres, Redis, observabilidade), gera o client do Prisma, aplica as migrations e roda o seed (usuário `admin@admin.com`, senha `admin123`).
 
 3. **Iniciar a Aplicação**
    ```bash
@@ -35,6 +40,8 @@ Um template NestJS altamente opinativo e pronto para produção, projetado para 
 
 > A API estará disponível em `http://localhost:3000/api/v1/health`.  
 > A documentação Swagger estará disponível em `http://localhost:3000/docs` (desligada quando `NODE_ENV=production`).
+
+Para rodar a API num contêiner em vez do host, use `docker compose --profile app up -d` (não junto com o `make start`: os dois usam a porta 3000). `make sys-down` para os serviços e mantém o banco; `make sys-reset` também apaga os volumes (banco incluído).
 
 ## 📚 Documentação Detalhada
 
