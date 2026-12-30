@@ -1,14 +1,12 @@
 import { Test, type TestingModule } from '@nestjs/testing';
-import { type INestApplication, VersioningType } from '@nestjs/common';
+import { type INestApplication } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import cookieParser from 'cookie-parser';
 import { MemoryHealthIndicator } from '@nestjs/terminus';
-import { ConfigService } from '@nestjs/config';
 import { AppModule } from '@/app.module';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
-import { applyTrustProxy } from '@/core/bootstrap/http-options';
+import { configureApp } from '@/core/bootstrap/configure-app';
 
 export class E2EHelper {
   private app!: INestApplication;
@@ -50,16 +48,7 @@ export class E2EHelper {
     // Silence logger or use a simple one for E2E
     this.app.useLogger(this.app.get(Logger));
 
-    applyTrustProxy(this.app, this.app.get(ConfigService).get('TRUST_PROXY'));
-
-    this.app.setGlobalPrefix('api');
-
-    this.app.enableVersioning({
-      type: VersioningType.URI,
-      defaultVersion: '1',
-    });
-
-    this.app.use(cookieParser());
+    configureApp(this.app);
 
     await this.app.listen(0, '127.0.0.1');
     return this.app;
