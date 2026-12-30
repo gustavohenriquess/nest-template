@@ -66,6 +66,7 @@ describe('AuthController (e2e)', () => {
             'lru-limit@example.com',
             'logout-all@example.com',
             'session-wide-revoke@example.com',
+            'legacy@localhost',
           ],
         },
       },
@@ -182,13 +183,42 @@ describe('AuthController (e2e)', () => {
         .expect(403);
     });
 
-    it('should return 400 for invalid dto (bad email format)', async () => {
-      await request(app.getHttpServer() as never)
+    it('should log in a user whose stored email is outside the z.email() format', async () => {
+      const password = 'StrongPassword123!';
+      await prisma.user.create({
+        data: {
+          email: 'legacy@localhost',
+          name: 'Legacy Email User',
+          password: await argon2.hash(password),
+          status: 'ACTIVE',
+        },
+      });
+
+      const response = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .set('User-Agent', 'AuthE2EAgent/1.0')
+        .send({ email: '  legacy@localhost ', password })
+        .expect(200);
+
+      expect(response.body.data.accessToken).toEqual(expect.any(String));
+    });
+
+    it('should return the same 401 for a malformed email as for a wrong password', async () => {
+      const response = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/login')
         .send({
           email: 'not-an-email',
           password: 'SomePassword123!',
         })
+        .expect(401);
+
+      expect(response.body.error.message).toBe('Incorrect email or password');
+    });
+
+    it('should return 400 for a blank email', async () => {
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: '   ', password: 'SomePassword123!' })
         .expect(400);
     });
   });
