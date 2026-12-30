@@ -13,6 +13,7 @@ Para este projeto, é permitido e encorajado a execução apenas dos seguintes c
 - `make sys-down`
 - `make rebuild`
 - `make prisma-gen`
+- `make prisma-migrate`
 - `make prisma-seed`
 - `make test`
 - `make build`

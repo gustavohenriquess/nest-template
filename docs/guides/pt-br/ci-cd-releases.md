@@ -29,6 +29,9 @@ O `CHANGELOG.md` da raiz ainda não existe: o release-please o cria no primeiro 
 - Um PR aberto com o `GITHUB_TOKEN` não dispara workflows de `pull_request`, então o `integration.yml`/`production.yml` (CI) não rodam no PR de release (o GitHub bloqueia para evitar execuções recursivas). O mesmo vale para a tag que ele cria.
 - Alternativa: passe pelo input `token:` da action um token de instalação de GitHub App ou um PAT fine-grained (com escrita em `contents` e `pull-requests`). PRs e tags criados com ele disparam o CI normalmente.
 
+### Deploy: migrations antes
+Os workflows não fazem deploy. No seu pipeline de deploy, aplique as migrations antes de subir a nova imagem, com o target `migrate` do `Dockerfile` (`docker build --target migrate`, depois rode com `DATABASE_URL`). A imagem de produção não consegue migrar. Detalhes em [prisma-database.md](./prisma-database.md#migrations).
+
 ## 3. Gestão de Dependências
 Este template integra com o [Renovate Bot](https://docs.renovatebot.com/) para varrer e criar Pull Requests automaticamente para dependências npm desatualizadas, garantindo que o projeto nunca apodreça ao longo do tempo.
 

@@ -28,10 +28,12 @@ To push changes safely in development:
 npx prisma migrate dev --name <migration-name>
 ```
 
-For production deployment, the CI/CD pipeline or Docker entrypoint should run:
+For production deployment, run `prisma migrate deploy` before rolling out the new app image. The production image cannot do it: it has no `prisma.config.ts`, where Prisma 7 reads the schema path and the datasource URL, so `prisma migrate deploy` there fails with `Could not find Prisma Schema` (and with `--schema`, `The datasource.url property is required`). Its prisma CLI and `dotenv` only come in as transitive dependencies (of `@prisma/client` and `@nestjs/config`), so do not rely on them. That is why the `Dockerfile` has a `migrate` target built from the same commit. It applies the pending migrations and exits (0 also when there is nothing to apply):
 ```bash
-npx prisma migrate deploy
+docker build --target migrate -t my-api-migrate .
+docker run --rm -e DATABASE_URL='postgresql://user:pass@host:5432/db?schema=public' my-api-migrate
 ```
+In Kubernetes, run it as a Job or an init container with the same `DATABASE_URL` as the app. Locally, `npx prisma migrate deploy` does the same.
 
 ### Migration history reset (single `init`)
 The migration history was squashed into one `<timestamp>_init` migration (debt 96). It also renamed `User`, `Role` and `Permission` to `users`, `roles` and `permissions` (snake_case plural, like the other `auth` tables) and turned `login_audits.status` into the `auth."LoginAuditStatus"` enum (it replaces the old `CHECK`). Everything lives in the `auth` schema with foreign keys across modules (users, roles, permissions, sessions, tokens), so it stays one migration instead of one per module.
