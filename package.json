@@ -116,7 +116,14 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.ts$": "ts-jest",
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "isolatedModules": false
+          }
+        }
+      ],
       "^.+\\.js$": [
         "ts-jest",
         {
