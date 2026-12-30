@@ -55,7 +55,9 @@ services:
           memory: 64M
 
   postgres:
-    image: bitnami/postgresql:latest
+    # Bitnami only publishes `latest` on Docker Hub, so the image is pinned by
+    # digest (PostgreSQL 18.4.0). Same major as postgres-test and CI
+    image: bitnami/postgresql:latest@sha256:ac855a024049fc14d6b73e38ae3b53cf2d93ae69bf7c6174eda550a5de6f5227 # 18.4.0
     container_name: nest-template-db
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -86,7 +88,8 @@ services:
 
   # Disposable database for e2e tests only (npm run test:e2e:db). Never the dev database.
   postgres-test:
-    image: postgres:17-alpine
+    # Same major as the dev database and CI (_e2e-tests.yml)
+    image: postgres:18-alpine
     container_name: nest-template-db-test
     profiles: [ "test" ]
     ports:
@@ -95,8 +98,9 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=nest_test
+    # Since 18 the image keeps PGDATA under /var/lib/postgresql/18/docker
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U postgres -d nest_test" ]
       interval: 2s
@@ -117,7 +121,7 @@ services:
       retries: 15
 
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
     container_name: jaeger
     ports:
       - "16686:16686" # UI
@@ -138,7 +142,7 @@ services:
           memory: 128M
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: otel-collector
     env_file:
       - .env
@@ -186,7 +190,7 @@ services:
           memory: 128M
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -208,7 +212,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.1
     container_name: grafana
     ports:
       - "${GRAFANA_PORT:-3090}:3000" # UI disponível em http://localhost:3090

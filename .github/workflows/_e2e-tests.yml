@@ -14,7 +14,8 @@ jobs:
     # the environment comes from test/.env.e2e
     services:
       postgres-test:
-        image: postgres:17-alpine
+        # Same major as the dev database and postgres-test (docker-compose.yml)
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
