@@ -8,6 +8,7 @@ import { DeletePermissionUseCase } from './application/use-cases/delete-permissi
 import { PrismaPermissionRepository } from './infrastructure/persistence/prisma/prisma-permission.repository';
 import { PERMISSION_REPOSITORY } from './domain/repositories/permission.repository';
 import { PERMISSION_READER } from './application/ports/permission-reader.port';
+import { PermissionReaderService } from './application/ports/permission-reader.service';
 
 @Module({
   controllers: [PermissionsController],
@@ -16,7 +17,8 @@ import { PERMISSION_READER } from './application/ports/permission-reader.port';
       provide: PERMISSION_REPOSITORY,
       useClass: PrismaPermissionRepository,
     },
-    { provide: PERMISSION_READER, useExisting: PERMISSION_REPOSITORY },
+    // Roles gets only the reader port, not the whole repository
+    { provide: PERMISSION_READER, useClass: PermissionReaderService },
     CreatePermissionUseCase,
     GetPermissionsUseCase,
     GetPermissionUseCase,
