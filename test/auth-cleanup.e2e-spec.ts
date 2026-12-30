@@ -35,6 +35,7 @@ describe('AuthCleanupController (e2e)', () => {
     // clearing both token tables keeps deletedCount exact
     await prisma.blacklistedToken.deleteMany();
     await prisma.refreshToken.deleteMany();
+    await prisma.loginAudit.deleteMany();
     await prisma.user.deleteMany({
       where: { email: testUserEmail },
     });
@@ -113,6 +114,41 @@ describe('AuthCleanupController (e2e)', () => {
       });
       expect(remainingRefreshTokens).toHaveLength(1);
       expect(remainingRefreshTokens[0].token).toBe('active-rt-hash-e2e');
+    });
+
+    // Debt 118: login attempts keep IP and User-Agent, so they expire too
+    it('should delete login audits older than LOGIN_AUDIT_RETENTION_DAYS (audit probe)', async () => {
+      const dayMs = 24 * 60 * 60 * 1000;
+      const retentionDays = app
+        .get(ConfigService)
+        .getOrThrow<number>('LOGIN_AUDIT_RETENTION_DAYS');
+      expect(retentionDays).toBe(90);
+      await prisma.loginAudit.createMany({
+        data: [
+          { status: 'FAILED', createdAt: new Date('2020-01-01') },
+          {
+            status: 'FAILED',
+            createdAt: new Date(Date.now() - (retentionDays + 1) * dayMs),
+          },
+          {
+            status: 'SUCCESS',
+            createdAt: new Date(Date.now() - (retentionDays - 1) * dayMs),
+          },
+        ],
+      });
+
+      const response = await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/cleanup')
+        .set(
+          'x-api-key',
+          app.get(ConfigService).getOrThrow<string>('CLEANUP_API_KEY'),
+        )
+        .expect(200);
+
+      expect(response.body.data.deletedCount).toBe(2);
+      const remaining = await prisma.loginAudit.findMany();
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].status).toBe('SUCCESS');
     });
   });
 });

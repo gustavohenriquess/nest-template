@@ -45,6 +45,17 @@ describe('envSchema', () => {
     expect(result.OTEL_SERVICE_NAME).toBe('nest-template');
     expect(result.AUTH_MAX_ACTIVE_SESSIONS).toBe(5);
     expect(result.OTEL_LOG_EXPORT_TIMEOUT_MS).toBe(2000);
+    expect(result.LOGIN_AUDIT_RETENTION_DAYS).toBe(90);
+  });
+
+  it('should coerce LOGIN_AUDIT_RETENTION_DAYS and reject non-positive values', () => {
+    expect(
+      validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '30' })
+        .LOGIN_AUDIT_RETENTION_DAYS,
+    ).toBe(30);
+    expect(() =>
+      validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '0' }),
+    ).toThrow('Invalid environment variables');
   });
 
   it('should coerce OTEL_LOG_EXPORT_TIMEOUT_MS and reject non-positive values', () => {

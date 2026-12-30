@@ -70,6 +70,7 @@ import {
     UserDeletedListener,
     UserCredentialsChangedListener,
     PrismaBlacklistRepository,
+    PrismaLoginAuditRepository,
     {
       provide: BLACKLIST_REPOSITORY,
       useExisting: PrismaBlacklistRepository,
@@ -86,7 +87,7 @@ import {
     },
     {
       provide: LOGIN_AUDIT_REPOSITORY,
-      useClass: PrismaLoginAuditRepository,
+      useExisting: PrismaLoginAuditRepository,
     },
     cleanableTokenRepositoriesProvider,
     AuthCleanupService,

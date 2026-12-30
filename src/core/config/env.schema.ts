@@ -91,6 +91,9 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Login attempts (with IP and User-Agent) older than this are deleted by
+  // the auth cleanup job
+  LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)
