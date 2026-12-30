@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
+import type { MockInstance } from 'vitest';
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -27,12 +28,12 @@ describe('AuthController (e2e)', () => {
   const helper = new E2EHelper();
   let app: INestApplication;
   let prisma: PrismaService;
-  let throttleSpy: jest.SpyInstance;
+  let throttleSpy: MockInstance;
 
   beforeAll(async () => {
     app = await helper.bootstrap();
     prisma = app.get<PrismaService>(PrismaService);
-    throttleSpy = jest
+    throttleSpy = vi
       .spyOn(CustomThrottlerGuard.prototype, 'canActivate')
       .mockResolvedValue(true);
   });
@@ -802,7 +803,7 @@ describe('AuthController (e2e)', () => {
       const { password } = await createActiveAdmin('lru-limit@example.com');
       const configService = app.get(ConfigService);
       const originalGet = configService.get.bind(configService);
-      const spy = jest
+      const spy = vi
         .spyOn(configService, 'get')
         .mockImplementation((key: string) => {
           if (key === 'AUTH_MAX_ACTIVE_SESSIONS') return 2;

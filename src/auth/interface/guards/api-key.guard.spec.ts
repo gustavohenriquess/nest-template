@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { type ConfigService } from '@nestjs/config';
 import { type Reflector } from '@nestjs/core';
@@ -5,13 +6,13 @@ import { ApiKeyGuard } from './api-key.guard';
 
 describe('ApiKeyGuard', () => {
   let guard: ApiKeyGuard;
-  let reflector: { getAllAndOverride: jest.Mock };
-  let configService: { get: jest.Mock };
+  let reflector: { getAllAndOverride: Mock };
+  let configService: { get: Mock };
 
   const createMockContext = (headers: Record<string, unknown>) =>
     ({
-      getHandler: () => jest.fn(),
-      getClass: () => jest.fn(),
+      getHandler: () => vi.fn(),
+      getClass: () => vi.fn(),
       switchToHttp: () => ({
         getRequest: () => ({ headers }),
       }),
@@ -19,10 +20,10 @@ describe('ApiKeyGuard', () => {
 
   beforeEach(() => {
     reflector = {
-      getAllAndOverride: jest.fn(),
+      getAllAndOverride: vi.fn(),
     };
     configService = {
-      get: jest.fn(),
+      get: vi.fn(),
     };
     guard = new ApiKeyGuard(
       reflector as unknown as Reflector,

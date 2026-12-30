@@ -1,33 +1,36 @@
+import type { Mock } from 'vitest';
 import { type PinoLogger } from 'nestjs-pino';
 import { BigQueryService } from './bigquery.service';
 
-jest.mock('@google-cloud/bigquery', () => {
+vi.mock('@google-cloud/bigquery', () => {
   return {
-    BigQuery: jest.fn().mockImplementation(() => ({
-      createDataset: jest.fn(),
-      dataset: jest.fn().mockReturnValue({
-        table: jest.fn().mockReturnValue({
-          insert: jest.fn(),
+    BigQuery: vi.fn(function () {
+      return {
+        createDataset: vi.fn(),
+        dataset: vi.fn().mockReturnValue({
+          table: vi.fn().mockReturnValue({
+            insert: vi.fn(),
+          }),
         }),
-      }),
-      query: jest.fn(),
-    })),
+        query: vi.fn(),
+      };
+    }),
   };
 });
 
 const mockLogger = {
-  setContext: jest.fn(),
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
 } as unknown as PinoLogger;
 
 describe('BigQueryService', () => {
   let service: BigQueryService;
   let bigqueryMock: {
-    createDataset: jest.Mock;
-    dataset: jest.Mock;
-    query: jest.Mock;
+    createDataset: Mock;
+    dataset: Mock;
+    query: Mock;
   };
   const projectId = 'test-project';
 
@@ -117,8 +120,8 @@ describe('BigQueryService', () => {
       const datasetId = 'test-dataset';
       const tableId = 'test-table';
       const rows = [{ id: 1 }];
-      const tableMock = { insert: jest.fn().mockResolvedValue([{}]) };
-      const datasetMock = { table: jest.fn().mockReturnValue(tableMock) };
+      const tableMock = { insert: vi.fn().mockResolvedValue([{}]) };
+      const datasetMock = { table: vi.fn().mockReturnValue(tableMock) };
       bigqueryMock.dataset.mockReturnValue(datasetMock);
 
       await service.insertRows(datasetId, tableId, rows);
@@ -133,8 +136,8 @@ describe('BigQueryService', () => {
       const tableId = 'test-table';
       const rows = [{ id: 1 }];
       const error = new Error('Insertion failed');
-      const tableMock = { insert: jest.fn().mockRejectedValue(error) };
-      const datasetMock = { table: jest.fn().mockReturnValue(tableMock) };
+      const tableMock = { insert: vi.fn().mockRejectedValue(error) };
+      const datasetMock = { table: vi.fn().mockReturnValue(tableMock) };
       bigqueryMock.dataset.mockReturnValue(datasetMock);
 
       await expect(
@@ -146,8 +149,8 @@ describe('BigQueryService', () => {
       const datasetId = 'test-dataset';
       const tableId = 'test-table';
       const rows = [{ id: 1 }];
-      const tableMock = { insert: jest.fn().mockRejectedValue('String error') };
-      const datasetMock = { table: jest.fn().mockReturnValue(tableMock) };
+      const tableMock = { insert: vi.fn().mockRejectedValue('String error') };
+      const datasetMock = { table: vi.fn().mockReturnValue(tableMock) };
       bigqueryMock.dataset.mockReturnValue(datasetMock);
 
       await expect(service.insertRows(datasetId, tableId, rows)).rejects.toBe(

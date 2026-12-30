@@ -17,7 +17,7 @@ describe('AuthCleanupScheduler', () => {
   });
 
   it('should delegate to AuthCleanupService', async () => {
-    const runCleanup = jest.fn().mockResolvedValue(1);
+    const runCleanup = vi.fn().mockResolvedValue(1);
     const scheduler = new AuthCleanupScheduler({
       runCleanup,
     } as unknown as AuthCleanupService);

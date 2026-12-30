@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
   type CreateUserProps,
@@ -28,20 +29,20 @@ const testUser = ({
 
 describe('DeleteUserUseCase', () => {
   let useCase: DeleteUserUseCase;
-  let userRepository: jest.Mocked<UserRepository>;
-  let eventPublisher: jest.Mocked<EventPublisher>;
+  let userRepository: Mocked<UserRepository>;
+  let eventPublisher: Mocked<EventPublisher>;
 
   beforeEach(() => {
     userRepository = {
-      create: jest.fn(),
-      findAll: jest.fn(),
-      findById: jest.fn(),
-      findWithRolesAndPermissions: jest.fn(),
-      existsByEmail: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
+      create: vi.fn(),
+      findAll: vi.fn(),
+      findById: vi.fn(),
+      findWithRolesAndPermissions: vi.fn(),
+      existsByEmail: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     };
-    eventPublisher = { publish: jest.fn().mockResolvedValue(undefined) };
+    eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
     useCase = new DeleteUserUseCase(userRepository, eventPublisher);
   });
 

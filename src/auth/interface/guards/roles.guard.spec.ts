@@ -14,7 +14,7 @@ describe('RolesGuard', () => {
         {
           provide: Reflector,
           useValue: {
-            getAllAndOverride: jest.fn(),
+            getAllAndOverride: vi.fn(),
           },
         },
       ],
@@ -25,33 +25,33 @@ describe('RolesGuard', () => {
   });
 
   it('should allow access if no roles are required', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
     } as unknown as ExecutionContext;
 
     expect(guard.canActivate(mockContext)).toBe(true);
   });
 
   it('should allow access if requiredRoles array is empty', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue([]);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue([]);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
     } as unknown as ExecutionContext;
 
     expect(guard.canActivate(mockContext)).toBe(true);
   });
 
   it('should throw ForbiddenException if user is completely missing', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
       switchToHttp: () => ({
         getRequest: () => ({}), // missing user entirely
       }),
@@ -61,11 +61,11 @@ describe('RolesGuard', () => {
   });
 
   it('should throw ForbiddenException if user has no roles array', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
       switchToHttp: () => ({
         getRequest: () => ({
           user: { sub: '123' }, // no roles
@@ -77,11 +77,11 @@ describe('RolesGuard', () => {
   });
 
   it('should throw ForbiddenException if user lacks required role', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
       switchToHttp: () => ({
         getRequest: () => ({
           user: { sub: '123', roles: ['USER'] },
@@ -93,13 +93,14 @@ describe('RolesGuard', () => {
   });
 
   it('should allow access if user has the required role', () => {
-    jest
-      .spyOn(reflector, 'getAllAndOverride')
-      .mockReturnValue(['ADMIN', 'MANAGER']);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue([
+      'ADMIN',
+      'MANAGER',
+    ]);
 
     const mockContext = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
       switchToHttp: () => ({
         getRequest: () => ({
           user: { sub: '123', roles: ['ADMIN'] },

@@ -1,4 +1,5 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
+import type { Mocked } from 'vitest';
 import { type CleanableRepository } from '@/auth/domain/repositories';
 import { type PinoLogger } from 'nestjs-pino';
 import { type CacheService } from '@/core/cache/cache.service';
@@ -8,22 +9,20 @@ import { AuthCleanupService } from './auth-cleanup.service';
 const asPinoLogger = (logger: unknown) => logger as PinoLogger;
 
 describe('AuthCleanupService', () => {
-  let logger: jest.Mocked<
-    Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>
-  >;
+  let logger: Mocked<Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>>;
 
   beforeEach(() => {
     logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
+      warn: vi.fn(),
+      debug: vi.fn(),
     };
   });
 
   it('should call cleanupExpired on all registered cleanable repositories and return total count', async () => {
-    const cleanupBlacklist = jest.fn().mockResolvedValue(3);
-    const cleanupRefreshToken = jest.fn().mockResolvedValue(7);
+    const cleanupBlacklist = vi.fn().mockResolvedValue(3);
+    const cleanupRefreshToken = vi.fn().mockResolvedValue(7);
     const blacklistRepo: CleanableRepository = {
       cleanupExpired: cleanupBlacklist,
     };
@@ -61,8 +60,8 @@ describe('AuthCleanupService', () => {
 
   it('should log error and rethrow if a repository fails during cleanup', async () => {
     const dbError = new Error('Cleanup query failed');
-    const failingRepo: jest.Mocked<CleanableRepository> = {
-      cleanupExpired: jest.fn().mockRejectedValue(dbError),
+    const failingRepo: Mocked<CleanableRepository> = {
+      cleanupExpired: vi.fn().mockRejectedValue(dbError),
     };
 
     const service = new AuthCleanupService(asPinoLogger(logger), [failingRepo]);
@@ -75,8 +74,8 @@ describe('AuthCleanupService', () => {
   });
 
   it('should log fallback message when a non-Error rejection occurs', async () => {
-    const failingRepo: jest.Mocked<CleanableRepository> = {
-      cleanupExpired: jest.fn().mockRejectedValue('Connection lost'),
+    const failingRepo: Mocked<CleanableRepository> = {
+      cleanupExpired: vi.fn().mockRejectedValue('Connection lost'),
     };
 
     const service = new AuthCleanupService(asPinoLogger(logger), [failingRepo]);
@@ -91,10 +90,10 @@ describe('AuthCleanupService', () => {
   it('should keep cleaning the other repositories when one fails, then rethrow', async () => {
     const dbError = new Error('Cleanup query failed');
     const failingRepo: CleanableRepository = {
-      cleanupExpired: jest.fn().mockRejectedValue(dbError),
+      cleanupExpired: vi.fn().mockRejectedValue(dbError),
     };
     const okRepo: CleanableRepository = {
-      cleanupExpired: jest.fn().mockResolvedValue(5),
+      cleanupExpired: vi.fn().mockResolvedValue(5),
     };
 
     const service = new AuthCleanupService(asPinoLogger(logger), [
@@ -116,11 +115,11 @@ describe('AuthCleanupService', () => {
 
     it('should take the lock with SET NX PX, run, and release it', async () => {
       const redis = {
-        set: jest.fn().mockResolvedValue('OK'),
-        eval: jest.fn().mockResolvedValue(1),
+        set: vi.fn().mockResolvedValue('OK'),
+        eval: vi.fn().mockResolvedValue(1),
       };
       const repo: CleanableRepository = {
-        cleanupExpired: jest.fn().mockResolvedValue(2),
+        cleanupExpired: vi.fn().mockResolvedValue(2),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
@@ -147,8 +146,8 @@ describe('AuthCleanupService', () => {
     });
 
     it('should skip the run when another instance holds the lock', async () => {
-      const redis = { set: jest.fn().mockResolvedValue(null), eval: jest.fn() };
-      const repo: CleanableRepository = { cleanupExpired: jest.fn() };
+      const redis = { set: vi.fn().mockResolvedValue(null), eval: vi.fn() };
+      const repo: CleanableRepository = { cleanupExpired: vi.fn() };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
         [repo],
@@ -162,11 +161,11 @@ describe('AuthCleanupService', () => {
 
     it('should release the lock even when cleanup fails', async () => {
       const redis = {
-        set: jest.fn().mockResolvedValue('OK'),
-        eval: jest.fn().mockResolvedValue(1),
+        set: vi.fn().mockResolvedValue('OK'),
+        eval: vi.fn().mockResolvedValue(1),
       };
       const repo: CleanableRepository = {
-        cleanupExpired: jest.fn().mockRejectedValue(new Error('boom')),
+        cleanupExpired: vi.fn().mockRejectedValue(new Error('boom')),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
@@ -180,11 +179,11 @@ describe('AuthCleanupService', () => {
 
     it('should run without the lock when Redis fails to take it', async () => {
       const redis = {
-        set: jest.fn().mockRejectedValue(new Error('redis down')),
-        eval: jest.fn(),
+        set: vi.fn().mockRejectedValue(new Error('redis down')),
+        eval: vi.fn(),
       };
       const repo: CleanableRepository = {
-        cleanupExpired: jest.fn().mockResolvedValue(1),
+        cleanupExpired: vi.fn().mockResolvedValue(1),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
@@ -199,8 +198,8 @@ describe('AuthCleanupService', () => {
 
     it('should log and move on when releasing the lock fails', async () => {
       const redis = {
-        set: jest.fn().mockResolvedValue('OK'),
-        eval: jest.fn().mockRejectedValue(new Error('redis down')),
+        set: vi.fn().mockResolvedValue('OK'),
+        eval: vi.fn().mockRejectedValue(new Error('redis down')),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
@@ -217,7 +216,7 @@ describe('AuthCleanupService', () => {
 
     it('should run without a lock when cache is disabled', async () => {
       const repo: CleanableRepository = {
-        cleanupExpired: jest.fn().mockResolvedValue(3),
+        cleanupExpired: vi.fn().mockResolvedValue(3),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),

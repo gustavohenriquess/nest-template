@@ -58,7 +58,7 @@ describe('RequestContext', () => {
     const req = {
       headers: { 'x-correlation-id': 'corr-123' },
     } as unknown as Request;
-    const setHeader = jest.fn();
+    const setHeader = vi.fn();
     const res = { setHeader } as unknown as Response;
     const mixin = (loggerConfig.pinoHttp as { mixin: () => object }).mixin;
     let logFields: object | undefined;

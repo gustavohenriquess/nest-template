@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import type { Mocked } from 'vitest';
 import 'reflect-metadata';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
@@ -8,7 +9,7 @@ import { AuthCleanupController } from './auth-cleanup.controller';
 
 describe('AuthCleanupController', () => {
   let controller: AuthCleanupController;
-  let authCleanupService: jest.Mocked<AuthCleanupService>;
+  let authCleanupService: Mocked<AuthCleanupService>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -17,7 +18,7 @@ describe('AuthCleanupController', () => {
         {
           provide: AuthCleanupService,
           useValue: {
-            runCleanup: jest.fn(),
+            runCleanup: vi.fn(),
           },
         },
       ],

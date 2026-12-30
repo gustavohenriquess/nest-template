@@ -16,7 +16,7 @@ describe('PolicyGuard', () => {
         {
           provide: Reflector,
           useValue: {
-            getAllAndOverride: jest.fn(),
+            getAllAndOverride: vi.fn(),
           },
         },
       ],
@@ -31,11 +31,11 @@ describe('PolicyGuard', () => {
   });
 
   it('should allow access if no roles or permissions are required', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(null);
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(null);
 
     const context = {
-      getHandler: jest.fn(),
-      getClass: jest.fn(),
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
     } as unknown as ExecutionContext;
 
     expect(guard.canActivate(context)).toBe(true);
@@ -47,19 +47,19 @@ describe('PolicyGuard', () => {
         switchToHttp: () => ({
           getRequest: () => ({ user }),
         }),
-        getHandler: jest.fn(),
-        getClass: jest.fn(),
+        getHandler: vi.fn(),
+        getClass: vi.fn(),
       }) as unknown as ExecutionContext;
 
     it('should throw ForbiddenException if user is not in request', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+      vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
       const context = mockRequest(null);
 
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
     });
 
     it('should allow access if user has required role (OR logic)', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === ROLES_KEY) return ['ADMIN'];
         if (key === PERMISSIONS_KEY) return ['read:all'];
         return null;
@@ -70,7 +70,7 @@ describe('PolicyGuard', () => {
     });
 
     it('should allow access if user has required permissions (OR logic)', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === ROLES_KEY) return ['ADMIN'];
         if (key === PERMISSIONS_KEY) return ['read:all'];
         return null;
@@ -84,7 +84,7 @@ describe('PolicyGuard', () => {
     });
 
     it('should allow access if user has multiple required permissions (AND check for permissions array)', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === PERMISSIONS_KEY) return ['read', 'write'];
         return null;
       });
@@ -97,7 +97,7 @@ describe('PolicyGuard', () => {
     });
 
     it('should throw ForbiddenException if user has neither role nor all permissions', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === ROLES_KEY) return ['ADMIN'];
         if (key === PERMISSIONS_KEY) return ['read:all'];
         return null;
@@ -108,7 +108,7 @@ describe('PolicyGuard', () => {
     });
 
     it('should throw ForbiddenException if required permissions is empty array and user lacks required role', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === ROLES_KEY) return ['ADMIN'];
         if (key === PERMISSIONS_KEY) return [];
         return null;

@@ -1,4 +1,3 @@
-import { type Params } from 'nestjs-pino';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
@@ -121,7 +120,7 @@ describe('loggerConfig', () => {
 
       // The config is read at import time, so each test imports a fresh copy
       // with only the variables it sets, whatever the shell exports
-      const loadTargets = (env: Record<string, string>) => {
+      const loadTargets = async (env: Record<string, string>) => {
         process.env = { ...originalEnv };
         for (const key of [
           'NODE_ENV',
@@ -135,14 +134,9 @@ describe('loggerConfig', () => {
           delete process.env[key];
         }
         Object.assign(process.env, env);
-        let config: Params | undefined;
-        jest.isolateModules(() => {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          ({ loggerConfig: config } = require('./logger.config') as {
-            loggerConfig: Params;
-          });
-        });
-        return (config!.pinoHttp as PinoHttpOptions).transport!.targets;
+        vi.resetModules();
+        const { loggerConfig: config } = await import('./logger.config.js');
+        return (config.pinoHttp as PinoHttpOptions).transport!.targets;
       };
       const otlpTarget = (targets: PinoTransportTarget[]) =>
         targets.find((t) => t.target.includes('pino-opentelemetry-transport'));
@@ -151,15 +145,15 @@ describe('loggerConfig', () => {
         process.env = { ...originalEnv };
       });
 
-      it('should include pino-pretty when NODE_ENV is not production', () => {
-        const targets = loadTargets({ NODE_ENV: 'development' });
+      it('should include pino-pretty when NODE_ENV is not production', async () => {
+        const targets = await loadTargets({ NODE_ENV: 'development' });
         expect(
           targets.find((t) => t.target.includes('pino-pretty')),
         ).toBeDefined();
       });
 
-      it('should NOT include pino-pretty when NODE_ENV is production', () => {
-        const targets = loadTargets({ NODE_ENV: 'production' });
+      it('should NOT include pino-pretty when NODE_ENV is production', async () => {
+        const targets = await loadTargets({ NODE_ENV: 'production' });
         expect(
           targets.find((t) => t.target.includes('pino-pretty')),
         ).toBeUndefined();
@@ -170,14 +164,14 @@ describe('loggerConfig', () => {
         });
       });
 
-      it('should leave out the otlp transport outside production by default', () => {
+      it('should leave out the otlp transport outside production by default', async () => {
         expect(
-          otlpTarget(loadTargets({ NODE_ENV: 'development' })),
+          otlpTarget(await loadTargets({ NODE_ENV: 'development' })),
         ).toBeUndefined();
       });
 
-      it('should keep only stdout in production when OTEL_ENABLED=false', () => {
-        const targets = loadTargets({
+      it('should keep only stdout in production when OTEL_ENABLED=false', async () => {
+        const targets = await loadTargets({
           NODE_ENV: 'production',
           OTEL_ENABLED: 'false',
         });
@@ -190,15 +184,15 @@ describe('loggerConfig', () => {
         ]);
       });
 
-      it('should include the otlp transport in production by default', () => {
-        const targets = loadTargets({ NODE_ENV: 'production' });
+      it('should include the otlp transport in production by default', async () => {
+        const targets = await loadTargets({ NODE_ENV: 'production' });
         expect(otlpTarget(targets)?.level).toBe('info');
       });
 
       describe('OTLP transport options branches', () => {
-        it('should use default values when environment variables are missing', () => {
+        it('should use default values when environment variables are missing', async () => {
           const options = otlpTarget(
-            loadTargets({ OTEL_ENABLED: 'true' }),
+            await loadTargets({ OTEL_ENABLED: 'true' }),
           )?.options;
 
           expect(options?.resourceAttributes['service.name']).toBe(
@@ -214,9 +208,9 @@ describe('loggerConfig', () => {
           });
         });
 
-        it('should use environment variables when provided', () => {
+        it('should use environment variables when provided', async () => {
           const options = otlpTarget(
-            loadTargets({
+            await loadTargets({
               OTEL_ENABLED: 'true',
               OTEL_SERVICE_NAME: 'custom-service',
               npm_package_version: '1.2.3',
@@ -237,9 +231,9 @@ describe('loggerConfig', () => {
           });
         });
 
-        it('should use the logs endpoint as-is and the export timeout when set', () => {
+        it('should use the logs endpoint as-is and the export timeout when set', async () => {
           const options = otlpTarget(
-            loadTargets({
+            await loadTargets({
               OTEL_ENABLED: 'true',
               OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
               OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://logs-only:4318/logs',

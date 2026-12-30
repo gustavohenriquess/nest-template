@@ -67,20 +67,20 @@ describe('TokenIssuerService', () => {
     });
 
   const createMocks = (config: Record<string, string | undefined> = {}) => {
-    const signMock = jest
-      .fn<string, [Record<string, unknown>]>()
+    const signMock = vi
+      .fn<(...args: [Record<string, unknown>]) => string>()
       .mockReturnValue('signed-jwt');
-    const decodeMock = jest.fn().mockReturnValue({ exp: 2_000_000_000 });
+    const decodeMock = vi.fn().mockReturnValue({ exp: 2_000_000_000 });
     const jwtService = {
       sign: signMock,
       decode: decodeMock,
     } as unknown as JwtService;
 
     const configService = {
-      get: jest.fn((key: string) => config[key]),
+      get: vi.fn((key: string) => config[key]),
     } as unknown as ConfigService;
 
-    const createMock = jest.fn().mockResolvedValue(undefined);
+    const createMock = vi.fn().mockResolvedValue(undefined);
     const refreshTokenRepository = {
       create: createMock,
     } as unknown as RefreshTokenRepository;
@@ -219,7 +219,7 @@ describe('TokenIssuerService', () => {
   it('uses the given jti and persistToken instead of creating the token directly', async () => {
     const { jwtService, configService, refreshTokenRepository, createMock } =
       createMocks();
-    const persistToken = jest.fn().mockResolvedValue(undefined);
+    const persistToken = vi.fn().mockResolvedValue(undefined);
 
     const result = await new TokenIssuerService(
       jwtService,

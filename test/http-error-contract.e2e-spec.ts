@@ -42,7 +42,7 @@ describe('HTTP Error Contract (E2E)', () => {
         { provide: APP_FILTER, useClass: GlobalExceptionFilter },
         {
           provide: getLoggerToken(GlobalExceptionFilter.name),
-          useValue: { warn: jest.fn(), error: jest.fn() },
+          useValue: { warn: vi.fn(), error: vi.fn() },
         },
       ],
     }).compile();

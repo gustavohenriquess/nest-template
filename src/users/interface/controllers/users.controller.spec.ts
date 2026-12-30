@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
   type CreateUserProps,
@@ -30,18 +31,18 @@ const testUser = ({
 
 describe('UsersController', () => {
   let controller: UsersController;
-  let createUseCase: jest.Mocked<Pick<CreateUserUseCase, 'execute'>>;
-  let getUsersUseCase: jest.Mocked<Pick<GetUsersUseCase, 'execute'>>;
-  let getUserUseCase: jest.Mocked<Pick<GetUserUseCase, 'execute'>>;
-  let updateUserUseCase: jest.Mocked<Pick<UpdateUserUseCase, 'execute'>>;
-  let deleteUserUseCase: jest.Mocked<Pick<DeleteUserUseCase, 'execute'>>;
+  let createUseCase: Mocked<Pick<CreateUserUseCase, 'execute'>>;
+  let getUsersUseCase: Mocked<Pick<GetUsersUseCase, 'execute'>>;
+  let getUserUseCase: Mocked<Pick<GetUserUseCase, 'execute'>>;
+  let updateUserUseCase: Mocked<Pick<UpdateUserUseCase, 'execute'>>;
+  let deleteUserUseCase: Mocked<Pick<DeleteUserUseCase, 'execute'>>;
 
   beforeEach(async () => {
-    createUseCase = { execute: jest.fn() };
-    getUsersUseCase = { execute: jest.fn() };
-    getUserUseCase = { execute: jest.fn() };
-    updateUserUseCase = { execute: jest.fn() };
-    deleteUserUseCase = { execute: jest.fn() };
+    createUseCase = { execute: vi.fn() };
+    getUsersUseCase = { execute: vi.fn() };
+    getUserUseCase = { execute: vi.fn() };
+    updateUserUseCase = { execute: vi.fn() };
+    deleteUserUseCase = { execute: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UsersController],

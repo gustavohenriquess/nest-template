@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
   type CreateUserProps,
@@ -32,27 +33,27 @@ const testUser = ({
 
 describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
-  let userRepository: jest.Mocked<UserRepository>;
-  let passwordHasher: jest.Mocked<PasswordHasher>;
-  let logger: jest.Mocked<Pick<PinoLogger, 'info' | 'error'>>;
+  let userRepository: Mocked<UserRepository>;
+  let passwordHasher: Mocked<PasswordHasher>;
+  let logger: Mocked<Pick<PinoLogger, 'info' | 'error'>>;
 
   beforeEach(() => {
     userRepository = {
-      create: jest.fn(),
-      findAll: jest.fn(),
-      findById: jest.fn(),
-      findWithRolesAndPermissions: jest.fn(),
-      existsByEmail: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
+      create: vi.fn(),
+      findAll: vi.fn(),
+      findById: vi.fn(),
+      findWithRolesAndPermissions: vi.fn(),
+      existsByEmail: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     };
     passwordHasher = {
-      hash: jest.fn().mockResolvedValue('hashed_password'),
-      verify: jest.fn(),
+      hash: vi.fn().mockResolvedValue('hashed_password'),
+      verify: vi.fn(),
     };
     logger = {
-      info: jest.fn(),
-      error: jest.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
     };
     useCase = new UpdateUserUseCase(
       userRepository,

@@ -58,9 +58,9 @@ describe('jwtModuleOptionsFactory', () => {
 });
 
 describe('auth providers', () => {
-  const blacklist = { cleanupExpired: jest.fn() };
-  const refreshTokens = { cleanupExpired: jest.fn() };
-  const sessions = { cleanupExpired: jest.fn() };
+  const blacklist = { cleanupExpired: vi.fn() };
+  const refreshTokens = { cleanupExpired: vi.fn() };
+  const sessions = { cleanupExpired: vi.fn() };
 
   const compile = () =>
     Test.createTestingModule({

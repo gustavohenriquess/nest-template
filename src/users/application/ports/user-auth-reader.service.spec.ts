@@ -2,7 +2,7 @@ import type { UserRepository } from '@/users/domain/repositories/user.repository
 import { UserAuthReaderService } from './user-auth-reader.service';
 
 describe('UserAuthReaderService', () => {
-  const findWithRolesAndPermissions = jest.fn();
+  const findWithRolesAndPermissions = vi.fn();
   const reader = new UserAuthReaderService({
     findWithRolesAndPermissions,
   } as unknown as UserRepository);

@@ -16,12 +16,12 @@ import { NotFoundError } from '@/core/errors/domain.error';
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => ({
   user: {
-    findFirst: jest.fn(),
-    findUnique: jest.fn(),
-    create: jest.fn(),
-    findMany: jest.fn(),
-    count: jest.fn(),
-    update: jest.fn(),
+    findFirst: vi.fn(),
+    findUnique: vi.fn(),
+    create: vi.fn(),
+    findMany: vi.fn(),
+    count: vi.fn(),
+    update: vi.fn(),
   },
 });
 

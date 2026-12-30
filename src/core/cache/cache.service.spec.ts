@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import type { Mock } from 'vitest';
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheService } from './cache.service';
@@ -6,11 +7,12 @@ import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 
-jest.mock('ioredis', () => {
-  return jest.fn().mockImplementation(() => {
+vi.mock('ioredis', () => {
+  // ioredis is a default export, and the client is built with new
+  const Redis = vi.fn(function () {
     const handlers: Record<string, (...args: unknown[]) => void> = {};
     return {
-      on: jest
+      on: vi
         .fn()
         .mockImplementation(
           (event: string, handler: (...args: unknown[]) => void) => {
@@ -20,29 +22,27 @@ jest.mock('ioredis', () => {
       emit: (event: string, ...args: unknown[]) => {
         if (handlers[event]) handlers[event](...args);
       },
-      connect: jest.fn().mockResolvedValue(true),
-      disconnect: jest.fn(),
-      get: jest.fn(),
-      set: jest.fn(),
-      del: jest.fn(),
-      incr: jest.fn(),
+      connect: vi.fn().mockResolvedValue(true),
+      disconnect: vi.fn(),
+      get: vi.fn(),
+      set: vi.fn(),
+      del: vi.fn(),
+      incr: vi.fn(),
     };
   });
+  return { default: Redis };
 });
 
 // The ioredis mock above, as the tests reach it through getClient()
-type RedisMock = Record<
-  'get' | 'set' | 'del' | 'incr' | 'disconnect',
-  jest.Mock
-> & {
+type RedisMock = Record<'get' | 'set' | 'del' | 'incr' | 'disconnect', Mock> & {
   emit: (event: string, ...args: unknown[]) => void;
 };
 
 const mockLogger = {
-  setContext: jest.fn(),
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
 } as unknown as PinoLogger;
 
 describe('CacheService', () => {
@@ -50,13 +50,13 @@ describe('CacheService', () => {
   let mockConfigService: Partial<ConfigService>;
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('When CACHE_ENABLED is false', () => {
     beforeEach(async () => {
       mockConfigService = {
-        get: jest.fn().mockReturnValue(false),
+        get: vi.fn().mockReturnValue(false),
       };
 
       const module: TestingModule = await Test.createTestingModule({
@@ -113,7 +113,7 @@ describe('CacheService', () => {
   describe('When CACHE_ENABLED is undefined (fallback to false)', () => {
     beforeEach(async () => {
       mockConfigService = {
-        get: jest.fn().mockReturnValue(undefined),
+        get: vi.fn().mockReturnValue(undefined),
       };
 
       const module: TestingModule = await Test.createTestingModule({
@@ -135,7 +135,7 @@ describe('CacheService', () => {
   describe('When CACHE_ENABLED is true', () => {
     beforeEach(async () => {
       mockConfigService = {
-        get: jest.fn().mockImplementation((key: string) => {
+        get: vi.fn().mockImplementation((key: string) => {
           if (key === 'CACHE_ENABLED') return true;
           if (key === 'REDIS_HOST') return 'localhost';
           if (key === 'REDIS_PORT') return 6379;
@@ -292,22 +292,24 @@ describe('CacheService', () => {
   describe('When CACHE_ENABLED is true but connect fails', () => {
     it('should log connection error during initialization', async () => {
       const mockConfigService = {
-        get: jest.fn().mockImplementation((key: string) => {
+        get: vi.fn().mockImplementation((key: string) => {
           if (key === 'CACHE_ENABLED') return true;
           return null;
         }),
       };
 
-      const RedisMock = Redis as unknown as jest.Mock;
-      RedisMock.mockImplementationOnce(() => ({
-        on: jest.fn(),
-        connect: jest.fn().mockRejectedValue(new Error('init err')),
-        disconnect: jest.fn(),
-        get: jest.fn(),
-        set: jest.fn(),
-        del: jest.fn(),
-        incr: jest.fn(),
-      }));
+      const RedisMock = Redis as unknown as Mock;
+      RedisMock.mockImplementationOnce(function () {
+        return {
+          on: vi.fn(),
+          connect: vi.fn().mockRejectedValue(new Error('init err')),
+          disconnect: vi.fn(),
+          get: vi.fn(),
+          set: vi.fn(),
+          del: vi.fn(),
+          incr: vi.fn(),
+        };
+      });
 
       const module: TestingModule = await Test.createTestingModule({
         providers: [

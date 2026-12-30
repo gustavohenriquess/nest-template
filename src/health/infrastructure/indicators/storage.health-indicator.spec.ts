@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { StorageHealthIndicator } from './storage.health-indicator';
@@ -6,15 +7,15 @@ import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 
 describe('StorageHealthIndicator', () => {
   let indicator: StorageHealthIndicator;
-  let storageMock: jest.Mocked<StorageService>;
+  let storageMock: Mocked<StorageService>;
 
-  const logger = { error: jest.fn() };
+  const logger = { error: vi.fn() };
 
   beforeEach(async () => {
     logger.error.mockClear();
     storageMock = {
-      listBuckets: jest.fn(),
-    } as unknown as jest.Mocked<StorageService>;
+      listBuckets: vi.fn(),
+    } as unknown as Mocked<StorageService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StorageHealthIndicator,

@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/unbound-method */
@@ -6,16 +7,16 @@ import { GetRolesUseCase } from './get-roles.use-case';
 
 describe('GetRolesUseCase', () => {
   let useCase: GetRolesUseCase;
-  let roleRepository: jest.Mocked<RoleRepository>;
+  let roleRepository: Mocked<RoleRepository>;
 
   beforeEach(() => {
     roleRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn(),
+      create: vi.fn(),
+      findById: vi.fn(),
+      findByName: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      deleteIfUnused: vi.fn(),
     };
     useCase = new GetRolesUseCase(roleRepository);
   });

@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { trace, ROOT_CONTEXT } from '@opentelemetry/api';
 import { type tracing } from '@opentelemetry/sdk-node';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
@@ -9,16 +10,16 @@ import {
 } from './otel-sdk';
 
 const fakeSpan = () =>
-  ({ setAttribute: jest.fn() }) as unknown as tracing.Span & {
-    setAttribute: jest.Mock;
+  ({ setAttribute: vi.fn() }) as unknown as tracing.Span & {
+    setAttribute: Mock;
   };
 
 const fakeProcessor = () => {
   const calls = {
-    onStart: jest.fn(),
-    onEnd: jest.fn(),
-    shutdown: jest.fn().mockResolvedValue(undefined),
-    forceFlush: jest.fn().mockResolvedValue(undefined),
+    onStart: vi.fn(),
+    onEnd: vi.fn(),
+    shutdown: vi.fn().mockResolvedValue(undefined),
+    forceFlush: vi.fn().mockResolvedValue(undefined),
   };
   return { calls, processor: calls as tracing.SpanProcessor };
 };
@@ -72,12 +73,12 @@ describe('BaggageSpanProcessor', () => {
 describe('createOtelLifecycle', () => {
   const fakeDeps = () => {
     const sdk = {
-      start: jest.fn(),
-      shutdown: jest.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      shutdown: vi.fn().mockResolvedValue(undefined),
     };
     return {
       sdk,
-      deps: { buildSdk: jest.fn(() => sdk), startHostMetrics: jest.fn() },
+      deps: { buildSdk: vi.fn(() => sdk), startHostMetrics: vi.fn() },
     };
   };
 
@@ -121,10 +122,21 @@ describe('createOtelLifecycle', () => {
 });
 
 describe('createOtelSDK', () => {
-  // Exporting needs a dynamic import() that Jest only runs with
-  // --experimental-vm-modules, so this checks the live SDK without ending
-  // (and so exporting) a span
+  const originalTimeout = process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+
+  afterEach(() => {
+    if (originalTimeout === undefined) {
+      delete process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+    } else {
+      process.env.OTEL_EXPORTER_OTLP_TIMEOUT = originalTimeout;
+    }
+  });
+
+  // Checks the live SDK without ending (and so exporting) a span
   it('registers a tracer provider that tags spans with the correlation id', async () => {
+    // Shutdown exports metrics to a closed port; a short timeout stops the
+    // exporter retrying for seconds
+    process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '100';
     // Default deps: the real SDK and host metrics
     const otel = createOtelLifecycle(true, 'http://127.0.0.1:1');
     otel.start();

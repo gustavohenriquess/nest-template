@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/unbound-method */
@@ -11,16 +12,16 @@ import {
 
 describe('DeleteRoleUseCase', () => {
   let useCase: DeleteRoleUseCase;
-  let roleRepository: jest.Mocked<RoleRepository>;
+  let roleRepository: Mocked<RoleRepository>;
 
   beforeEach(() => {
     roleRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn().mockResolvedValue(true),
+      create: vi.fn(),
+      findById: vi.fn(),
+      findByName: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      deleteIfUnused: vi.fn().mockResolvedValue(true),
     };
     useCase = new DeleteRoleUseCase(roleRepository);
   });

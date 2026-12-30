@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import {
   CorrelationIdMiddleware,
   getCorrelationId,
@@ -6,19 +7,19 @@ import { type Request, type Response, type NextFunction } from 'express';
 import { trace } from '@opentelemetry/api';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
-jest.mock('@opentelemetry/api', () => ({
+vi.mock('@opentelemetry/api', () => ({
   trace: {
-    getSpanContext: jest.fn(),
-    getSpan: jest.fn(),
+    getSpanContext: vi.fn(),
+    getSpan: vi.fn(),
   },
   context: {
-    active: jest.fn(),
+    active: vi.fn(),
   },
 }));
 
-jest.mock('@/core/infrastructure/context/request-context', () => ({
+vi.mock('@/core/infrastructure/context/request-context', () => ({
   RequestContext: {
-    run: jest.fn((_store: unknown, next: () => unknown) => next()),
+    run: vi.fn((_store: unknown, next: () => unknown) => next()),
   },
 }));
 
@@ -31,25 +32,25 @@ describe('CorrelationIdMiddleware', () => {
   beforeEach(() => {
     middleware = new CorrelationIdMiddleware();
     req = { headers: {} };
-    res = { setHeader: jest.fn() };
-    next = jest.fn();
-    jest.clearAllMocks();
+    res = { setHeader: vi.fn() };
+    next = vi.fn();
+    vi.clearAllMocks();
   });
 
   it('should use traceId from OTEL span context if available', () => {
-    (trace.getSpanContext as jest.Mock).mockReturnValue({
+    (trace.getSpanContext as Mock).mockReturnValue({
       traceId: 'otel-trace-id',
     });
 
     middleware.use(req as Request, res as Response, next);
 
-    const resMock = res as unknown as { setHeader: jest.Mock };
+    const resMock = res as unknown as { setHeader: Mock };
     expect(resMock.setHeader).toHaveBeenCalledWith(
       'x-correlation-id',
       'otel-trace-id',
     );
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    const runSpy = RequestContext.run as jest.Mock;
+    const runSpy = RequestContext.run as Mock;
     expect(runSpy).toHaveBeenCalledWith(
       { correlationId: 'otel-trace-id' },
       expect.any(Function),
@@ -57,20 +58,20 @@ describe('CorrelationIdMiddleware', () => {
   });
 
   it('should prefer x-correlation-id from request headers', () => {
-    (trace.getSpanContext as jest.Mock).mockReturnValue({
+    (trace.getSpanContext as Mock).mockReturnValue({
       traceId: 'otel-trace-id',
     });
     req.headers = { 'x-correlation-id': 'custom-correlation-id' };
 
     middleware.use(req as Request, res as Response, next);
 
-    const resMock = res as unknown as { setHeader: jest.Mock };
+    const resMock = res as unknown as { setHeader: Mock };
     expect(resMock.setHeader).toHaveBeenCalledWith(
       'x-correlation-id',
       'custom-correlation-id',
     );
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    const runSpy = RequestContext.run as jest.Mock;
+    const runSpy = RequestContext.run as Mock;
     expect(runSpy).toHaveBeenCalledWith(
       { correlationId: 'custom-correlation-id' },
       expect.any(Function),
@@ -78,9 +79,9 @@ describe('CorrelationIdMiddleware', () => {
   });
 
   it('should set correlation.id attribute on active span', () => {
-    const mockSpan = { setAttribute: jest.fn() };
-    (trace.getSpanContext as jest.Mock).mockReturnValue({ traceId: 'otel-id' });
-    (trace.getSpan as jest.Mock).mockReturnValue(mockSpan);
+    const mockSpan = { setAttribute: vi.fn() };
+    (trace.getSpanContext as Mock).mockReturnValue({ traceId: 'otel-id' });
+    (trace.getSpan as Mock).mockReturnValue(mockSpan);
 
     middleware.use(req as Request, res as Response, next);
 
@@ -91,29 +92,29 @@ describe('CorrelationIdMiddleware', () => {
   });
 
   it('should fall back to a UUID when there is no header and no trace (OTel off)', () => {
-    (trace.getSpanContext as jest.Mock).mockReturnValue(undefined);
+    (trace.getSpanContext as Mock).mockReturnValue(undefined);
 
     middleware.use(req as Request, res as Response, next);
 
-    const resMock = res as unknown as { setHeader: jest.Mock };
+    const resMock = res as unknown as { setHeader: Mock };
     const [, id] = resMock.setHeader.mock.calls[0] as [string, string];
     expect(id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(RequestContext.run as jest.Mock).toHaveBeenCalledWith(
+    expect(RequestContext.run as Mock).toHaveBeenCalledWith(
       { correlationId: id },
       expect.any(Function),
     );
   });
 
   it('should give pino-http genReqId and the middleware the same id, whichever runs first', () => {
-    (trace.getSpanContext as jest.Mock).mockReturnValue(undefined);
+    (trace.getSpanContext as Mock).mockReturnValue(undefined);
     const fromLogger = getCorrelationId(req as Request);
 
     middleware.use(req as Request, res as Response, next);
 
-    const resMock = res as unknown as { setHeader: jest.Mock };
+    const resMock = res as unknown as { setHeader: Mock };
     expect(resMock.setHeader).toHaveBeenCalledWith(
       'x-correlation-id',
       fromLogger,

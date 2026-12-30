@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -16,7 +17,7 @@ describe('JwtAuthGuard', () => {
         {
           provide: Reflector,
           useValue: {
-            getAllAndOverride: jest.fn(),
+            getAllAndOverride: vi.fn(),
           },
         },
       ],
@@ -28,13 +29,13 @@ describe('JwtAuthGuard', () => {
 
   describe('canActivate', () => {
     it('should allow access if route is public', () => {
-      const spy = jest
+      const spy = vi
         .spyOn(reflector, 'getAllAndOverride')
         .mockReturnValue(true);
 
       const mockContext = {
-        getHandler: jest.fn(),
-        getClass: jest.fn(),
+        getHandler: vi.fn(),
+        getClass: vi.fn(),
       } as unknown as ExecutionContext;
 
       const result = guard.canActivate(mockContext);
@@ -46,10 +47,10 @@ describe('JwtAuthGuard', () => {
     });
 
     it('should call super.canActivate if route is not public', () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+      vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
       // Mocking super.canActivate is tricky since it's from Passport.
       // We will spy on the prototype's method.
-      const superCanActivateSpy = jest
+      const superCanActivateSpy = vi
         .spyOn(
           Object.getPrototypeOf(Object.getPrototypeOf(guard)),
           'canActivate',
@@ -57,8 +58,8 @@ describe('JwtAuthGuard', () => {
         .mockReturnValue(true);
 
       const mockContext = {
-        getHandler: jest.fn(),
-        getClass: jest.fn(),
+        getHandler: vi.fn(),
+        getClass: vi.fn(),
         switchToHttp: () => ({ getRequest: () => ({}) }),
       } as unknown as ExecutionContext;
 
@@ -69,17 +70,17 @@ describe('JwtAuthGuard', () => {
     });
 
     describe('when the throttler already verified the token', () => {
-      let superCanActivateSpy: jest.SpyInstance;
+      let superCanActivateSpy: MockInstance;
       const contextFor = (request: object) =>
         ({
-          getHandler: jest.fn(),
-          getClass: jest.fn(),
+          getHandler: vi.fn(),
+          getClass: vi.fn(),
           switchToHttp: () => ({ getRequest: () => request }),
         }) as unknown as ExecutionContext;
 
       beforeEach(() => {
-        jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
-        superCanActivateSpy = jest.spyOn(
+        vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+        superCanActivateSpy = vi.spyOn(
           Object.getPrototypeOf(Object.getPrototypeOf(guard)),
           'canActivate',
         );

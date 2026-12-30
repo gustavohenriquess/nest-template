@@ -6,8 +6,8 @@ import { prismaServiceProvider } from './prisma-service.provider';
 
 describe('prismaServiceProvider', () => {
   it('builds PrismaService for DATABASE_URL without connecting', async () => {
-    const info = jest.fn();
-    const logger = { setContext: jest.fn(), info } as unknown as PinoLogger;
+    const info = vi.fn();
+    const logger = { setContext: vi.fn(), info } as unknown as PinoLogger;
     const moduleRef = await Test.createTestingModule({
       providers: [
         {

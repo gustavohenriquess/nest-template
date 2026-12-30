@@ -17,7 +17,7 @@ describe('loadEnvFileIfPresent', () => {
   it('loads an existing file', () => {
     const path = join(dir, '.env');
     writeFileSync(path, 'SOME_VAR=from-file\n');
-    const loadEnvFile = jest.fn();
+    const loadEnvFile = vi.fn();
 
     loadEnvFileIfPresent(path, loadEnvFile);
 
@@ -25,19 +25,19 @@ describe('loadEnvFileIfPresent', () => {
   });
 
   it('does nothing when the file does not exist', () => {
-    const loadEnvFile = jest.fn();
+    const loadEnvFile = vi.fn();
 
     loadEnvFileIfPresent(join(dir, '.env'), loadEnvFile);
 
     expect(loadEnvFile).not.toHaveBeenCalled();
   });
 
-  // Jest gives each test file its own copy of process.env, so the default
+  // Each test file runs in its own worker and process.env, so the default
   // loader is checked by spying on Node's process.loadEnvFile
   it('uses process.loadEnvFile by default', () => {
     const path = join(dir, '.env');
     writeFileSync(path, 'SOME_VAR=from-file\n');
-    const spy = jest
+    const spy = vi
       .spyOn(process, 'loadEnvFile')
       .mockImplementation(() => undefined);
 
