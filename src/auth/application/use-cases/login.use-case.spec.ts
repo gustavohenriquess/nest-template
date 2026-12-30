@@ -273,7 +273,11 @@ describe('LoginUseCase', () => {
         expiresAt: expect.any(Date),
       }),
       // Default limit; access tokens of evicted sessions blacklisted for their TTL
-      { maxActiveSessions: 5, revokedAccessExpiresAt: expect.any(Date) },
+      {
+        maxActiveSessions: 5,
+        revokedAccessExpiresAt: expect.any(Date),
+        verifiedPasswordHash: 'hashed-password',
+      },
     );
     expect(logger.info).not.toHaveBeenCalled();
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
@@ -370,6 +374,23 @@ describe('LoginUseCase', () => {
         status: 'FAILED',
         jti: null,
       }),
+    );
+  });
+
+  // The password changed (or the user was deactivated) between the check and
+  // the session: no tokens for the old password
+  it('should emit FAILED event and throw UnauthorizedError when the session is refused', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    sessionRepository.createWithinLimit.mockResolvedValueOnce(null);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      'Incorrect email or password',
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'FAILED', jti: null }),
     );
   });
 

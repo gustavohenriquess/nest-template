@@ -46,12 +46,26 @@ export class PrismaSessionRepository
 
   async createWithinLimit(
     input: CreateSessionInput,
-    { maxActiveSessions, revokedAccessExpiresAt }: SessionLimit,
-  ): Promise<CreatedWithinLimit> {
+    {
+      maxActiveSessions,
+      revokedAccessExpiresAt,
+      verifiedPasswordHash,
+    }: SessionLimit,
+  ): Promise<CreatedWithinLimit | null> {
     return this.prisma.$transaction(async (tx) => {
       // One login per user at a time: without the lock two logins read the
       // same count and both create, passing the limit. Released on commit
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.userId}))`;
+      // FOR SHARE makes a password or status update wait for this commit, so
+      // the revocation that follows it sees the new session; an update that
+      // committed first shows here as another hash or status
+      const [user] = await tx.$queryRaw<{ password: string }[]>`
+        SELECT "password" FROM "auth"."users"
+        WHERE "id" = ${input.userId} AND "status" = 'ACTIVE' AND "deletedAt" IS NULL
+        FOR SHARE`;
+      if (user?.password !== verifiedPasswordHash) {
+        return null;
+      }
       const now = new Date();
       const active = await tx.session.findMany({
         where: {

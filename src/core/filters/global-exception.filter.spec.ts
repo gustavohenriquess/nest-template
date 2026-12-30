@@ -34,6 +34,7 @@ describe('GlobalExceptionFilter', () => {
   beforeEach(() => {
     filter = new GlobalExceptionFilter(mockLogger);
     mockResponse = {
+      header: vi.fn().mockReturnThis(),
       status: vi.fn().mockReturnThis(),
       json: vi.fn().mockReturnThis(),
     };
@@ -288,6 +289,7 @@ describe('GlobalExceptionFilter', () => {
     expect(mockResponse.status).toHaveBeenCalledWith(
       HttpStatus.SERVICE_UNAVAILABLE,
     );
+    expect(mockResponse.header).toHaveBeenCalledWith('Retry-After', '5');
     expect(mockResponse.json).toHaveBeenCalledWith(
       expect.objectContaining({
         error: expect.objectContaining({

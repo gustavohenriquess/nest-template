@@ -6,6 +6,9 @@ import {
   UserStatus as UserStatusEnum,
 } from '@/users/domain/entities/user.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 import { CreateUserUseCase } from '@/users/application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '@/users/application/use-cases/get-users.use-case';
 import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case';
@@ -52,6 +55,10 @@ describe('UsersController', () => {
         { provide: GetUserUseCase, useValue: getUserUseCase },
         { provide: UpdateUserUseCase, useValue: updateUserUseCase },
         { provide: DeleteUserUseCase, useValue: deleteUserUseCase },
+        {
+          provide: ConfigService,
+          useValue: { get: vi.fn().mockReturnValue('production') },
+        },
       ],
     }).compile();
 
@@ -95,12 +102,55 @@ describe('UsersController', () => {
     expect(getUserUseCase.execute).toHaveBeenCalledWith('1');
   });
 
-  it('should call update use case', async () => {
-    const dto = { name: 'New' };
-    updateUserUseCase.execute.mockResolvedValue(testUser({ id: '1' }));
+  describe('update', () => {
+    const caller = (sub: string) => ({ sub }) as UserSession;
+    let res: { clearCookie: ReturnType<typeof vi.fn> };
 
-    await controller.update({ id: '1' }, dto);
-    expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);
+    beforeEach(() => {
+      res = { clearCookie: vi.fn() };
+      updateUserUseCase.execute.mockResolvedValue(testUser({ id: '1' }));
+    });
+
+    it('should call update use case', async () => {
+      const dto = { name: 'New' };
+
+      await controller.update(
+        { id: '1' },
+        dto,
+        caller('1'),
+        res as unknown as Response,
+      );
+      expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);
+      expect(res.clearCookie).not.toHaveBeenCalled();
+    });
+
+    // Every session of the caller is revoked, as on logout
+    it('should clear the auth cookies when callers change their own password', async () => {
+      await controller.update(
+        { id: '1' },
+        { password: 'new-password' },
+        caller('1'),
+        res as unknown as Response,
+      );
+
+      const options = { httpOnly: true, secure: true, sameSite: 'lax' };
+      expect(res.clearCookie.mock.calls).toEqual([
+        ['accessToken', options],
+        ['refreshToken', { ...options, path: '/api/v1/auth' }],
+        ['refreshToken', { ...options, path: '/' }],
+      ]);
+    });
+
+    it("should keep the cookies when an admin changes another user's password", async () => {
+      await controller.update(
+        { id: '1' },
+        { password: 'new-password' },
+        caller('admin'),
+        res as unknown as Response,
+      );
+
+      expect(res.clearCookie).not.toHaveBeenCalled();
+    });
   });
 
   it('should call delete use case', async () => {

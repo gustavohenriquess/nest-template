@@ -322,6 +322,22 @@ describe('envSchema', () => {
       ).toThrow('In production ALLOWED_ORIGINS must list the allowed origins');
     });
 
+    it.each(['true', 'TRUE'])('should refuse TRUST_PROXY %p', (value) => {
+      expect(() =>
+        validate({ ...productionConfig, TRUST_PROXY: value }),
+      ).toThrow("In production TRUST_PROXY must not be 'true'");
+    });
+
+    it.each([
+      ['1', 1],
+      ['loopback, 10.0.0.0/8', 'loopback, 10.0.0.0/8'],
+      ['false', false],
+    ])('should accept TRUST_PROXY %p', (value, expected) => {
+      expect(
+        validate({ ...productionConfig, TRUST_PROXY: value }).TRUST_PROXY,
+      ).toBe(expected);
+    });
+
     it('should ignore a trailing comma in ALLOWED_ORIGINS', () => {
       expect(
         validate({

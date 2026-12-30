@@ -6,6 +6,7 @@ import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
+import { Argon2PasswordHasher } from '@/users/infrastructure/crypto/argon2-password-hasher';
 
 const refreshTokenFrom = (res: { headers: Record<string, unknown> }) => {
   const cookies = (res.headers['set-cookie'] ?? []) as string[];
@@ -163,6 +164,42 @@ describe('Session revocation on credential change (e2e)', () => {
       .expect(401);
   });
 
+  // Debt 138: every session is already revoked, so the response also clears
+  // the cookies, as the logout does
+  it('should clear the auth cookies when users change their own password', async () => {
+    const self = await createUser('self@revocation.test', 'Self12345', true);
+    const selfLogin = await login('self@revocation.test', 'Self12345');
+
+    const res = await http()
+      .patch(`/api/v1/users/${self.id}`)
+      .set('Authorization', `Bearer ${selfLogin.body.data.accessToken}`)
+      .send({ password: 'Self67890' })
+      .expect(200);
+
+    const cleared = (
+      (res.headers['set-cookie'] ?? []) as unknown as string[]
+    ).filter((c) => c.includes('Expires=Thu, 01 Jan 1970'));
+    expect(cleared).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^accessToken=;.*Path=\//),
+        expect.stringMatching(/^refreshToken=;.*Path=\/api\/v1\/auth/),
+        expect.stringMatching(/^refreshToken=;.*Path=\/;/),
+      ]),
+    );
+  });
+
+  it('should keep the cookies when an admin changes another user password', async () => {
+    const other = await createUser('other@revocation.test', 'Other12345');
+
+    const res = await http()
+      .patch(`/api/v1/users/${other.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ password: 'Other67890' })
+      .expect(200);
+
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
   it('should keep the sessions when only the name changes', async () => {
     const user = await createUser('rename@revocation.test', 'Rename123');
     const accessToken = (await login('rename@revocation.test', 'Rename123'))
@@ -178,5 +215,74 @@ describe('Session revocation on credential change (e2e)', () => {
       .get('/api/v1/auth/sessions')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
+  });
+
+  // Debt 135: a login that verified the old password before the PATCH used
+  // to create its session after the revocation, so the old password kept a
+  // live session
+  describe('login racing a password change', () => {
+    const changePassword = (id: string, password: string) =>
+      http()
+        .patch(`/api/v1/users/${id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ password })
+        .expect(200);
+    const activeSessions = (userId: string) =>
+      prisma.session.count({
+        where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+
+    it('should refuse the session of a login that verified the old password before the change', async () => {
+      const user = await createUser('race-gate@revocation.test', 'RaceOld123');
+      // Holds the login between the password check and the session
+      let verified!: () => void;
+      const passwordVerified = new Promise<void>((r) => (verified = r));
+      let release!: () => void;
+      const changed = new Promise<void>((r) => (release = r));
+      const verifySpy = vi
+        .spyOn(Argon2PasswordHasher.prototype, 'verify')
+        .mockImplementation(async (hash, password) => {
+          // The test user always has a hash
+          const valid = await argon2.verify(hash as string, password);
+          if (password === 'RaceOld123') {
+            verified();
+            await changed;
+          }
+          return valid;
+        });
+
+      try {
+        const pendingLogin = http()
+          .post('/api/v1/auth/login')
+          .send({ email: 'race-gate@revocation.test', password: 'RaceOld123' })
+          .then((res) => res);
+        await passwordVerified;
+        await changePassword(user.id, 'RaceNew123');
+        release();
+
+        const res = await pendingLogin;
+        expect(res.status).toBe(401);
+        expect(await activeSessions(user.id)).toBe(0);
+      } finally {
+        verifySpy.mockRestore();
+      }
+    });
+
+    it('should leave no session opened with the old password in a burst of races', async () => {
+      for (let i = 0; i < 20; i++) {
+        const email = `race${i}@revocation.test`;
+        const user = await createUser(email, 'RaceOld123');
+        await Promise.all([
+          http()
+            .post('/api/v1/auth/login')
+            .send({ email, password: 'RaceOld123' })
+            .then((res) => res),
+          new Promise((r) => setTimeout(r, (i % 5) * 5)).then(() =>
+            changePassword(user.id, 'RaceNew123'),
+          ),
+        ]);
+        expect(await activeSessions(user.id)).toBe(0);
+      }
+    });
   });
 });

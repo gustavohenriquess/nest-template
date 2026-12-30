@@ -9,7 +9,10 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -34,6 +37,9 @@ import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case'
 import { UpdateUserUseCase } from '@/users/application/use-cases/update-user.use-case';
 import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
 import { Roles } from '@/core/auth/decorators/roles.decorator';
+import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
+import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
+import { authCookieOptions, clearAuthCookies } from '@/core/auth/auth-cookies';
 import { Cache } from '@/core/cache/decorators/cache.decorator';
 import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 
@@ -67,6 +73,7 @@ export class UsersController {
     private readonly getUserUseCase: GetUserUseCase,
     private readonly updateUserUseCase: UpdateUserUseCase,
     private readonly deleteUserUseCase: DeleteUserUseCase,
+    private readonly configService: ConfigService,
   ) {}
 
   @Post()
@@ -134,10 +141,18 @@ export class UsersController {
   async update(
     @Param() { id }: UuidParamDto,
     @Body() updateUserDto: UpdateUserDto,
+    @CurrentUser() currentUser: UserSession,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<UserResponseDto> {
-    return new UserResponseDto(
-      await this.updateUserUseCase.execute(id, updateUserDto),
-    );
+    const user = await this.updateUserUseCase.execute(id, updateUserDto);
+    // The password change revoked every session of the caller too
+    if (updateUserDto.password && currentUser.sub === id) {
+      clearAuthCookies(
+        res,
+        authCookieOptions(this.configService.get<string>('NODE_ENV')),
+      );
+    }
+    return new UserResponseDto(user);
   }
 
   @Delete(':id')

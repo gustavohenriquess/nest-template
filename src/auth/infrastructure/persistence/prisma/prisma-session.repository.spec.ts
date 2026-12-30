@@ -9,6 +9,8 @@ import { PrismaSessionRepository } from './prisma-session.repository';
 const createPrismaMock = () => {
   const mock = {
     $executeRaw: vi.fn(),
+    // The login's user row, still active with the hash it verified
+    $queryRaw: vi.fn().mockResolvedValue([{ password: 'verified-hash' }]),
     $transaction: vi.fn((fn: (tx: unknown) => unknown): unknown => fn(mock)),
     session: {
       create: vi.fn(),
@@ -230,6 +232,7 @@ describe('PrismaSessionRepository', () => {
         const result = await repository.createWithinLimit(input, {
           maxActiveSessions: 2,
           revokedAccessExpiresAt,
+          verifiedPasswordHash: 'verified-hash',
         });
 
         expect(prismaService.$transaction).toHaveBeenCalled();
@@ -259,8 +262,9 @@ describe('PrismaSessionRepository', () => {
             expiresAt: input.expiresAt,
           },
         });
-        expect(result.session.id.toString()).toBe('session-new');
-        expect(result.evictedSessionIds).toEqual([]);
+        expect(prismaService.$queryRaw).toHaveBeenCalled();
+        expect(result?.session.id.toString()).toBe('session-new');
+        expect(result?.evictedSessionIds).toEqual([]);
       });
 
       it('should evict the least recently used sessions at the limit', async () => {
@@ -274,6 +278,7 @@ describe('PrismaSessionRepository', () => {
         const result = await repository.createWithinLimit(input, {
           maxActiveSessions: 2,
           revokedAccessExpiresAt,
+          verifiedPasswordHash: 'verified-hash',
         });
 
         const evicted = ['session-older', 'session-oldest'];
@@ -294,8 +299,28 @@ describe('PrismaSessionRepository', () => {
           where: { id: { in: evicted }, revokedAt: null },
           data: { revokedAt: expect.any(Date) },
         });
-        expect(result.evictedSessionIds).toEqual(evicted);
+        expect(result?.evictedSessionIds).toEqual(evicted);
       });
+
+      it.each([
+        ['changed password', [{ password: 'new-hash' }]],
+        ['inactive or deleted user', []],
+      ])(
+        'should create nothing when the login sees a %s',
+        async (_case, rows) => {
+          prismaService.$queryRaw.mockResolvedValueOnce(rows);
+
+          const result = await repository.createWithinLimit(input, {
+            maxActiveSessions: 2,
+            revokedAccessExpiresAt,
+            verifiedPasswordHash: 'verified-hash',
+          });
+
+          expect(result).toBeNull();
+          expect(prismaService.session.findMany).not.toHaveBeenCalled();
+          expect(prismaService.session.create).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it('should revoke all sessions for user without and with exceptSessionId', async () => {

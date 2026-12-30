@@ -37,12 +37,13 @@ import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
 import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
-
-// Only refresh and logout read the refresh token, so the browser sends it to
-// the auth routes alone (global prefix 'api' + URI version 'v1')
-const REFRESH_COOKIE_PATH = '/api/v1/auth';
-// Cookies set before the path restriction live on '/', so they get cleared too
-const LEGACY_COOKIE_PATH = '/';
+import {
+  type AuthCookieOptions,
+  authCookieOptions,
+  clearAuthCookies,
+  LEGACY_COOKIE_PATH,
+  REFRESH_COOKIE_PATH,
+} from '@/core/auth/auth-cookies';
 
 @ApiTags('Auth')
 @Controller({
@@ -60,16 +61,8 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
-  private getBaseCookieOptions(): {
-    httpOnly: boolean;
-    secure: boolean;
-    sameSite: 'lax';
-  } {
-    return {
-      httpOnly: true,
-      secure: this.configService.get<string>('NODE_ENV') === 'production',
-      sameSite: 'lax' as const,
-    };
+  private getBaseCookieOptions(): AuthCookieOptions {
+    return authCookieOptions(this.configService.get<string>('NODE_ENV'));
   }
 
   // Off by default: the refresh token travels only in the HttpOnly cookie.
@@ -130,16 +123,7 @@ export class AuthController {
   }
 
   private clearAuthCookies(res: Response): void {
-    const baseOptions = this.getBaseCookieOptions();
-    res.clearCookie('accessToken', baseOptions);
-    res.clearCookie('refreshToken', {
-      ...baseOptions,
-      path: REFRESH_COOKIE_PATH,
-    });
-    res.clearCookie('refreshToken', {
-      ...baseOptions,
-      path: LEGACY_COOKIE_PATH,
-    });
+    clearAuthCookies(res, this.getBaseCookieOptions());
   }
 
   @Public()

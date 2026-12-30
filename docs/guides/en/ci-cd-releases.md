@@ -32,7 +32,7 @@ The root `CHANGELOG.md` does not exist yet: release-please creates it with the f
 - Alternative: pass a GitHub App installation token or a fine-grained PAT (with `contents` and `pull-requests` write) through the action's `token:` input. PRs and tags created with it trigger CI as usual.
 
 ### Deploy: migrations first
-The workflows do not deploy. In your deploy pipeline, apply the migrations before rolling out the new image, with the `migrate` target of the `Dockerfile` (`docker build --target migrate`, then run it with `DATABASE_URL`). The production image cannot migrate. Details in [prisma-database.md](./prisma-database.md#migrations).
+The workflows do not deploy. In your deploy pipeline, apply the migrations before rolling out the new image, with the `migrate` target of the `Dockerfile` (`docker build --target migrate`, then run it with `DATABASE_URL`). The production image cannot migrate. Details in [prisma-database.md](./prisma-database.md#migrations). The reusable `_docker.yml` (called by `integration.yml` and `production.yml`) builds both targets without pushing and runs the `migrate` image twice against the job's Postgres, so an image that cannot build or migrate fails the PR instead of the deploy.
 
 ## 3. Dependency Management
 This template integrates with [Renovate Bot](https://docs.renovatebot.com/) to automatically scan and create Pull Requests for outdated npm dependencies, ensuring the project never rots over time.

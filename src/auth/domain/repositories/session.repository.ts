@@ -16,6 +16,8 @@ export interface SessionLimit {
   maxActiveSessions: number;
   // Expiry of the blacklist entries of the evicted sessions' access tokens
   revokedAccessExpiresAt: Date;
+  // The hash the login verified the password against
+  verifiedPasswordHash: string;
 }
 
 export interface CreatedWithinLimit {
@@ -38,11 +40,14 @@ export interface SessionRepository {
    * used active ones so at most maxActiveSessions stay active: their access
    * tokens are blacklisted and their refresh tokens and sessions revoked.
    * Concurrent logins of the same user never pass the limit.
+   * Returns null, creating nothing, when the user is no longer active or the
+   * password changed since the login verified it: a session opened with the
+   * old password would outlive the revocation of the credential change.
    */
   createWithinLimit(
     input: CreateSessionInput,
     limit: SessionLimit,
-  ): Promise<CreatedWithinLimit>;
+  ): Promise<CreatedWithinLimit | null>;
   findById(sessionId: string): Promise<Session | null>;
   findActiveByUserId(userId: string): Promise<Session[]>;
   updateActivity(

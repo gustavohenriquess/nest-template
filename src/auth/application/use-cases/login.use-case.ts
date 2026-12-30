@@ -117,23 +117,29 @@ export class LoginUseCase {
       this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
       DEFAULT_MAX_ACTIVE_SESSIONS;
     const jti = randomUUID();
-    const { session, evictedSessionIds } =
-      await this.sessionRepository.createWithinLimit(
-        {
-          userId: user.id.toString(),
-          currentJti: jti,
-          deviceName: metadata?.deviceName ?? null,
-          ipAddress: metadata?.ipAddress ?? null,
-          userAgent: metadata?.userAgent ?? null,
-          expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
-        },
-        {
-          maxActiveSessions,
-          revokedAccessExpiresAt: new Date(
-            Date.now() + this.tokenTtl.accessTokenMs,
-          ),
-        },
-      );
+    const created = await this.sessionRepository.createWithinLimit(
+      {
+        userId: user.id.toString(),
+        currentJti: jti,
+        deviceName: metadata?.deviceName ?? null,
+        ipAddress: metadata?.ipAddress ?? null,
+        userAgent: metadata?.userAgent ?? null,
+        expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
+      },
+      {
+        maxActiveSessions,
+        revokedAccessExpiresAt: new Date(
+          Date.now() + this.tokenTtl.accessTokenMs,
+        ),
+        verifiedPasswordHash: user.password as string,
+      },
+    );
+    // The password changed (or the user was deactivated) after the check
+    if (!created) {
+      this.emitAuditEvent('FAILED', user.id.toString(), null, metadata);
+      throw new UnauthorizedError('Incorrect email or password');
+    }
+    const { session, evictedSessionIds } = created;
 
     if (evictedSessionIds.length > 0) {
       this.logger.info(
