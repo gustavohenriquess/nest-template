@@ -31,11 +31,37 @@ const PRODUCTION_ENV = {
   ALLOWED_ORIGINS: 'https://app.example.com',
 };
 
+// Plain pg on this worker's clone of the template database, outside the app
+// under test. The template may already hold the seed admin with admin123
+const db = () => new Pool({ connectionString: process.env.DATABASE_URL });
+const setAdminPassword = async (password: string) => {
+  const pool = db();
+  try {
+    await pool.query(
+      `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
+       VALUES (gen_random_uuid(), 'Administrator', 'admin@admin.com', $1, 'ACTIVE', now())
+       ON CONFLICT ("email") DO UPDATE SET "password" = EXCLUDED."password"`,
+      [await argon2.hash(password)],
+    );
+  } finally {
+    await pool.end();
+  }
+};
+
+const deleteAdmin = async () => {
+  const pool = db();
+  await pool.query(
+    `DELETE FROM "auth"."users" WHERE "email" = 'admin@admin.com'`,
+  );
+  await pool.end();
+};
+
 describe('Production environment guards (e2e)', () => {
   const original = { ...process.env };
 
-  afterEach(() => {
+  afterEach(async () => {
     process.env = { ...original };
+    await deleteAdmin();
   });
 
   it('should refuse to boot with the example secrets and CORS *', async () => {
@@ -58,6 +84,8 @@ describe('Production environment guards (e2e)', () => {
   });
 
   it('should boot with a strong secret, own API keys and an origin list', async () => {
+    // A known strong password, whatever the template database holds
+    await setAdminPassword('a-strong-admin-password');
     const helper = await bootWith(PRODUCTION_ENV);
     const app = await helper.bootstrap();
     try {
@@ -73,30 +101,6 @@ describe('Production environment guards (e2e)', () => {
   // A seed run without NODE_ENV=production (laptop, CI) creates the admin
   // with admin123, and a later seed never changes an existing password
   describe('seed admin with the default password', () => {
-    // Plain pg on this worker's database, outside the app under test
-    const db = () => new Pool({ connectionString: process.env.DATABASE_URL });
-    const setAdminPassword = async (password: string) => {
-      const pool = db();
-      try {
-        await pool.query(
-          `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
-           VALUES (gen_random_uuid(), 'Administrator', 'admin@admin.com', $1, 'ACTIVE', now())
-           ON CONFLICT ("email") DO UPDATE SET "password" = EXCLUDED."password"`,
-          [await argon2.hash(password)],
-        );
-      } finally {
-        await pool.end();
-      }
-    };
-
-    afterEach(async () => {
-      const pool = db();
-      await pool.query(
-        `DELETE FROM "auth"."users" WHERE "email" = 'admin@admin.com'`,
-      );
-      await pool.end();
-    });
-
     it('should refuse to start in production while the admin has admin123', async () => {
       await setAdminPassword('admin123');
       const helper = await bootWith(PRODUCTION_ENV);
