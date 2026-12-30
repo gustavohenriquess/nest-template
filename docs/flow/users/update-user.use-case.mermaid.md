@@ -41,7 +41,10 @@ flowchart TD
     CheckPassword -- "Sim" --> HashPassword[Faz hash via PasswordHasher] --> UpdateDB
     CheckPassword -- "Não" --> UpdateDB[Atualiza entidade via UserRepository.update]
     
-    UpdateDB --> End(["Fim: Retorna entidade User"])
+    UpdateDB --> CheckRevoke{"Senha trocada ou status diferente de ACTIVE?"}
+    CheckRevoke -- "Sim" --> RevokeAll["EventPublisher.publish users.user.credentials-changed: o UserCredentialsChangedListener do Auth chama LogoutAllUseCase (blacklist dos currentJtis e sids, revoga RefreshTokens e Sessions); erro aqui falha a requisição"]
+    RevokeAll --> End
+    CheckRevoke -- "Não" --> End(["Fim: Retorna entidade User"])
 ```
 
 <!-- ai:doc-end id="docs.flow.update-user-use-case" -->

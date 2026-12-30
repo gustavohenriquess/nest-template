@@ -10,6 +10,8 @@ import type { UserRepository } from '@/users/domain/repositories/user.repository
 import type { PasswordHasher } from '@/users/domain/password-hasher';
 import { type PinoLogger } from 'nestjs-pino';
 import { UpdateUserUseCase } from './update-user.use-case';
+import type { EventPublisher } from '@/core/events/event-publisher.port';
+import { UserCredentialsChangedEvent } from '@/users/domain/events/user-credentials-changed.event';
 import {
   BusinessRuleError,
   ConflictError,
@@ -35,6 +37,7 @@ describe('UpdateUserUseCase', () => {
   let useCase: UpdateUserUseCase;
   let userRepository: Mocked<UserRepository>;
   let passwordHasher: Mocked<PasswordHasher>;
+  let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<Pick<PinoLogger, 'info' | 'error'>>;
 
   beforeEach(() => {
@@ -55,9 +58,11 @@ describe('UpdateUserUseCase', () => {
       info: vi.fn(),
       error: vi.fn(),
     };
+    eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
     useCase = new UpdateUserUseCase(
       userRepository,
       passwordHasher,
+      eventPublisher,
       logger as unknown as PinoLogger,
     );
   });
@@ -156,6 +161,47 @@ describe('UpdateUserUseCase', () => {
       { userId: '1', updatedFields: ['password'] },
       'Updating user with ID: 1',
     );
+  });
+
+  describe('session revocation', () => {
+    beforeEach(() => {
+      const user = testUser({ id: '1' });
+      userRepository.findById.mockResolvedValue(user);
+      userRepository.update.mockResolvedValue(user);
+    });
+
+    it.each([
+      ['the password changes', { password: 'newpassword' }],
+      ['the user becomes INACTIVE', { status: 'INACTIVE' as const }],
+      ['the user becomes PENDING', { status: 'PENDING' as const }],
+    ])('should revoke every session when %s', async (_case, input) => {
+      await useCase.execute('1', input);
+
+      expect(eventPublisher.publish).toHaveBeenCalledWith(
+        new UserCredentialsChangedEvent('1'),
+      );
+      // Revokes after the update, so the old password cannot log in again
+      expect(userRepository.update.mock.invocationCallOrder[0]).toBeLessThan(
+        eventPublisher.publish.mock.invocationCallOrder[0],
+      );
+    });
+
+    it.each([
+      ['only the name changes', { name: 'New' }],
+      ['the status stays ACTIVE', { status: 'ACTIVE' as const }],
+    ])('should keep the sessions when %s', async (_case, input) => {
+      await useCase.execute('1', input);
+
+      expect(eventPublisher.publish).not.toHaveBeenCalled();
+    });
+
+    it('should fail the update when the revocation fails', async () => {
+      eventPublisher.publish.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        useCase.execute('1', { password: 'newpassword' }),
+      ).rejects.toThrow('db down');
+    });
   });
 
   it('should allow clearing avatarUrl with null', async () => {

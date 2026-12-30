@@ -22,6 +22,7 @@ import { TokenIssuerService } from '@/auth/application/services/token-issuer.ser
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
 import { UserDeletedListener } from '@/auth/infrastructure/listeners/user-deleted.listener';
+import { UserCredentialsChangedListener } from '@/auth/infrastructure/listeners/user-credentials-changed.listener';
 import { LoginUseCase } from '@/auth/application/use-cases/login.use-case';
 import { RefreshTokenUseCase } from '@/auth/application/use-cases/refresh-token.use-case';
 import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
@@ -67,6 +68,7 @@ import {
     LogoutAllUseCase,
     LoginAuditListener,
     UserDeletedListener,
+    UserCredentialsChangedListener,
     PrismaBlacklistRepository,
     {
       provide: BLACKLIST_REPOSITORY,
