@@ -199,6 +199,43 @@ describe('GlobalExceptionFilter', () => {
     expectConflict('Email is already in use');
   });
 
+  it('should map P2002 to 409 naming the field from the driver adapter index name', () => {
+    filter.catch(
+      uniqueViolation({
+        modelName: 'User',
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'users_email_key' },
+            table: 'users',
+          },
+        },
+      }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Email is already in use');
+  });
+
+  it.each([
+    ['a composite index', 'users_tenantId_email_key', 'users'],
+    ['a custom index name', 'uniq_email', 'users'],
+    ['an index of another table', 'roles_name_key', 'users'],
+    ['a missing table', 'users_email_key', undefined],
+  ])(
+    'should use the generic 409 message for %s from the driver adapter',
+    (_case, index, table) => {
+      filter.catch(
+        uniqueViolation({
+          driverAdapterError: { cause: { constraint: { index }, table } },
+        }),
+        mockArgumentsHost,
+      );
+
+      expectConflict('Resource already exists');
+    },
+  );
+
   it('should map P2002 to 409 naming the field from meta.target', () => {
     filter.catch(uniqueViolation({ target: ['email'] }), mockArgumentsHost);
 

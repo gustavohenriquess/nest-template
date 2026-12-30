@@ -113,8 +113,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   }
 
   // Names only the violated fields (never the table or constraint). The PG
-  // driver adapter reports them under driverAdapterError; the classic
-  // engine uses meta.target
+  // driver adapter reports them under driverAdapterError (as the fields, or
+  // since Prisma 7.10 only as the index name); the classic engine uses
+  // meta.target
   private uniqueViolationMessage(
     error: Prisma.PrismaClientKnownRequestError,
   ): string {
@@ -122,12 +123,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       | {
           target?: unknown;
           driverAdapterError?: {
-            cause?: { constraint?: { fields?: unknown } };
+            cause?: {
+              table?: unknown;
+              constraint?: { fields?: unknown; index?: unknown };
+            };
           };
         }
       | undefined;
+    const cause = meta?.driverAdapterError?.cause;
     const fields =
-      meta?.driverAdapterError?.cause?.constraint?.fields ?? meta?.target;
+      cause?.constraint?.fields ??
+      this.fieldFromIndexName(cause?.table, cause?.constraint?.index) ??
+      meta?.target;
     // Only a single field is named (same wording as the use case checks,
     // e.g. "Email is already in use"); composite keys get the generic text
     if (
@@ -139,6 +146,23 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return `${field.charAt(0).toUpperCase()}${field.slice(1)} is already in use`;
     }
     return 'Resource already exists';
+  }
+
+  // Recovers the field from Prisma's default unique index name,
+  // "<table>_<field>_key". Composite keys ("<table>_<a>_<b>_key") and custom
+  // names are not recognized and fall back to the generic message
+  private fieldFromIndexName(
+    table: unknown,
+    index: unknown,
+  ): string[] | undefined {
+    if (typeof table !== 'string' || typeof index !== 'string') {
+      return undefined;
+    }
+    const prefix = `${table}_`;
+    const suffix = '_key';
+    if (!index.startsWith(prefix) || !index.endsWith(suffix)) return undefined;
+    const field = index.slice(prefix.length, -suffix.length);
+    return /^[A-Za-z][A-Za-z0-9]*$/.test(field) ? [field] : undefined;
   }
 
   private mapDomainErrorToStatus(error: DomainError): number {
