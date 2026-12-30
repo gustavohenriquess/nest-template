@@ -116,6 +116,15 @@ getProfile(@CurrentUser() user: UserSession) {
 
 `POST /api/v1/auth/login` does not check the email format: a malformed or unknown email gets the same generic `401` (`APP-100`, `Incorrect email or password`), and a blank email gets `400`.
 
+### Production Guards
+
+With `NODE_ENV=production` the app refuses to boot (environment validation in `src/core/config/env.schema.ts`) when:
+- `JWT_SECRET` has fewer than 32 characters or is a value published in the repository (`.env.example`, `test/.env.e2e`, CI);
+- `CLEANUP_API_KEY` or `HEALTH_API_KEY` is one of the example values;
+- `ALLOWED_ORIGINS` is unset, empty or contains `*`: list the allowed origins.
+
+`npx prisma db seed` creates `admin@admin.com` with `SEED_ADMIN_PASSWORD` (default `admin123`, for local development). With `NODE_ENV=production` it stops before connecting unless `SEED_ADMIN_PASSWORD` is set to something else.
+
 ## Session Revocation on Credential Change
 
 Changing a user's password or moving the user out of `ACTIVE` (`PATCH /api/v1/users/:id` with `password`, or `status` `INACTIVE`/`PENDING`) ends every session the user had: `UpdateUserUseCase` publishes `users.user.credentials-changed` after the update, and the Auth `UserCredentialsChangedListener` runs `LogoutAllUseCase` (blacklists each session's current `jti` and its `sid`, revokes the refresh tokens and the sessions). Old access and refresh tokens get `401` right away. If the revocation fails the request fails too, so the same `PATCH` can be retried. Deleting a user does the same through `users.user.deleted`.

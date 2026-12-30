@@ -1,0 +1,68 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
+import request from 'supertest';
+import { ConfigModule } from '@nestjs/config';
+import { validate } from '@/core/config/env.schema';
+
+// Debt 113: with NODE_ENV=production the app refuses to boot with the
+// example JWT secret and API keys or with CORS open to any origin.
+// ConfigModule reads process.env when AppModule is imported, so each case
+// sets it first
+const setEnv = (overrides: Record<string, string | undefined>) => {
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+};
+const bootWith = async (overrides: Record<string, string | undefined>) => {
+  setEnv(overrides);
+  // A fresh AppModule, which runs ConfigModule.forRoot with this env
+  vi.resetModules();
+  const { E2EHelper } = await import('./utils/e2e-helper.js');
+  return new E2EHelper();
+};
+
+describe('Production environment guards (e2e)', () => {
+  const original = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...original };
+  });
+
+  it('should refuse to boot with the example secrets and CORS *', async () => {
+    setEnv({
+      NODE_ENV: 'production',
+      // test/.env.e2e values, published in the repository
+      JWT_SECRET: 'e2e-secret-key-at-least-thirty-two-bytes',
+      CLEANUP_API_KEY: 'test-cleanup-api-key-123456',
+      HEALTH_API_KEY: 'test-health-api-key-123456',
+      ALLOWED_ORIGINS: undefined,
+    });
+
+    // The same call AppModule makes on import. Awaited here, so the rejection
+    // is handled instead of surfacing from the import as an unhandled one
+    await expect(
+      ConfigModule.forRoot({ validate, isGlobal: true }),
+    ).rejects.toThrow(
+      /JWT_SECRET[\s\S]*CLEANUP_API_KEY[\s\S]*HEALTH_API_KEY[\s\S]*ALLOWED_ORIGINS/,
+    );
+  });
+
+  it('should boot with a strong secret, own API keys and an origin list', async () => {
+    const helper = await bootWith({
+      NODE_ENV: 'production',
+      JWT_SECRET: 'a-production-only-secret-of-32-plus-chars',
+      CLEANUP_API_KEY: 'a-production-cleanup-key',
+      HEALTH_API_KEY: 'a-production-health-key',
+      ALLOWED_ORIGINS: 'https://app.example.com',
+    });
+    const app = await helper.bootstrap();
+    try {
+      const res = await request(app.getHttpServer() as never)
+        .get('/api/v1/health')
+        .expect(200);
+      expect(res.body.data.status).toBe('ok');
+    } finally {
+      await helper.teardown();
+    }
+  });
+});

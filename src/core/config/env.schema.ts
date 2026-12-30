@@ -28,6 +28,18 @@ const durationMsFromEnv = (defaultValue: string) =>
         DURATION_UNIT_MS[value.slice(-1) as keyof typeof DURATION_UNIT_MS],
     );
 
+// Published in .env.example, test/.env.e2e and CI: anyone can sign a JWT or
+// call the protected routes with them, so production refuses them
+const PUBLIC_EXAMPLE_SECRETS = new Set([
+  'my-super-secret-jwt-key-for-local-dev-123',
+  'e2e-secret-key-at-least-thirty-two-bytes',
+  'ci-secret-key-at-least-thirty-two-bytes',
+  'test-cleanup-api-key-123456',
+  'test-health-api-key-123456',
+]);
+// HS256 key: shorter falls to an offline brute force from any captured JWT
+const PRODUCTION_JWT_SECRET_MIN_LENGTH = 32;
+
 const envObjectSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'production', 'test'])
@@ -134,7 +146,46 @@ export const envSchema = envObjectSchema.superRefine((env, ctx) => {
         'GCP_PRIMARY_PROJECT_ID is required when PUBSUB_ENABLED, BIGQUERY_ENABLED or STORAGE_ENABLED is true',
     });
   }
+  if (env.NODE_ENV === 'production') {
+    refineProductionSecrets(env, ctx);
+  }
 });
+
+function refineProductionSecrets(
+  env: z.infer<typeof envObjectSchema>,
+  ctx: z.RefinementCtx,
+): void {
+  if (
+    env.JWT_SECRET.length < PRODUCTION_JWT_SECRET_MIN_LENGTH ||
+    PUBLIC_EXAMPLE_SECRETS.has(env.JWT_SECRET)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JWT_SECRET'],
+      message: `In production JWT_SECRET must have at least ${PRODUCTION_JWT_SECRET_MIN_LENGTH} characters and not be an example value`,
+    });
+  }
+  for (const key of ['CLEANUP_API_KEY', 'HEALTH_API_KEY'] as const) {
+    const value = env[key];
+    if (value && PUBLIC_EXAMPLE_SECRETS.has(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `In production ${key} must not be an example value`,
+      });
+    }
+  }
+  // corsOptions reads '*' or empty as any origin
+  const origins = env.ALLOWED_ORIGINS.split(',').map((item) => item.trim());
+  if (origins.some((item) => item === '*' || item === '')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALLOWED_ORIGINS'],
+      message:
+        "In production ALLOWED_ORIGINS must list the allowed origins; '*' lets any site call the API",
+    });
+  }
+}
 
 export type Env = z.infer<typeof envSchema>;
 

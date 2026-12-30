@@ -116,6 +116,15 @@ getProfile(@CurrentUser() user: UserSession) {
 
 `POST /api/v1/auth/login` não valida o formato do e-mail: e-mail mal formatado ou inexistente recebe o mesmo `401` genérico (`APP-100`, `Incorrect email or password`), e e-mail em branco recebe `400`.
 
+### Proteções de Produção
+
+Com `NODE_ENV=production` a aplicação não sobe (validação do ambiente em `src/core/config/env.schema.ts`) quando:
+- `JWT_SECRET` tem menos de 32 caracteres ou é um valor publicado no repositório (`.env.example`, `test/.env.e2e`, CI);
+- `CLEANUP_API_KEY` ou `HEALTH_API_KEY` é um dos valores de exemplo;
+- `ALLOWED_ORIGINS` está ausente, vazio ou contém `*`: liste as origens permitidas.
+
+`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor.
+
 ## Revogação de Sessões ao Trocar Credenciais
 
 Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`.

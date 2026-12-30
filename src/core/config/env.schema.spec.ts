@@ -224,4 +224,65 @@ describe('envSchema', () => {
       'Invalid environment variables',
     );
   });
+
+  describe('in production', () => {
+    const productionConfig = {
+      ...validConfig,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'a-production-secret-with-32-chars!',
+      ALLOWED_ORIGINS: 'https://app.example.com',
+      CLEANUP_API_KEY: 'a-production-cleanup-key',
+      HEALTH_API_KEY: 'a-production-health-key',
+    };
+
+    it('should accept a strong secret, own API keys and an origin list', () => {
+      expect(validate(productionConfig).NODE_ENV).toBe('production');
+      const withoutKeys: Record<string, unknown> = { ...productionConfig };
+      delete withoutKeys.CLEANUP_API_KEY;
+      delete withoutKeys.HEALTH_API_KEY;
+      expect(validate(withoutKeys).CLEANUP_API_KEY).toBeUndefined();
+    });
+
+    it.each([
+      ['shorter than 32 characters', 'only-31-characters-long-secret!'],
+      ['from .env.example', 'my-super-secret-jwt-key-for-local-dev-123'],
+      ['from test/.env.e2e', 'e2e-secret-key-at-least-thirty-two-bytes'],
+    ])('should refuse a JWT_SECRET %s', (_case, secret) => {
+      expect(() =>
+        validate({ ...productionConfig, JWT_SECRET: secret }),
+      ).toThrow('In production JWT_SECRET must have at least 32 characters');
+    });
+
+    it.each([
+      ['CLEANUP_API_KEY', 'test-cleanup-api-key-123456'],
+      ['HEALTH_API_KEY', 'test-health-api-key-123456'],
+    ])('should refuse the example %s', (key, value) => {
+      expect(() => validate({ ...productionConfig, [key]: value })).toThrow(
+        `In production ${key} must not be an example value`,
+      );
+    });
+
+    it.each([
+      ['unset (defaults to *)', undefined],
+      ['*', '*'],
+      ['empty', ''],
+      ['* among other origins', 'https://app.example.com, *'],
+    ])('should refuse ALLOWED_ORIGINS %s', (_case, origins) => {
+      expect(() =>
+        validate({ ...productionConfig, ALLOWED_ORIGINS: origins }),
+      ).toThrow('In production ALLOWED_ORIGINS must list the allowed origins');
+    });
+
+    it('should keep accepting the example values outside production', () => {
+      expect(
+        validate({
+          ...productionConfig,
+          NODE_ENV: 'development',
+          JWT_SECRET: 'my-super-secret-jwt-key-for-local-dev-123',
+          CLEANUP_API_KEY: 'test-cleanup-api-key-123456',
+          ALLOWED_ORIGINS: '*',
+        }).ALLOWED_ORIGINS,
+      ).toBe('*');
+    });
+  });
 });

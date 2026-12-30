@@ -13,6 +13,21 @@ dotenv.config();
  * It is executed when running `npx prisma db seed`.
  */
 
+// Default admin password for local development only
+const DEFAULT_ADMIN_PASSWORD = 'admin123';
+const adminPlainPassword =
+  process.env.SEED_ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+// Checked before connecting, so production never gets an admin with a
+// password everyone knows
+if (
+  process.env.NODE_ENV === 'production' &&
+  adminPlainPassword === DEFAULT_ADMIN_PASSWORD
+) {
+  throw new Error(
+    'Refusing to seed admin@admin.com with the default password in production: set SEED_ADMIN_PASSWORD',
+  );
+}
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error('DATABASE_URL environment variable is not set');
@@ -61,7 +76,7 @@ async function main() {
   console.log(`✅ Role seeded: ${adminRole.name}`);
 
   // 3. Create Admin User
-  const adminPassword = await argon2.hash('admin123'); // Default password
+  const adminPassword = await argon2.hash(adminPlainPassword);
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@admin.com' },
     update: {},
