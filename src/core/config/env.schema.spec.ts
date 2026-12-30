@@ -2,6 +2,8 @@ import { validate } from './env.schema';
 
 describe('envSchema', () => {
   const validConfig = {
+    // Unset NODE_ENV runs the production checks (see 'in production')
+    NODE_ENV: 'development',
     PORT: '3000',
     GCP_PRIMARY_PROJECT_ID: 'test-project',
     POSTGRES_USER: 'test-user',
@@ -201,6 +203,7 @@ describe('envSchema', () => {
 
   it('should not require POSTGRES_* or GCP_PRIMARY_PROJECT_ID when GCP is off', () => {
     const result = validate({
+      NODE_ENV: 'development',
       DATABASE_URL: 'postgresql://localhost:5432/test-db',
       JWT_SECRET: 'test-secret-key-that-is-long-enough',
     });
@@ -223,5 +226,113 @@ describe('envSchema', () => {
     expect(() => validate({ ...validConfig, NODE_ENV: 'staging' })).toThrow(
       'Invalid environment variables',
     );
+  });
+
+  it.each([
+    [undefined, false],
+    ['', false],
+    ['false', false],
+    ['FALSE', false],
+    ['true', true],
+    ['1', 1],
+    [' 2 ', 2],
+    ['loopback, 10.0.0.0/8', 'loopback, 10.0.0.0/8'],
+  ])('should parse TRUST_PROXY %p as %p', (value, expected) => {
+    expect(validate({ ...validConfig, TRUST_PROXY: value }).TRUST_PROXY).toBe(
+      expected,
+    );
+  });
+
+  describe('in production', () => {
+    const productionConfig = {
+      ...validConfig,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'a-production-secret-with-32-chars!',
+      ALLOWED_ORIGINS: 'https://app.example.com',
+      CLEANUP_API_KEY: 'a-production-cleanup-key',
+      HEALTH_API_KEY: 'a-production-health-key',
+    };
+
+    it('should accept a strong secret, own API keys and an origin list', () => {
+      expect(validate(productionConfig).NODE_ENV).toBe('production');
+      const withoutKeys: Record<string, unknown> = { ...productionConfig };
+      delete withoutKeys.CLEANUP_API_KEY;
+      delete withoutKeys.HEALTH_API_KEY;
+      expect(validate(withoutKeys).CLEANUP_API_KEY).toBeUndefined();
+    });
+
+    it.each([
+      ['shorter than 32 characters', 'only-31-characters-long-secret!'],
+      ['from .env.example', 'my-super-secret-jwt-key-for-local-dev-123'],
+      ['from test/.env.e2e', 'e2e-secret-key-at-least-thirty-two-bytes'],
+      ['of blank characters', ' '.repeat(40)],
+    ])('should refuse a JWT_SECRET %s', (_case, secret) => {
+      expect(() =>
+        validate({ ...productionConfig, JWT_SECRET: secret }),
+      ).toThrow(
+        'In production JWT_SECRET must have at least 32 non-blank characters',
+      );
+    });
+
+    it.each([
+      ['CLEANUP_API_KEY', 'test-cleanup-api-key-123456'],
+      ['HEALTH_API_KEY', 'test-health-api-key-123456'],
+    ])('should refuse the example %s', (key, value) => {
+      expect(() => validate({ ...productionConfig, [key]: value })).toThrow(
+        `In production ${key} must not be an example value`,
+      );
+    });
+
+    it.each([
+      ['unset (defaults to *)', undefined],
+      ['*', '*'],
+      ['empty', ''],
+      ['* among other origins', 'https://app.example.com, *'],
+      ['only commas', ' , '],
+    ])('should refuse ALLOWED_ORIGINS %s', (_case, origins) => {
+      expect(() =>
+        validate({ ...productionConfig, ALLOWED_ORIGINS: origins }),
+      ).toThrow('In production ALLOWED_ORIGINS must list the allowed origins');
+    });
+
+    it('should ignore a trailing comma in ALLOWED_ORIGINS', () => {
+      expect(
+        validate({
+          ...productionConfig,
+          ALLOWED_ORIGINS: 'https://app.example.com,',
+        }).ALLOWED_ORIGINS,
+      ).toBe('https://app.example.com,');
+    });
+
+    it('should run the checks when NODE_ENV is unset and say so', () => {
+      const unset: Record<string, unknown> = {
+        ...productionConfig,
+        JWT_SECRET: 'my-super-secret-jwt-key-for-local-dev-123',
+      };
+      delete unset.NODE_ENV;
+
+      expect(() => validate(unset)).toThrow(
+        /JWT_SECRET[\s\S]*NODE_ENV is unset, so the production checks ran/,
+      );
+    });
+
+    it('should default an unset NODE_ENV to development once the checks pass', () => {
+      const unset: Record<string, unknown> = { ...productionConfig };
+      delete unset.NODE_ENV;
+
+      expect(validate(unset).NODE_ENV).toBe('development');
+    });
+
+    it('should keep accepting the example values outside production', () => {
+      expect(
+        validate({
+          ...productionConfig,
+          NODE_ENV: 'development',
+          JWT_SECRET: 'my-super-secret-jwt-key-for-local-dev-123',
+          CLEANUP_API_KEY: 'test-cleanup-api-key-123456',
+          ALLOWED_ORIGINS: '*',
+        }).ALLOWED_ORIGINS,
+      ).toBe('*');
+    });
   });
 });

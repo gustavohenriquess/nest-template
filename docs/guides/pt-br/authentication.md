@@ -116,6 +116,21 @@ getProfile(@CurrentUser() user: UserSession) {
 
 `POST /api/v1/auth/login` não valida o formato do e-mail: e-mail mal formatado ou inexistente recebe o mesmo `401` genérico (`APP-100`, `Incorrect email or password`), e e-mail em branco recebe `400`.
 
+### Proteções de Produção
+
+Com `NODE_ENV=production`, ou com `NODE_ENV` ausente (só `development` ou `test` explícitos pulam as checagens), a aplicação não sobe (validação do ambiente em `src/core/config/env.schema.ts`) quando:
+- `JWT_SECRET` tem menos de 32 caracteres não brancos ou é um valor publicado no repositório (`.env.example`, `test/.env.e2e`, CI);
+- `CLEANUP_API_KEY` ou `HEALTH_API_KEY` é um dos valores de exemplo;
+- `ALLOWED_ORIGINS` está ausente, vazio ou contém `*`: liste as origens permitidas (itens vazios, como uma vírgula no fim, são ignorados).
+
+Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para rodar localmente.
+
+`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo aceita `admin123` e, se aceitar, recusa subir. Troque essa senha ou desative o usuário.
+
+## Revogação de Sessões ao Trocar Credenciais
+
+Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`. Reapresentar um refresh token de uma sessão revogada (logout, troca de senha, desativação, evicção) recebe `401` sem a cascata da detecção de reuso, então quem guarda um token antigo não consegue deslogar o usuário das sessões abertas depois; um token rotacionado reusado com a sessão ainda ativa continua revogando todas as sessões do usuário.
+
 ## Transporte do Refresh Token
 
 `POST /api/v1/auth/login` e `POST /api/v1/auth/refresh` gravam dois cookies `HttpOnly`: `accessToken` e `refreshToken` (este com `Path=/api/v1/auth`, então o navegador só o envia às rotas de auth).

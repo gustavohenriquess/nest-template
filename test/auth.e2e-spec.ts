@@ -694,17 +694,18 @@ describe('AuthController (e2e)', () => {
         .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
         .expect(200);
 
-      // Replaying Device A's revoked refresh token returns 401 (and triggers global reuse revocation per AUTH-MD-03)
+      // Replaying Device A's refresh token after its logout returns 401. The
+      // session is already revoked, so no reuse cascade (AUTH-MD-03 1a)
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
         .set('Cookie', refreshCookie(refreshTokenFrom(devA)))
         .expect(401);
 
-      // Device B's session is also invalidated after reuse of Device A's revoked refresh token
+      // Device B keeps working: an old token cannot log the user out elsewhere
       await request(app.getHttpServer() as never)
         .get('/api/v1/users')
         .set('Authorization', `Bearer ${devB.body.data.accessToken as string}`)
-        .expect(401);
+        .expect(200);
 
       // Logout Device C using only refreshToken (no accessToken)
       const devC = await request(app.getHttpServer() as never)

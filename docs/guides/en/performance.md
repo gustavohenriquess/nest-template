@@ -32,6 +32,22 @@ Add the following settings to your `.env` to customize the request rate limits:
 | `THROTTLE_TTL` | `number` | `60000` | The sliding window size in milliseconds (e.g., 60 seconds). |
 | `THROTTLE_LIMIT` | `number` | `10` | Maximum number of allowed requests for anonymous (unauthenticated) clients within the TTL. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Maximum number of allowed requests for authenticated clients within the TTL. |
+| `TRUST_PROXY` | `string` | `false` | Express `trust proxy`. Off, `X-Forwarded-For` is ignored and the client is the TCP peer. See [Behind a proxy](#behind-a-proxy-trust_proxy). |
+
+### Behind a proxy (`TRUST_PROXY`)
+
+Behind a load balancer (Cloud Run, GCLB, nginx) the TCP peer is the proxy, so without `TRUST_PROXY` every anonymous client shares one `THROTTLE_LIMIT` bucket (a handful of failed logins blocks the login for everybody) and `sessions.ipAddress` and `login_audits.ipAddress` store the proxy address. `TRUST_PROXY` sets Express `trust proxy` (`applyTrustProxy` in `src/core/bootstrap/http-options.ts`, used by `main.ts` and the e2e helper), and `req.ip` becomes the client read from `X-Forwarded-For`:
+
+| Value | Meaning |
+| :--- | :--- |
+| unset, empty or `false` (default) | `X-Forwarded-For` is ignored. Use it when nothing sits in front of the app. |
+| a number, e.g. `1` | Trust that many proxy hops, counted from the app. Set it to the exact number of proxies you run. |
+| a list, e.g. `loopback, 10.0.0.0/8` | Trust only these addresses or subnets (Express names: `loopback`, `linklocal`, `uniquelocal`). |
+| `true` | Trust every hop: the leftmost `X-Forwarded-For` entry wins, which any client can forge. Avoid it. |
+
+A value higher than the real number of proxies, or `true`, lets a client pick its own IP (and its own rate-limit bucket) by sending `X-Forwarded-For`. `test/trust-proxy.e2e-spec.ts` covers both modes.
+
+> **Security:** Express resolves the address with `proxy-addr`, which before 2.0.8 is vulnerable to IP spoofing with a trusted subnet and IPv4-mapped IPv6 addresses (GHSA-jqcg-44mw-7w3h). The hop count (a number) does not go through that subnet matching; update `proxy-addr` (debt 111) before using the list form.
 
 ### 🚀 Dual-Limit Strategy
 
@@ -40,7 +56,7 @@ The `CustomThrottlerGuard` dynamically detects the authentication status of the 
 1. **Anonymous / Public Client Limit (`global`)**
    - Applies when the request does not include a valid JWT token.
    - **Limit**: Defined by `THROTTLE_LIMIT` (default: 10 requests / min).
-   - **Tracking**: Tracked by the client's IP address.
+   - **Tracking**: Tracked by the client's IP address (`req.ip`; behind a proxy it needs `TRUST_PROXY`).
 
 2. **Authenticated Client Limit (`authenticated`)**
    - Applies when the request includes a valid, non-revoked JWT (`Bearer` header or `accessToken` cookie).

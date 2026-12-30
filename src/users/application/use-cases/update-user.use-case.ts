@@ -11,6 +11,11 @@ import {
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 import { Email } from '@/users/domain/value-objects/email';
+import { UserCredentialsChangedEvent } from '@/users/domain/events/user-credentials-changed.event';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
 
 export interface UpdateUserInput {
   name?: string;
@@ -27,6 +32,8 @@ export class UpdateUserUseCase {
     private readonly userRepository: UserRepository,
     @Inject(PASSWORD_HASHER)
     private readonly passwordHasher: PasswordHasher,
+    @Inject(EVENT_PUBLISHER)
+    private readonly eventPublisher: EventPublisher,
     @InjectPinoLogger(UpdateUserUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -64,6 +71,16 @@ export class UpdateUserUseCase {
         input.avatarUrl !== undefined ? input.avatarUrl : user.avatarUrl,
       status: (input.status as UserStatus) ?? user.status,
     });
+
+    // After the update, so the old password can no longer open a session
+    // that would outlive the revocation
+    if (
+      hashedPassword ||
+      (input.status !== undefined &&
+        (input.status as UserStatus) !== UserStatus.ACTIVE)
+    ) {
+      await this.eventPublisher.publish(new UserCredentialsChangedEvent(id));
+    }
 
     return updatedUser;
   }

@@ -82,6 +82,26 @@ export class RefreshTokenUseCase {
       storedToken.rotatedAt >= rotatedSince;
 
     if (storedToken.isRevoked && !withinReuseInterval) {
+      // Logout, a password change, a deactivation or an eviction revoked the
+      // session with its tokens: the family is already dead, so a replay only
+      // gets 401. Revoking every session here would let whoever holds an old
+      // token log the user out of the sessions opened after it
+      const tokenSession = storedToken.sessionId
+        ? await this.sessionRepository.findById(storedToken.sessionId)
+        : null;
+      if (storedToken.sessionId && !tokenSession?.isActive) {
+        // warn: an old token replayed is still a sign of compromise
+        this.logger.warn(
+          {
+            userId: storedToken.userId,
+            tokenId: storedToken.id.toString(),
+            sessionId: storedToken.sessionId,
+          },
+          'Revoked refresh token of a revoked session presented; no reuse cascade',
+        );
+        throw new UnauthorizedError('Refresh token has been revoked');
+      }
+
       const activeSessions = await this.sessionRepository.findActiveByUserId(
         storedToken.userId,
       );

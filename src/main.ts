@@ -12,7 +12,11 @@ import {
   createExitAfterFlush,
   exitOnFatalErrors,
 } from '@/core/bootstrap/exit-after-flush';
-import { corsOptions, listenPort } from '@/core/bootstrap/http-options';
+import {
+  applyTrustProxy,
+  corsOptions,
+  listenPort,
+} from '@/core/bootstrap/http-options';
 import { setupSwagger } from '@/core/bootstrap/swagger';
 
 async function bootstrap() {
@@ -29,6 +33,7 @@ async function bootstrap() {
   app.useLogger(logger);
 
   const configService = app.get(ConfigService);
+  applyTrustProxy(app, configService.get('TRUST_PROXY'));
   app.enableCors(corsOptions(configService.get<string>('ALLOWED_ORIGINS')));
 
   app.setGlobalPrefix('api');
