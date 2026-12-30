@@ -109,7 +109,16 @@ E-mails are stored trimmed and in lower case (`normalizeEmail` in the `Email` va
 auth.users has e-mails that differ only in case or surrounding spaces: ana@example.com (Ana@example.com, ana@example.com)
 ```
 
-Merge or rename those accounts and run `migrate deploy` again. Otherwise it lowercases the stored e-mails, so an account saved as `Ana@Example.com` keeps logging in with any case.
+Prisma records the failed migration, and until it is marked as rolled back every `migrate deploy` stops with `P3009`. The collision check runs before any change, so the data is untouched. To recover:
+
+1. Merge or rename the listed accounts.
+2. Mark the failed attempt as rolled back:
+   ```bash
+   npx prisma migrate resolve --rolled-back 20261230120000_users_email_case_insensitive
+   ```
+3. Run `npx prisma migrate deploy` again.
+
+Without collisions it lowercases the stored e-mails, so an account saved as `Ana@Example.com` keeps logging in with any case.
 
 ## E2E Testing with Prisma
 We use an isolated database environment for E2E tests to avoid corrupting development data.

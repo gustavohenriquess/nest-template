@@ -109,7 +109,16 @@ Os e-mails são guardados sem espaços nas pontas e em minúsculas (`normalizeEm
 auth.users has e-mails that differ only in case or surrounding spaces: ana@example.com (Ana@example.com, ana@example.com)
 ```
 
-Junte ou renomeie essas contas e rode o `migrate deploy` de novo. Sem colisões, ela passa os e-mails guardados para minúsculas, então uma conta salva como `Ana@Example.com` continua logando com qualquer caixa.
+O Prisma registra a migration que falhou e, até ela ser marcada como revertida, todo `migrate deploy` para com `P3009`. A checagem de colisões roda antes de qualquer alteração, então os dados ficam intactos. Para recuperar:
+
+1. Junte ou renomeie as contas listadas.
+2. Marque a tentativa que falhou como revertida:
+   ```bash
+   npx prisma migrate resolve --rolled-back 20261230120000_users_email_case_insensitive
+   ```
+3. Rode `npx prisma migrate deploy` de novo.
+
+Sem colisões, ela passa os e-mails guardados para minúsculas, então uma conta salva como `Ana@Example.com` continua logando com qualquer caixa.
 
 ## Testes E2E com Prisma
 Nós usamos um ambiente de banco de dados isolado para testes E2E, a fim de evitar corromper os dados de desenvolvimento.
