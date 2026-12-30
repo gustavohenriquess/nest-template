@@ -33,3 +33,7 @@ jobs:
   e2e:
     needs: setup
     uses: ./.github/workflows/_e2e-tests.yml
+
+  docker:
+    needs: setup
+    uses: ./.github/workflows/_docker.yml

@@ -32,16 +32,31 @@ RUN npm prune --omit=dev
 # so it cannot migrate; its prisma CLI and dotenv are only transitive
 # dependencies (of @prisma/client and @nestjs/config). Run it with DATABASE_URL before
 # rolling out a new production image; see docs/guides/en/prisma-database.md
+# Only the prisma CLI and dotenv (read by prisma.config.ts), at the versions in
+# package-lock.json and with the same overrides, instead of every dependency
+FROM node:24-alpine AS migrate-deps
+
+WORKDIR /deps
+
+COPY package.json package-lock.json ./
+
+RUN node -e "const lock = require('./package-lock.json').packages; \
+  const version = (name) => lock['node_modules/' + name].version; \
+  require('fs').writeFileSync('package.json', JSON.stringify({ private: true, \
+    dependencies: { prisma: version('prisma'), dotenv: version('dotenv') }, \
+    overrides: require('./package.json').overrides }));" \
+  && rm package-lock.json \
+  && npm install --omit=dev --no-audit --no-fund
+
 FROM node:24-alpine AS migrate
 
 ENV NODE_ENV=production
 
 WORKDIR /app
 
-COPY --chown=node:node --from=development /app/package*.json ./
-COPY --chown=node:node --from=development /app/node_modules ./node_modules
-COPY --chown=node:node --from=development /app/prisma ./prisma
-COPY --chown=node:node --from=development /app/prisma.config.ts ./
+COPY --chown=node:node --from=migrate-deps /deps/node_modules ./node_modules
+COPY --chown=node:node prisma ./prisma
+COPY --chown=node:node prisma.config.ts ./
 
 USER node
 

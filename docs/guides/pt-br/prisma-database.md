@@ -40,7 +40,7 @@ Para enviar alterações de forma segura em ambiente de desenvolvimento:
 npx prisma migrate dev --name <nome-da-migracao>
 ```
 
-Para deploy em produção, rode `prisma migrate deploy` antes de subir a nova imagem da app. A imagem de produção não consegue: ela não tem o `prisma.config.ts`, de onde o Prisma 7 lê o caminho do schema e a URL do datasource, então o `prisma migrate deploy` nela falha com `Could not find Prisma Schema` (e, com `--schema`, `The datasource.url property is required`). O CLI do prisma e o `dotenv` só estão lá como dependências transitivas (do `@prisma/client` e do `@nestjs/config`), então não conte com eles. Por isso o `Dockerfile` tem um target `migrate`, construído do mesmo commit. Ele aplica as migrations pendentes e sai (com 0 também quando não há nada a aplicar):
+Para deploy em produção, rode `prisma migrate deploy` antes de subir a nova imagem da app. A imagem de produção não consegue: ela não tem o `prisma.config.ts`, de onde o Prisma 7 lê o caminho do schema e a URL do datasource, então o `prisma migrate deploy` nela falha com `Could not find Prisma Schema` (e, com `--schema`, `The datasource.url property is required`). O CLI do prisma e o `dotenv` só estão lá como dependências transitivas (do `@prisma/client` e do `@nestjs/config`), então não conte com eles. Por isso o `Dockerfile` tem um target `migrate`, construído do mesmo commit, só com o CLI do prisma e o `dotenv` (as versões do `package-lock.json`, com os mesmos overrides) além de `prisma/` e `prisma.config.ts`. Ele aplica as migrations pendentes e sai (com 0 também quando não há nada a aplicar):
 ```bash
 docker build --target migrate -t my-api-migrate .
 docker run --rm -e DATABASE_URL='postgresql://user:pass@host:5432/db?schema=public' my-api-migrate
