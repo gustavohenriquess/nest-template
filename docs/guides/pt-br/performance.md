@@ -32,6 +32,22 @@ Adicione as seguintes definições no seu arquivo `.env` para customizar as taxa
 | `THROTTLE_TTL` | `number` | `60000` | O tamanho da janela de tempo em milissegundos (ex: 60 segundos). |
 | `THROTTLE_LIMIT` | `number` | `10` | Quantidade máxima de requisições permitidas para clientes anônimos (não autenticados) dentro da janela de tempo. |
 | `THROTTLE_LIMIT_AUTHENTICATED` | `number` | `500` | Quantidade máxima de requisições permitidas para clientes autenticados dentro da janela de tempo. |
+| `TRUST_PROXY` | `string` | `false` | `trust proxy` do Express. Desligado, o `X-Forwarded-For` é ignorado e o cliente é o peer TCP. Veja [Atrás de um proxy](#atrás-de-um-proxy-trust_proxy). |
+
+### Atrás de um proxy (`TRUST_PROXY`)
+
+Atrás de um load balancer (Cloud Run, GCLB, nginx) o peer TCP é o proxy. Sem `TRUST_PROXY`, todo cliente anônimo divide o mesmo balde de `THROTTLE_LIMIT` (algumas tentativas de login erradas bloqueiam o login de todo mundo), e `sessions.ipAddress` e `login_audits.ipAddress` gravam o endereço do proxy. `TRUST_PROXY` define o `trust proxy` do Express (`applyTrustProxy` em `src/core/bootstrap/http-options.ts`, usado pelo `main.ts` e pelo helper de e2e), e o `req.ip` passa a ser o cliente lido do `X-Forwarded-For`:
+
+| Valor | Significado |
+| :--- | :--- |
+| ausente, vazio ou `false` (padrão) | `X-Forwarded-For` é ignorado. Use quando nada fica na frente da aplicação. |
+| um número, ex.: `1` | Confia nesse número de proxies, contados a partir da aplicação. Use o número exato de proxies que você tem. |
+| uma lista, ex.: `loopback, 10.0.0.0/8` | Confia só nesses endereços ou sub-redes (nomes do Express: `loopback`, `linklocal`, `uniquelocal`). |
+| `true` | Confia em todos os saltos: vale a entrada mais à esquerda do `X-Forwarded-For`, que qualquer cliente forja. Evite. |
+
+Um valor maior que o número real de proxies, ou `true`, deixa o cliente escolher o próprio IP (e o próprio balde de rate limit) enviando `X-Forwarded-For`. O `test/trust-proxy.e2e-spec.ts` cobre os dois modos.
+
+> **Segurança:** o Express resolve o endereço com o `proxy-addr`, que antes da 2.0.8 é vulnerável a spoofing de IP com sub-rede confiável e endereços IPv6 mapeados de IPv4 (GHSA-jqcg-44mw-7w3h). O número de saltos não passa por essa comparação de sub-rede; atualize o `proxy-addr` (débito 111) antes de usar a forma com lista.
 
 ### 🚀 Estratégia de Limite Duplo
 
@@ -40,7 +56,7 @@ O `CustomThrottlerGuard` detecta dinamicamente o status de autenticação da req
 1. **Limite para Clientes Anônimos / Públicos (`global`)**
    - Aplica-se quando a requisição não inclui um token JWT válido.
    - **Limite**: Definido por `THROTTLE_LIMIT` (padrão: 10 requisições / min).
-   - **Rastreabilidade**: Controlado através do endereço de IP do cliente.
+   - **Rastreabilidade**: Controlado através do endereço de IP do cliente (`req.ip`; atrás de um proxy depende de `TRUST_PROXY`).
 
 2. **Limite para Clientes Autenticados (`authenticated`)**
    - Aplica-se quando a requisição inclui um JWT válido e não revogado (cabeçalho `Bearer` ou cookie `accessToken`).

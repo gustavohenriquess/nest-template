@@ -49,6 +49,19 @@ const envObjectSchema = z.object({
   // CORS Configuration
   ALLOWED_ORIGINS: z.string().default('*'),
 
+  // Express 'trust proxy': unset or 'false' ignores X-Forwarded-For; a number
+  // trusts that many hops; any other value is a comma separated list of
+  // addresses or subnets (e.g. 'loopback, 10.0.0.0/8'); 'true' trusts any hop
+  TRUST_PROXY: z
+    .string()
+    .trim()
+    .default('false')
+    .transform((value): boolean | number | string => {
+      if (value === '' || value.toLowerCase() === 'false') return false;
+      if (value.toLowerCase() === 'true') return true;
+      return /^\d+$/.test(value) ? Number(value) : value;
+    }),
+
   // Auth / Security
   JWT_SECRET: z
     .string()

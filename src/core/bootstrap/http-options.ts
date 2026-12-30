@@ -1,3 +1,4 @@
+import { type INestApplication } from '@nestjs/common';
 import { type CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 
 const DEFAULT_PORT = 3000;
@@ -20,4 +21,19 @@ export function corsOptions(allowedOrigins: string | undefined): CorsOptions {
 
 export function listenPort(port: number | undefined): number {
   return port ?? DEFAULT_PORT;
+}
+
+/**
+ * Express 'trust proxy' from TRUST_PROXY, so req.ip (throttler tracker,
+ * sessions and login_audits) is the client behind the load balancer and not
+ * the proxy. False (the default) ignores X-Forwarded-For.
+ */
+export function applyTrustProxy(
+  app: INestApplication,
+  trustProxy: boolean | number | string | undefined,
+): void {
+  const express = app.getHttpAdapter().getInstance() as {
+    set(setting: string, value: unknown): void;
+  };
+  express.set('trust proxy', trustProxy ?? false);
 }

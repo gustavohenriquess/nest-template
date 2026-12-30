@@ -225,6 +225,21 @@ describe('envSchema', () => {
     );
   });
 
+  it.each([
+    [undefined, false],
+    ['', false],
+    ['false', false],
+    ['FALSE', false],
+    ['true', true],
+    ['1', 1],
+    [' 2 ', 2],
+    ['loopback, 10.0.0.0/8', 'loopback, 10.0.0.0/8'],
+  ])('should parse TRUST_PROXY %p as %p', (value, expected) => {
+    expect(validate({ ...validConfig, TRUST_PROXY: value }).TRUST_PROXY).toBe(
+      expected,
+    );
+  });
+
   describe('in production', () => {
     const productionConfig = {
       ...validConfig,
