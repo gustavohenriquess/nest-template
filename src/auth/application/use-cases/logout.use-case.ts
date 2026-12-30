@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   BLACKLIST_REPOSITORY,
@@ -14,6 +13,10 @@ import {
 } from '@/auth/domain/repositories';
 import { UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
+import {
+  ACCESS_TOKEN_CODEC,
+  type AccessTokenCodec,
+} from '@/auth/application/ports/access-token-codec.port';
 import {
   AUTH_TOKEN_TTL,
   type AuthTokenTtl,
@@ -44,7 +47,8 @@ export class LogoutUseCase {
     private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(SESSION_REPOSITORY)
     private readonly sessionRepository: SessionRepository,
-    private readonly jwtService: JwtService,
+    @Inject(ACCESS_TOKEN_CODEC)
+    private readonly accessTokenCodec: AccessTokenCodec,
     @InjectPinoLogger(LogoutUseCase.name)
     private readonly logger: PinoLogger,
     @Inject(AUTH_TOKEN_TTL)
@@ -68,9 +72,7 @@ export class LogoutUseCase {
     }
 
     try {
-      const payload = this.jwtService.verify<Record<string, unknown>>(
-        input.accessToken,
-      );
+      const payload = this.accessTokenCodec.verify(input.accessToken);
       if (typeof payload.jti !== 'string') {
         return null;
       }

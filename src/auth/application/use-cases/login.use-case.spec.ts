@@ -9,7 +9,10 @@ import {
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
-import { JwtService } from '@nestjs/jwt';
+import {
+  ACCESS_TOKEN_CODEC,
+  type AccessTokenCodec,
+} from '@/auth/application/ports/access-token-codec.port';
 import { ConfigService } from '@nestjs/config';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import {
@@ -66,7 +69,7 @@ describe('LoginUseCase', () => {
   let passwordHasher: Mocked<PasswordHasher>;
   let refreshTokenRepository: Mocked<RefreshTokenRepository>;
   let sessionRepository: Mocked<SessionRepository>;
-  let jwtService: Mocked<JwtService>;
+  let jwtService: Mocked<AccessTokenCodec>;
   let configService: Mocked<ConfigService>;
   let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<PinoLogger>;
@@ -120,7 +123,7 @@ describe('LoginUseCase', () => {
           },
         },
         {
-          provide: JwtService,
+          provide: ACCESS_TOKEN_CODEC,
           useValue: {
             sign: vi.fn(),
             decode: vi.fn(),
@@ -155,7 +158,7 @@ describe('LoginUseCase', () => {
     passwordHasher = module.get(PASSWORD_HASHER);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
     sessionRepository = module.get(SESSION_REPOSITORY);
-    jwtService = module.get(JwtService);
+    jwtService = module.get(ACCESS_TOKEN_CODEC);
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
     logger = module.get(getLoggerToken(LoginUseCase.name));
@@ -247,10 +250,7 @@ describe('LoginUseCase', () => {
       'password123',
     );
 
-    const signedPayload = jwtService.sign.mock.calls[0][0] as Record<
-      string,
-      unknown
-    >;
+    const signedPayload = jwtService.sign.mock.calls[0][0];
     expect(signedPayload).toEqual(
       expect.objectContaining({
         sub: 'user-id-1',

@@ -1,11 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   CLEANABLE_TOKEN_REPOSITORIES,
   type CleanableRepository,
 } from '@/auth/domain/repositories';
-import { CacheService, RELEASE_LOCK_SCRIPT } from '@/core/cache/cache.service';
+import {
+  DISTRIBUTED_LOCK,
+  type DistributedLock,
+} from '@/core/interfaces/distributed-lock.interface';
 
 const LOCK_KEY = 'lock:auth-token-cleanup';
 // Longer than a normal run; if a replica dies holding it, it frees itself.
@@ -22,11 +24,15 @@ export class AuthCleanupService {
     @Inject(CLEANABLE_TOKEN_REPOSITORIES)
     private readonly cleanableRepositories: CleanableRepository[] = [],
     @Optional()
-    private readonly cacheService?: CacheService,
+    @Inject(DISTRIBUTED_LOCK)
+    private readonly lock?: DistributedLock,
   ) {}
 
   async runCleanup(): Promise<number> {
-    const lockToken = await this.acquireLock();
+    // null: no lock store, or it failed. Cleanup is idempotent, so running
+    // without the lock beats not running
+    const lockToken =
+      (await this.lock?.acquireLock(LOCK_KEY, LOCK_TTL_MS)) ?? null;
     if (lockToken === false) {
       this.logger.info(
         'Auth token cleanup skipped: another instance holds the lock',
@@ -37,7 +43,9 @@ export class AuthCleanupService {
     try {
       return await this.cleanAll();
     } finally {
-      await this.releaseLock(lockToken);
+      if (lockToken !== null) {
+        await this.lock!.releaseLock(LOCK_KEY, lockToken);
+      }
     }
   }
 
@@ -74,43 +82,5 @@ export class AuthCleanupService {
       throw firstError;
     }
     return deletedCount;
-  }
-
-  // Returns the lock token, null when there is no Redis (single instance, no
-  // lock needed) or false when another instance holds the lock
-  private async acquireLock(): Promise<string | null | false> {
-    const redis = this.cacheService?.getClient();
-    if (!redis) {
-      return null;
-    }
-
-    const token = randomUUID();
-    try {
-      const result = await redis.set(LOCK_KEY, token, 'PX', LOCK_TTL_MS, 'NX');
-      return result === 'OK' ? token : false;
-    } catch (error) {
-      // Cleanup is idempotent, so running without the lock beats not running
-      this.logger.warn(
-        { err: error },
-        'Auth token cleanup lock unavailable, running without it',
-      );
-      return null;
-    }
-  }
-
-  private async releaseLock(token: string | null): Promise<void> {
-    const redis = this.cacheService?.getClient();
-    if (!redis || token === null) {
-      return;
-    }
-
-    try {
-      await redis.eval(RELEASE_LOCK_SCRIPT, 1, LOCK_KEY, token);
-    } catch (error) {
-      this.logger.warn(
-        { err: error },
-        'Failed to release auth token cleanup lock; it expires on its TTL',
-      );
-    }
   }
 }

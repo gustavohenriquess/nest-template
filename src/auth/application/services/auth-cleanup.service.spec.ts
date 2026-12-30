@@ -1,8 +1,8 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
+/* eslint-disable @typescript-eslint/unbound-method */
 import type { Mocked } from 'vitest';
 import { type CleanableRepository } from '@/auth/domain/repositories';
 import { type PinoLogger } from 'nestjs-pino';
-import { type CacheService } from '@/core/cache/cache.service';
+import { type DistributedLock } from '@/core/interfaces/distributed-lock.interface';
 import { AuthCleanupService } from './auth-cleanup.service';
 
 // Only the logger methods the service calls
@@ -110,119 +110,87 @@ describe('AuthCleanupService', () => {
   });
 
   describe('distributed lock', () => {
-    const makeCache = (redis: unknown) =>
-      ({ getClient: () => redis }) as unknown as CacheService;
+    const makeLock = (token: string | false | null) => ({
+      acquireLock: vi
+        .fn<DistributedLock['acquireLock']>()
+        .mockResolvedValue(token),
+      releaseLock: vi
+        .fn<DistributedLock['releaseLock']>()
+        .mockResolvedValue(undefined),
+    });
 
-    it('should take the lock with SET NX PX, run, and release it', async () => {
-      const redis = {
-        set: vi.fn().mockResolvedValue('OK'),
-        eval: vi.fn().mockResolvedValue(1),
-      };
+    it('should take the lock, run, and release it', async () => {
+      const lock = makeLock('lock-token');
       const repo: CleanableRepository = {
         cleanupExpired: vi.fn().mockResolvedValue(2),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
         [repo],
-        makeCache(redis),
+        lock,
       );
 
       await expect(service.runCleanup()).resolves.toBe(2);
 
-      expect(redis.set).toHaveBeenCalledWith(
+      expect(lock.acquireLock).toHaveBeenCalledWith(
         'lock:auth-token-cleanup',
-        expect.any(String),
-        'PX',
         600000,
-        'NX',
       );
-      const token = redis.set.mock.calls[0][1];
-      expect(redis.eval).toHaveBeenCalledWith(
-        expect.any(String),
-        1,
+      expect(lock.releaseLock).toHaveBeenCalledWith(
         'lock:auth-token-cleanup',
-        token,
+        'lock-token',
       );
     });
 
     it('should skip the run when another instance holds the lock', async () => {
-      const redis = { set: vi.fn().mockResolvedValue(null), eval: vi.fn() };
+      const lock = makeLock(false);
       const repo: CleanableRepository = { cleanupExpired: vi.fn() };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
         [repo],
-        makeCache(redis),
+        lock,
       );
 
       await expect(service.runCleanup()).resolves.toBe(0);
       expect(repo.cleanupExpired).not.toHaveBeenCalled();
-      expect(redis.eval).not.toHaveBeenCalled();
+      expect(lock.releaseLock).not.toHaveBeenCalled();
     });
 
     it('should release the lock even when cleanup fails', async () => {
-      const redis = {
-        set: vi.fn().mockResolvedValue('OK'),
-        eval: vi.fn().mockResolvedValue(1),
-      };
+      const lock = makeLock('lock-token');
       const repo: CleanableRepository = {
         cleanupExpired: vi.fn().mockRejectedValue(new Error('boom')),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
         [repo],
-        makeCache(redis),
+        lock,
       );
 
       await expect(service.runCleanup()).rejects.toThrow('boom');
-      expect(redis.eval).toHaveBeenCalledTimes(1);
+      expect(lock.releaseLock).toHaveBeenCalledTimes(1);
     });
 
-    it('should run without the lock when Redis fails to take it', async () => {
-      const redis = {
-        set: vi.fn().mockRejectedValue(new Error('redis down')),
-        eval: vi.fn(),
-      };
+    it('should run without the lock when the store has none to give', async () => {
+      const lock = makeLock(null);
       const repo: CleanableRepository = {
         cleanupExpired: vi.fn().mockResolvedValue(1),
       };
       const service = new AuthCleanupService(
         asPinoLogger(logger),
         [repo],
-        makeCache(redis),
+        lock,
       );
 
       await expect(service.runCleanup()).resolves.toBe(1);
-      expect(logger.warn).toHaveBeenCalled();
-      expect(redis.eval).not.toHaveBeenCalled();
+      expect(lock.releaseLock).not.toHaveBeenCalled();
     });
 
-    it('should log and move on when releasing the lock fails', async () => {
-      const redis = {
-        set: vi.fn().mockResolvedValue('OK'),
-        eval: vi.fn().mockRejectedValue(new Error('redis down')),
-      };
-      const service = new AuthCleanupService(
-        asPinoLogger(logger),
-        [],
-        makeCache(redis),
-      );
-
-      await expect(service.runCleanup()).resolves.toBe(0);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.anything(),
-        'Failed to release auth token cleanup lock; it expires on its TTL',
-      );
-    });
-
-    it('should run without a lock when cache is disabled', async () => {
+    it('should run without a lock when there is no lock provider', async () => {
       const repo: CleanableRepository = {
         cleanupExpired: vi.fn().mockResolvedValue(3),
       };
-      const service = new AuthCleanupService(
-        asPinoLogger(logger),
-        [repo],
-        makeCache(undefined),
-      );
+      const service = new AuthCleanupService(asPinoLogger(logger), [repo]);
 
       await expect(service.runCleanup()).resolves.toBe(3);
     });

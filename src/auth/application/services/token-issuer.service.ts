@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
 import {
   REFRESH_TOKEN_REPOSITORY,
@@ -9,6 +8,10 @@ import {
   type RefreshTokenRotationInput,
 } from '@/auth/domain/repositories';
 import { User } from '@/users/domain/entities/user.entity';
+import {
+  ACCESS_TOKEN_CODEC,
+  type AccessTokenCodec,
+} from '@/auth/application/ports/access-token-codec.port';
 import {
   AUTH_TOKEN_TTL,
   type AuthTokenTtl,
@@ -50,7 +53,8 @@ function setByPath(
 @Injectable()
 export class TokenIssuerService {
   constructor(
-    private readonly jwtService: JwtService,
+    @Inject(ACCESS_TOKEN_CODEC)
+    private readonly accessTokenCodec: AccessTokenCodec,
     private readonly configService: ConfigService,
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshTokenRepository: RefreshTokenRepository,
@@ -101,10 +105,8 @@ export class TokenIssuerService {
     setByPath(payload, rolesPath, roleNames);
     setByPath(payload, permissionsPath, allPermissions);
 
-    const accessToken = this.jwtService.sign(payload);
-    const decoded = this.jwtService.decode<{ exp?: number } | null>(
-      accessToken,
-    );
+    const accessToken = this.accessTokenCodec.sign(payload);
+    const decoded = this.accessTokenCodec.decode<{ exp?: number }>(accessToken);
     const accessTokenExpiresAt = decoded?.exp
       ? new Date(decoded.exp * 1000)
       : new Date(Date.now() + this.tokenTtl.accessTokenMs);

@@ -17,6 +17,8 @@ import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/pr
 import { JwtStrategy } from '@/auth/infrastructure/strategies/jwt.strategy';
 import { JwtAccessTokenVerifier } from '@/auth/infrastructure/strategies/jwt-access-token.verifier';
 import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verifier.interface';
+import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.port';
+import { JwtAccessTokenCodec } from '@/auth/infrastructure/tokens/jwt-access-token.codec';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
@@ -59,6 +61,7 @@ import {
     authTokenTtlProvider,
     JwtStrategy,
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
+    { provide: ACCESS_TOKEN_CODEC, useClass: JwtAccessTokenCodec },
     TokenIssuerService,
     LoginUseCase,
     RefreshTokenUseCase,
