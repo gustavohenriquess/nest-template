@@ -164,6 +164,42 @@ describe('Session revocation on credential change (e2e)', () => {
       .expect(401);
   });
 
+  // Debt 138: every session is already revoked, so the response also clears
+  // the cookies, as the logout does
+  it('should clear the auth cookies when users change their own password', async () => {
+    const self = await createUser('self@revocation.test', 'Self12345', true);
+    const selfLogin = await login('self@revocation.test', 'Self12345');
+
+    const res = await http()
+      .patch(`/api/v1/users/${self.id}`)
+      .set('Authorization', `Bearer ${selfLogin.body.data.accessToken}`)
+      .send({ password: 'Self67890' })
+      .expect(200);
+
+    const cleared = (
+      (res.headers['set-cookie'] ?? []) as unknown as string[]
+    ).filter((c) => c.includes('Expires=Thu, 01 Jan 1970'));
+    expect(cleared).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^accessToken=;.*Path=\//),
+        expect.stringMatching(/^refreshToken=;.*Path=\/api\/v1\/auth/),
+        expect.stringMatching(/^refreshToken=;.*Path=\/;/),
+      ]),
+    );
+  });
+
+  it('should keep the cookies when an admin changes another user password', async () => {
+    const other = await createUser('other@revocation.test', 'Other12345');
+
+    const res = await http()
+      .patch(`/api/v1/users/${other.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ password: 'Other67890' })
+      .expect(200);
+
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
   it('should keep the sessions when only the name changes', async () => {
     const user = await createUser('rename@revocation.test', 'Rename123');
     const accessToken = (await login('rename@revocation.test', 'Rename123'))
