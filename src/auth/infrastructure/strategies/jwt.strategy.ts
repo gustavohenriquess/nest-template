@@ -30,18 +30,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   // This method is called after the JWT signature is successfully verified.
   async validate(payload: Record<string, any>): Promise<UserSession> {
-    if (!payload.sub) {
+    // Without jti and sid the token could not be revoked by logout or
+    // logout-all
+    if (
+      !payload.sub ||
+      typeof payload.jti !== 'string' ||
+      typeof payload.sid !== 'string'
+    ) {
       throw new UnauthorizedException('Invalid token payload');
     }
 
-    if (typeof payload.jti === 'string') {
-      const isRevoked = await this.blacklistRepository.isRevoked(
-        payload.jti,
-        typeof payload.sid === 'string' ? payload.sid : undefined,
-      );
-      if (isRevoked) {
-        throw new UnauthorizedException('Token has been revoked');
-      }
+    const isRevoked = await this.blacklistRepository.isRevoked(
+      payload.jti,
+      payload.sid,
+    );
+    if (isRevoked) {
+      throw new UnauthorizedException('Token has been revoked');
     }
 
     const rolesPath = this.configService.get<string>('AUTH_ROLES_CLAIM_PATH')!;
@@ -59,8 +63,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       permissions: Array.isArray(permissions)
         ? permissions
         : [permissions].filter(Boolean),
-      jti: typeof payload.jti === 'string' ? payload.jti : undefined,
-      sid: typeof payload.sid === 'string' ? payload.sid : undefined,
+      jti: payload.jti,
+      sid: payload.sid,
       exp: typeof payload.exp === 'number' ? payload.exp : undefined,
     };
 

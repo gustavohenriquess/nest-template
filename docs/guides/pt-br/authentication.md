@@ -166,6 +166,9 @@ const payload = {
   email: 'test@example.com',
   roles: ['ADMIN'],
   permissions: ['health:read', 'integrations:write'],
+  // Obrigatórios: a API rejeita um token sem eles
+  jti: randomUUID(),
+  sid: randomUUID(),
 };
 ```
 

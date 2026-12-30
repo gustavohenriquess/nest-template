@@ -34,6 +34,7 @@ describe('Global guard order (e2e)', () => {
         sub: randomUUID(),
         email: 'guard@example.com',
         jti: randomUUID(),
+        sid: randomUUID(),
       });
     const getSessions = (accessToken: string) =>
       request(helper.getApp().getHttpServer() as never)

@@ -52,6 +52,8 @@ describe('JwtStrategy', () => {
   });
 
   describe('validate', () => {
+    const ids = { jti: 'jti', sid: 'sid' };
+
     it('should throw UnauthorizedException if sub is missing', async () => {
       const payload = { email: 'test@test.com' };
       await expect(strategy.validate(payload)).rejects.toThrow(
@@ -65,13 +67,14 @@ describe('JwtStrategy', () => {
         sub: '123',
         email: 'test@test.com',
         jti: 'revoked-jti',
+        sid: 'revoked-sid',
         exp: 1700000000,
       };
 
       await expect(strategy.validate(payload)).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(isRevokedMock).toHaveBeenCalledWith('revoked-jti', undefined);
+      expect(isRevokedMock).toHaveBeenCalledWith('revoked-jti', 'revoked-sid');
     });
 
     it('should return UserSession with jti, sid and exp and populate RequestContext if payload is valid', async () => {
@@ -104,15 +107,27 @@ describe('JwtStrategy', () => {
       });
     });
 
-    it('should return empty arrays and undefined jti/sid/exp when claims are missing', async () => {
-      const payload = { sub: '123', email: 'test@test.com' };
+    it.each([
+      ['jti is missing', { sid: 'sid' }],
+      ['sid is missing', { jti: 'jti' }],
+      ['sid is not a string', { jti: 'jti', sid: 12345 }],
+    ])(
+      'should throw UnauthorizedException without the blacklist when %s',
+      async (_, claims) => {
+        const payload = { sub: '123', email: 'test@test.com', ...claims };
+        await expect(strategy.validate(payload)).rejects.toThrow(
+          UnauthorizedException,
+        );
+        expect(isRevokedMock).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should return empty arrays and undefined exp when claims are missing', async () => {
+      const payload = { sub: '123', email: 'test@test.com', ...ids };
       await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
-        expect(isRevokedMock).not.toHaveBeenCalled();
         expect(result.roles).toEqual([]);
         expect(result.permissions).toEqual([]);
-        expect(result.jti).toBeUndefined();
-        expect(result.sid).toBeUndefined();
         expect(result.exp).toBeUndefined();
       });
     });
@@ -123,6 +138,7 @@ describe('JwtStrategy', () => {
         email: 'test@test.com',
         roles: 'ADMIN',
         permissions: 'users:read',
+        ...ids,
       };
       await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
@@ -137,19 +153,12 @@ describe('JwtStrategy', () => {
         email: 'test@test.com',
         roles: '',
         permissions: null,
+        ...ids,
       };
       await RequestContext.run({ correlationId: 'c-1' }, async () => {
         const result = await strategy.validate(payload);
         expect(result.roles).toEqual([]);
         expect(result.permissions).toEqual([]);
-      });
-    });
-
-    it('should set sid to undefined when payload.sid is not a string', async () => {
-      const payload = { sub: '123', email: 'test@test.com', sid: 12345 };
-      await RequestContext.run({ correlationId: 'c-1' }, async () => {
-        const result = await strategy.validate(payload);
-        expect(result.sid).toBeUndefined();
       });
     });
   });
