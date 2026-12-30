@@ -14,7 +14,7 @@ describe('PubSubHealthIndicator', () => {
   beforeEach(async () => {
     logger.error.mockClear();
     pubSubMock = {
-      publishMessage: vi.fn(),
+      checkConnection: vi.fn(),
     } as unknown as Mocked<PubSubService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -30,14 +30,14 @@ describe('PubSubHealthIndicator', () => {
     indicator = module.get<PubSubHealthIndicator>(PubSubHealthIndicator);
   });
 
-  it('should return healthy if publish succeeds', async () => {
-    pubSubMock.publishMessage.mockResolvedValue('msg-123');
+  it('should return healthy if listing topics succeeds', async () => {
+    pubSubMock.checkConnection.mockResolvedValue(undefined);
     const result = await indicator.isHealthy('pubsub');
     expect(result).toEqual({ pubsub: { status: 'up' } });
   });
 
-  it('should throw HealthCheckError if publish fails', async () => {
-    pubSubMock.publishMessage.mockRejectedValue(new Error('Auth failed'));
+  it('should throw HealthCheckError if listing topics fails', async () => {
+    pubSubMock.checkConnection.mockRejectedValue(new Error('Auth failed'));
     await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
       HealthCheckError,
     );
@@ -48,7 +48,7 @@ describe('PubSubHealthIndicator', () => {
   });
 
   it('should handle non-error rejections', async () => {
-    pubSubMock.publishMessage.mockRejectedValue('String error');
+    pubSubMock.checkConnection.mockRejectedValue('String error');
     await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
       HealthCheckError,
     );

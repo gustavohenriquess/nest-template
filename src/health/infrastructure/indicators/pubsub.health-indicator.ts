@@ -20,17 +20,14 @@ export class PubSubHealthIndicator extends HealthIndicator {
   }
 
   /**
-   * Verifies connectivity to PubSub by attempting to publish a message
-   * to a health-check topic.
+   * Verifies connectivity to PubSub by listing topics, without publishing.
    */
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
     try {
       if (!this.service) {
         throw new Error('PubSub is disabled');
       }
-      await this.service.publishMessage('health-check-topic', {
-        ping: true,
-      });
+      await this.service.checkConnection();
       return this.getStatus(key, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -31,6 +31,11 @@ export class PubSubService {
     }
   }
 
+  /** Read-only connectivity check: lists at most one topic. */
+  async checkConnection(): Promise<void> {
+    await this.pubsub.getTopics({ pageSize: 1, autoPaginate: false });
+  }
+
   async createTopic(topicName: string): Promise<Topic> {
     try {
       const [topic] = await this.pubsub.createTopic(topicName);

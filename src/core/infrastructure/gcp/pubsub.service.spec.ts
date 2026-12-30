@@ -10,6 +10,7 @@ vi.mock('@google-cloud/pubsub', () => {
           publishMessage: vi.fn(),
         }),
         createTopic: vi.fn(),
+        getTopics: vi.fn(),
         subscription: vi.fn().mockReturnValue({
           on: vi.fn(),
         }),
@@ -30,6 +31,7 @@ describe('PubSubService', () => {
   let pubsubMock: {
     topic: Mock;
     createTopic: Mock;
+    getTopics: Mock;
     subscription: Mock;
   };
   const projectId = 'test-project';
@@ -83,6 +85,27 @@ describe('PubSubService', () => {
       await expect(service.publishMessage(topicName, {})).rejects.toBe(
         'String error',
       );
+    });
+  });
+
+  describe('checkConnection', () => {
+    it('should list one topic without publishing', async () => {
+      pubsubMock.getTopics.mockResolvedValue([[]]);
+
+      await service.checkConnection();
+
+      expect(pubsubMock.getTopics).toHaveBeenCalledWith({
+        pageSize: 1,
+        autoPaginate: false,
+      });
+      expect(pubsubMock.topic).not.toHaveBeenCalled();
+    });
+
+    it('should throw if listing fails', async () => {
+      const error = new Error('Permission denied');
+      pubsubMock.getTopics.mockRejectedValue(error);
+
+      await expect(service.checkConnection()).rejects.toThrow(error);
     });
   });
 

@@ -20,7 +20,7 @@ Este é um endpoint mais pesado projetado para "readiness probes" em Load Balanc
 - **Prisma Database**: Executa um `SELECT 1` contra o banco PostgreSQL.
 - **BigQuery**: Verifica a existência de datasets e a conectividade.
 - **Cloud Storage**: Verifica a acessibilidade do bucket.
-- **Pub/Sub**: Verifica a conectividade com os tópicos GCP configurados.
+- **Pub/Sub**: Verifica a conectividade listando um tópico (`pubsub.topics.list`), sem publicar mensagem.
 
 ## Criando Indicadores de Saúde Customizados
 

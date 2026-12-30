@@ -30,6 +30,7 @@ export class E2EHelper {
       .overrideProvider(PubSubService)
       .useValue({
         publishMessage: vi.fn().mockResolvedValue('msg-id'),
+        checkConnection: vi.fn().mockResolvedValue(undefined),
         createTopic: vi.fn().mockResolvedValue({}),
         listenForMessages: vi.fn().mockResolvedValue({}),
       })
