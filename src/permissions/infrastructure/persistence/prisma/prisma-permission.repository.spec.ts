@@ -1,4 +1,6 @@
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
+import { NotFoundError } from '@/core/errors/domain.error';
 import { PrismaPermissionRepository } from './prisma-permission.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
@@ -128,6 +130,19 @@ describe('PrismaPermissionRepository', () => {
     });
     const result = await repository.update('1', { name: 'updated' });
     expect(result.name).toBe('updated');
+  });
+
+  it('should map a permission deleted before the update (P2025) to NotFoundError', async () => {
+    prisma.permission.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('not found', {
+        code: 'P2025',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(repository.update('1', { description: 'x' })).rejects.toThrow(
+      new NotFoundError('Permission not found'),
+    );
   });
 
   it('should find by ids', async () => {
