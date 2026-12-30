@@ -9,6 +9,7 @@ import {
 } from '@/users/domain/repositories/user.repository';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
+import { normalizeEmail } from '@/users/domain/value-objects/email';
 
 export interface CreateUserInput {
   name: string;
@@ -27,7 +28,8 @@ export class CreateUserUseCase {
   ) {}
 
   async execute(input: CreateUserInput): Promise<User> {
-    if (await this.userRepository.existsByEmail(input.email)) {
+    // User.create stores it normalized too
+    if (await this.userRepository.existsByEmail(normalizeEmail(input.email))) {
       throw new ConflictError('Email is already in use');
     }
 

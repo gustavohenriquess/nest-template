@@ -26,7 +26,7 @@ Este arquivo documenta o fluxo executado durante a criação de um usuário (Use
 
 ```mermaid
 flowchart TD
-    Start([Início: CreateUserUseCase.execute]) --> CheckEmail{"UserRepository.existsByEmail (inclui soft-deleted)"}
+    Start([Início: CreateUserUseCase.execute]) --> CheckEmail{"UserRepository.existsByEmail com o e-mail em minúsculas (inclui soft-deleted)"}
     
     CheckEmail -- "E-mail já está em uso" --> Err1[Throw ConflictError]
     CheckEmail -- "E-mail não está em uso" --> HashPassword[Faz hash da senha via PasswordHasher]

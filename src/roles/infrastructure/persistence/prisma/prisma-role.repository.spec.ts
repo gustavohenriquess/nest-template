@@ -1,6 +1,8 @@
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { Test, type TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
+import { NotFoundError } from '@/core/errors/domain.error';
 import { PrismaRoleRepository } from './prisma-role.repository';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { Role } from '@/roles/domain/entities/role.entity';
@@ -183,6 +185,19 @@ describe('PrismaRoleRepository', () => {
     expect(prisma.role.update.mock.calls[0][0].data.permissions).toEqual({
       set: [{ id: '2' }],
     });
+  });
+
+  it('should map a role deleted before the update (P2025) to NotFoundError', async () => {
+    prisma.role.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('not found', {
+        code: 'P2025',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(repository.update('1', { description: 'x' })).rejects.toThrow(
+      new NotFoundError('Role not found'),
+    );
   });
 
   it('should delete the role inside a locked transaction when unused', async () => {

@@ -17,11 +17,12 @@ interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
 }
 
+const logError = vi.fn();
 const mockLogger = {
   setContext: vi.fn(),
   info: vi.fn(),
   warn: vi.fn(),
-  error: vi.fn(),
+  error: logError,
 } as unknown as PinoLogger;
 
 describe('GlobalExceptionFilter', () => {
@@ -275,6 +276,29 @@ describe('GlobalExceptionFilter', () => {
 
     expect(mockResponse.status).toHaveBeenCalledWith(
       HttpStatus.INTERNAL_SERVER_ERROR,
+    );
+  });
+
+  it('should map an unavailable database to 503 without leaking the cause', () => {
+    filter.catch(
+      new Error('timeout exceeded when trying to connect'),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.SERVICE_UNAVAILABLE,
+          message: 'Service temporarily unavailable, please retry',
+        }) as unknown,
+      }) as unknown,
+    );
+    expect(logError).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown },
+      'GET /test 503 - timeout exceeded when trying to connect',
     );
   });
 

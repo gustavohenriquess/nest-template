@@ -48,7 +48,7 @@ Originalmente, cogitou-se usar o Redis para essa finalidade. Contudo, pautado em
 
 3. **Gerenciamento de Expiração (TTL Emulado)**:
    - Como o Postgres não deleta dados ativamente, o `AuthCleanupScheduler` (`@Cron`, em `src/auth/infrastructure/schedulers/`) chama o `AuthCleanupService`, que também pode ser disparado por `POST /api/v1/auth/cleanup` com `CLEANUP_API_KEY`.
-   - **AD-002 `CleanableRepository`**: cada repositório com dados que expiram (blacklist, refresh tokens e sessões) implementa `cleanupExpired(): Promise<number>` e é registrado no token `CLEANABLE_TOKEN_REPOSITORIES`. O serviço de limpeza percorre essa lista sem conhecer cada tabela; um repositório novo com expiração só precisa entrar na lista.
+   - **AD-002 `CleanableRepository`**: cada repositório com dados que expiram (blacklist, refresh tokens, sessões e, depois de `LOGIN_AUDIT_RETENTION_DAYS`, a auditoria de login) implementa `cleanupExpired(): Promise<number>` e é registrado no token `CLEANABLE_TOKEN_REPOSITORIES`. O serviço de limpeza percorre essa lista sem conhecer cada tabela; um repositório novo com expiração só precisa entrar na lista.
 
 4. **Auditoria de Login (Login Audit)**:
    - Será implementado um registro histórico de todas as tentativas de login (sucesso, falha, bloqueio).

@@ -19,6 +19,7 @@ import {
 
 import { ErrorCode } from '@/core/errors/error-codes';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { isDatabaseUnavailable } from '@/core/infrastructure/persistence/prisma/database-unavailable';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
@@ -75,6 +76,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code = ErrorCode.CONFLICT;
       message = this.uniqueViolationMessage(exception);
       logMessage = exception.message;
+    } else if (isDatabaseUnavailable(exception)) {
+      // Pool wait, statement timeout or unreachable database: transient
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      code = ErrorCode.SERVICE_UNAVAILABLE;
+      message = 'Service temporarily unavailable, please retry';
+      logMessage = (exception as Error).message;
     } else if (exception instanceof Error) {
       logMessage = exception.message;
     }

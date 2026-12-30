@@ -74,18 +74,17 @@ describe('LogoutUseCase', () => {
       revoke: refreshRevokeMock,
       revokeByJti: refreshRevokeByJtiMock,
       revokeBySessionId: refreshRevokeBySessionIdMock,
-      revokeBySessionIds: vi.fn(),
       revokeAllForUser: vi.fn(),
     };
 
     const sessionRepository: SessionRepository = {
+      createWithinLimit: vi.fn(),
       create: vi.fn(),
       findById: sessionFindByIdMock,
       findActiveByUserId: vi.fn(),
       updateActivity: vi.fn(),
       revoke: sessionRevokeMock,
       revokeByCurrentJti: sessionRevokeByCurrentJtiMock,
-      revokeMany: vi.fn(),
       revokeAllForUser: vi.fn(),
     };
 

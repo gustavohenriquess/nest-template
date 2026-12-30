@@ -91,6 +91,9 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Login attempts (with IP and User-Agent) older than this are deleted by
+  // the auth cleanup job
+  LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)
@@ -120,6 +123,23 @@ const envObjectSchema = z.object({
   SHADOW_DATABASE_URL: z.url().optional(),
   DATABASE_URL_PRIMARY: z.url().optional(),
   DATABASE_URL_SECONDARY: z.url().optional(),
+  // pg pool behind Prisma. Without these a slow or unreachable database, or an
+  // exhausted pool, hangs every request with no deadline
+  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+  // Wait for a free connection (or to open one) before failing the query
+  DATABASE_CONNECTION_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5000),
+  // An idle connection is closed after this
+  DATABASE_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+  // Postgres cancels any statement running longer than this
+  DATABASE_STATEMENT_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15000),
 
   // OpenTelemetry Configuration
   // Read from process.env by src/core/config/otel.config.ts before this

@@ -195,18 +195,17 @@ describe('RefreshTokenUseCase', () => {
       revoke: revokeMock,
       revokeByJti: vi.fn(),
       revokeBySessionId: vi.fn(),
-      revokeBySessionIds: vi.fn(),
       revokeAllForUser: revokeAllForUserMock,
     };
 
     const sessionRepository: SessionRepository = {
+      createWithinLimit: vi.fn(),
       create: sessionCreateMock,
       findById: sessionFindByIdMock,
       findActiveByUserId: sessionFindActiveByUserIdMock,
       updateActivity: sessionUpdateActivityMock,
       revoke: vi.fn(),
       revokeByCurrentJti: vi.fn(),
-      revokeMany: vi.fn(),
       revokeAllForUser: sessionRevokeAllForUserMock,
     };
 

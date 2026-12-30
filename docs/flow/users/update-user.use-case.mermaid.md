@@ -30,7 +30,7 @@ flowchart TD
     LogInfo --> CheckID{Busca usuário no BD por ID}
     
     CheckID -- "Usuário não encontrado (null)" --> Err1[Throw NotFoundError]
-    CheckID -- "Usuário encontrado" --> CheckEmailChange{O e-mail foi alterado no DTO?}
+    CheckID -- "Usuário encontrado" --> CheckEmailChange{"O e-mail do DTO, em minúsculas, difere do atual?"}
     
     CheckEmailChange -- "Sim" --> CheckEmailDB{"Novo e-mail já existe no BD? (inclui soft-deleted)"}
     CheckEmailDB -- "Sim" --> Err2[Throw ConflictError]

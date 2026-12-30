@@ -4,6 +4,20 @@ import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 
+/** Limits of the pg pool behind the Prisma adapter, from the env schema. */
+export interface DatabasePoolOptions {
+  max: number;
+  // Wait for a free connection (or to open one); 0 would wait forever
+  connectionTimeoutMs: number;
+  idleTimeoutMs: number;
+  // Postgres cancels a statement running longer than this
+  statementTimeoutMs: number;
+}
+
+// The client gives up a little after the server-side statement_timeout, so a
+// server that stops answering (network partition) cannot hang a query either
+const QUERY_TIMEOUT_MARGIN_MS = 1000;
+
 export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
@@ -14,8 +28,16 @@ export class PrismaService
   constructor(
     databaseUrl: string,
     private readonly logger: PinoLogger,
+    poolOptions: DatabasePoolOptions,
   ) {
-    const pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      max: poolOptions.max,
+      connectionTimeoutMillis: poolOptions.connectionTimeoutMs,
+      idleTimeoutMillis: poolOptions.idleTimeoutMs,
+      statement_timeout: poolOptions.statementTimeoutMs,
+      query_timeout: poolOptions.statementTimeoutMs + QUERY_TIMEOUT_MARGIN_MS,
+    });
     const adapter = new PrismaPg(pool);
 
     super({ adapter });
@@ -23,7 +45,7 @@ export class PrismaService
     this.pool = pool;
     this.logger.setContext(PrismaService.name);
     this.logger.info(
-      { databaseUrl: this.maskUrl(databaseUrl) },
+      { databaseUrl: this.maskUrl(databaseUrl), pool: poolOptions },
       'PrismaService initialized',
     );
   }

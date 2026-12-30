@@ -45,6 +45,33 @@ describe('envSchema', () => {
     expect(result.OTEL_SERVICE_NAME).toBe('nest-template');
     expect(result.AUTH_MAX_ACTIVE_SESSIONS).toBe(5);
     expect(result.OTEL_LOG_EXPORT_TIMEOUT_MS).toBe(2000);
+    expect(result.LOGIN_AUDIT_RETENTION_DAYS).toBe(90);
+    expect(result.DATABASE_POOL_MAX).toBe(10);
+    expect(result.DATABASE_CONNECTION_TIMEOUT_MS).toBe(5000);
+    expect(result.DATABASE_IDLE_TIMEOUT_MS).toBe(10000);
+    expect(result.DATABASE_STATEMENT_TIMEOUT_MS).toBe(15000);
+  });
+
+  it.each([
+    'DATABASE_POOL_MAX',
+    'DATABASE_CONNECTION_TIMEOUT_MS',
+    'DATABASE_IDLE_TIMEOUT_MS',
+    'DATABASE_STATEMENT_TIMEOUT_MS',
+  ] as const)('should coerce %s and reject 0 (no limit)', (key) => {
+    expect(validate({ ...validConfig, [key]: '25' })[key]).toBe(25);
+    expect(() => validate({ ...validConfig, [key]: '0' })).toThrow(
+      'Invalid environment variables',
+    );
+  });
+
+  it('should coerce LOGIN_AUDIT_RETENTION_DAYS and reject non-positive values', () => {
+    expect(
+      validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '30' })
+        .LOGIN_AUDIT_RETENTION_DAYS,
+    ).toBe(30);
+    expect(() =>
+      validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '0' }),
+    ).toThrow('Invalid environment variables');
   });
 
   it('should coerce OTEL_LOG_EXPORT_TIMEOUT_MS and reject non-positive values', () => {

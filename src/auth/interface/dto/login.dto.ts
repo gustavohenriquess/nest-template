@@ -4,8 +4,9 @@ import { UseZodSchema } from '@/core/decorators/zod.decorator';
 
 export const LoginSchema = z.object({
   // No format check: a stored email outside z.email() (accepted by the Email
-  // VO) must still log in; an unknown one fails as invalid credentials
-  email: z.string().trim().min(1, 'Email is required'),
+  // VO) must still log in; an unknown one fails as invalid credentials.
+  // Lower case, as e-mails are stored (case-insensitive)
+  email: z.string().trim().toLowerCase().min(1, 'Email is required'),
   password: z.string().min(1, 'Password is required'),
   deviceName: z.string().trim().min(1).max(100).optional(),
 });

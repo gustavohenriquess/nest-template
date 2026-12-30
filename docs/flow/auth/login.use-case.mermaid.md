@@ -37,11 +37,12 @@ flowchart TD
     CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
 
     CheckStatus -- "Não" --> Audit2["Emite LoginAttemptedEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
-    CheckStatus -- "Sim" --> ListSessions["SessionRepository.findActiveByUserId"]
+    CheckStatus -- "Sim" --> Lock["Gera jti; SessionRepository.createWithinLimit abre transação e pg_advisory_xact_lock(hashtext(userId)): logins do mesmo usuário rodam um por vez"]
 
+    Lock --> ListSessions["Lista as sessões ativas do usuário (mais usadas primeiro)"]
     ListSessions --> CheckLimit{"Sessões ativas >= AUTH_MAX_ACTIVE_SESSIONS?"}
-    CheckLimit -- "Sim" --> Evict["Remove as menos usadas: blacklist dos currentJtis, revoga RefreshTokens e Sessions"] --> CreateSession
-    CheckLimit -- "Não" --> CreateSession["Gera jti e cria Session (7 dias)"]
+    CheckLimit -- "Sim" --> Evict["Remove as menos usadas: blacklist dos currentJtis e sid:, revoga RefreshTokens e Sessions"] --> CreateSession
+    CheckLimit -- "Não" --> CreateSession["Cria Session (7 dias) e faz commit, liberando o lock"]
 
     CreateSession --> Issue["TokenIssuerService.issue: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
     Issue --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]

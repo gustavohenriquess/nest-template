@@ -8,6 +8,7 @@ import type {
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
 import type {
   RoleRepository,
   RoleSortField,
@@ -96,17 +97,22 @@ export class PrismaRoleRepository implements RoleRepository {
     id: string,
     data: Partial<Omit<RoleProps, 'createdAt' | 'updatedAt'>>,
   ): Promise<Role> {
-    const record = await this.prisma.role.update({
-      where: { id },
-      data: {
-        name: data.name,
-        description: data.description,
-        permissions: data.permissions
-          ? { set: data.permissions.map(({ id }) => ({ id: id.toString() })) }
-          : undefined,
-      },
-      include: { permissions: true },
-    });
+    const record = await this.prisma.role
+      .update({
+        where: { id },
+        data: {
+          name: data.name,
+          description: data.description,
+          permissions: data.permissions
+            ? {
+                set: data.permissions.map(({ id }) => ({ id: id.toString() })),
+              }
+            : undefined,
+        },
+        include: { permissions: true },
+      })
+      // Deleted between the use case's read and this write
+      .catch(rethrowNotFound('Role not found'));
     return this.mapToDomain(record);
   }
 

@@ -25,6 +25,18 @@ describe('UserDTO Schemas', () => {
     expect(result.success).toBe(true);
   });
 
+  it('should trim and lower-case the email in CreateUserSchema and UpdateUserSchema', () => {
+    const created = CreateUserSchema.parse({
+      name: 'John Doe',
+      email: ' Probe-Case@Example.com ',
+      password: 'password123',
+    });
+    expect(created.email).toBe('probe-case@example.com');
+    expect(UpdateUserSchema.parse({ email: 'New@Test.COM' }).email).toBe(
+      'new@test.com',
+    );
+  });
+
   it('should accept avatarUrl and strip status in CreateUserSchema', () => {
     const result = CreateUserSchema.safeParse({
       name: 'John Doe',

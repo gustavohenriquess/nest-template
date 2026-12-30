@@ -13,6 +13,18 @@ During startup, `$connect()` is executed. If it fails, the application will cras
 ### 2. Disconnecting (`OnModuleDestroy`)
 When gracefully shutting down (e.g., via SIGTERM), `$disconnect()` ensures all connection pools are properly closed.
 
+### 3. Pool limits and timeouts
+Prisma talks to Postgres through a `pg` pool (`@prisma/adapter-pg`). Its limits come from the env schema, so a slow or unreachable database, or an exhausted pool, fails the request instead of hanging it with no deadline:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `DATABASE_POOL_MAX` | `10` | Connections per instance. Instances × this must stay below the server's `max_connections`. |
+| `DATABASE_CONNECTION_TIMEOUT_MS` | `5000` | Wait for a free connection (or to open one); then the query fails. |
+| `DATABASE_IDLE_TIMEOUT_MS` | `10000` | An idle connection is closed after this. |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | Postgres `statement_timeout`; the client gives up 1 s later (`query_timeout`) if the server stops answering. |
+
+All must be positive integers. The integrations health check (`PrismaHealthIndicator`) also answers down after 3 s. When one of these limits is hit, or the database cannot be reached, the API answers `503` with code `APP-004` instead of a `500`; `isDatabaseUnavailable` (`src/core/infrastructure/persistence/prisma/database-unavailable.ts`) recognizes the pool wait, the statement timeout (Postgres `57014`), the client `query_timeout`, dropped connections and socket errors such as `ECONNREFUSED`. `test/database-pool-timeouts.e2e-spec.ts` runs with a pool of 1 and checks both timeouts and the `503`.
+
 ## Working with Prisma
 
 ### The Schema
@@ -89,6 +101,24 @@ npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --exi
 npx prisma migrate status   # "Database schema is up to date!"
 ```
 Tested on a disposable database built with the old migrations and a few rows (users, a soft-deleted user, role, permission, the three join tables, session, refresh token, `SUCCESS`/`FAILED` audits): the diff was empty and every row and link was kept.
+
+### Case-insensitive e-mail (`users_email_lower_key`)
+E-mails are stored trimmed and in lower case (`normalizeEmail` in the `Email` value object; the user and login DTOs do the same), and `20261230120000_users_email_case_insensitive` adds a unique index on `lower(email)` that Prisma does not model (`migrate diff` stays empty). Before touching anything the migration looks for rows that differ only in case or surrounding spaces, soft-deleted ones included, and fails listing them:
+
+```text
+auth.users has e-mails that differ only in case or surrounding spaces: ana@example.com (Ana@example.com, ana@example.com)
+```
+
+Prisma records the failed migration, and until it is marked as rolled back every `migrate deploy` stops with `P3009`. The collision check runs before any change, so the data is untouched. To recover:
+
+1. Merge or rename the listed accounts.
+2. Mark the failed attempt as rolled back:
+   ```bash
+   npx prisma migrate resolve --rolled-back 20261230120000_users_email_case_insensitive
+   ```
+3. Run `npx prisma migrate deploy` again.
+
+Without collisions it lowercases the stored e-mails, so an account saved as `Ana@Example.com` keeps logging in with any case.
 
 ## E2E Testing with Prisma
 We use an isolated database environment for E2E tests to avoid corrupting development data.

@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { type LoginAuditData } from '@/auth/domain/repositories';
 import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
@@ -6,6 +7,7 @@ import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
 const createPrismaMock = () => ({
   loginAudit: {
     create: vi.fn(),
+    deleteMany: vi.fn(),
   },
 });
 
@@ -17,6 +19,7 @@ describe('PrismaLoginAuditRepository', () => {
     prismaService = createPrismaMock();
     repository = new PrismaLoginAuditRepository(
       prismaService as unknown as PrismaService,
+      new ConfigService({ LOGIN_AUDIT_RETENTION_DAYS: 90 }),
     );
   });
 
@@ -103,6 +106,22 @@ describe('PrismaLoginAuditRepository', () => {
           userId: 'user-123',
         }),
       ).rejects.toThrow('Database unavailable');
+    });
+  });
+
+  describe('cleanupExpired', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should delete attempts older than LOGIN_AUDIT_RETENTION_DAYS', async () => {
+      vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00.000Z') });
+      prismaService.loginAudit.deleteMany.mockResolvedValue({ count: 4 });
+
+      await expect(repository.cleanupExpired()).resolves.toBe(4);
+      expect(prismaService.loginAudit.deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: new Date('2026-10-01T12:00:00.000Z') } },
+      });
     });
   });
 });

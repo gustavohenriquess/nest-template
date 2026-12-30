@@ -34,10 +34,6 @@ import {
   SESSION_REPOSITORY,
   type SessionRepository,
 } from '@/auth/domain/repositories';
-import {
-  BLACKLIST_REPOSITORY,
-  type BlacklistRepository,
-} from '@/auth/domain/repositories/blacklist.repository';
 import { Session } from '@/auth/domain/entities/session.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
@@ -70,7 +66,6 @@ describe('LoginUseCase', () => {
   let passwordHasher: Mocked<PasswordHasher>;
   let refreshTokenRepository: Mocked<RefreshTokenRepository>;
   let sessionRepository: Mocked<SessionRepository>;
-  let blacklistRepository: Mocked<BlacklistRepository>;
   let jwtService: Mocked<JwtService>;
   let configService: Mocked<ConfigService>;
   let eventPublisher: Mocked<EventPublisher>;
@@ -108,7 +103,6 @@ describe('LoginUseCase', () => {
             revoke: vi.fn(),
             revokeByJti: vi.fn(),
             revokeBySessionId: vi.fn(),
-            revokeBySessionIds: vi.fn(),
             revokeAllForUser: vi.fn(),
           },
         },
@@ -116,21 +110,13 @@ describe('LoginUseCase', () => {
           provide: SESSION_REPOSITORY,
           useValue: {
             create: vi.fn(),
+            createWithinLimit: vi.fn(),
             findById: vi.fn(),
             findActiveByUserId: vi.fn(),
             updateActivity: vi.fn(),
             revoke: vi.fn(),
             revokeByCurrentJti: vi.fn(),
-            revokeMany: vi.fn(),
             revokeAllForUser: vi.fn(),
-          },
-        },
-        {
-          provide: BLACKLIST_REPOSITORY,
-          useValue: {
-            isRevoked: vi.fn(),
-            revoke: vi.fn(),
-            revokeMany: vi.fn(),
           },
         },
         {
@@ -169,7 +155,6 @@ describe('LoginUseCase', () => {
     passwordHasher = module.get(PASSWORD_HASHER);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
     sessionRepository = module.get(SESSION_REPOSITORY);
-    blacklistRepository = module.get(BLACKLIST_REPOSITORY);
     jwtService = module.get(JwtService);
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
@@ -181,10 +166,9 @@ describe('LoginUseCase', () => {
       return null;
     });
 
-    sessionRepository.findActiveByUserId.mockResolvedValue([]);
-    sessionRepository.create.mockImplementation((input) =>
-      Promise.resolve(
-        Session.create(
+    sessionRepository.createWithinLimit.mockImplementation((input) =>
+      Promise.resolve({
+        session: Session.create(
           {
             userId: input.userId,
             currentJti: input.currentJti,
@@ -195,11 +179,9 @@ describe('LoginUseCase', () => {
           },
           new UniqueEntityId('session-id-1'),
         ),
-      ),
+        evictedSessionIds: [],
+      }),
     );
-    blacklistRepository.revokeMany.mockResolvedValue(undefined);
-    refreshTokenRepository.revokeBySessionIds.mockResolvedValue(undefined);
-    sessionRepository.revokeMany.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -281,7 +263,7 @@ describe('LoginUseCase', () => {
     );
 
     const jti = signedPayload.jti as string;
-    expect(sessionRepository.create).toHaveBeenCalledWith(
+    expect(sessionRepository.createWithinLimit).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'user-id-1',
         currentJti: jti,
@@ -290,7 +272,10 @@ describe('LoginUseCase', () => {
         userAgent: 'Mozilla/5.0',
         expiresAt: expect.any(Date),
       }),
+      // Default limit; access tokens of evicted sessions blacklisted for their TTL
+      { maxActiveSessions: 5, revokedAccessExpiresAt: expect.any(Date) },
     );
+    expect(logger.info).not.toHaveBeenCalled();
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     const expectedTokenHash = hashOpaqueToken(result.refreshToken);
     const [
@@ -514,44 +499,26 @@ describe('LoginUseCase', () => {
       return null;
     });
 
-    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const newest = Session.create(
-      { userId: 'user-id-1', currentJti: 'jti-newest', expiresAt: future },
-      new UniqueEntityId('sess-newest'),
-    );
-    const older1 = Session.create(
-      { userId: 'user-id-1', currentJti: 'jti-older-1', expiresAt: future },
-      new UniqueEntityId('sess-older-1'),
-    );
-    const oldest = Session.create(
-      { userId: 'user-id-1', currentJti: 'jti-oldest', expiresAt: future },
-      new UniqueEntityId('sess-oldest'),
-    );
-    sessionRepository.findActiveByUserId.mockResolvedValue([
-      newest,
-      older1,
-      oldest,
-    ]);
+    sessionRepository.createWithinLimit.mockResolvedValueOnce({
+      session: Session.create(
+        { userId: 'user-id-1', currentJti: 'jti', expiresAt: new Date() },
+        new UniqueEntityId('session-id-1'),
+      ),
+      evictedSessionIds: ['sess-older-1', 'sess-oldest'],
+    });
 
+    const before = Date.now();
     await useCase.execute(loginDto, {
       ...metadata,
       deviceName: 'New Phone',
     });
 
-    expect(blacklistRepository.revokeMany).toHaveBeenCalledWith([
-      { jti: 'jti-older-1', expiresAt: expect.any(Date) },
-      { jti: 'sid:sess-older-1', expiresAt: expect.any(Date) },
-      { jti: 'jti-oldest', expiresAt: expect.any(Date) },
-      { jti: 'sid:sess-oldest', expiresAt: expect.any(Date) },
-    ]);
-    expect(refreshTokenRepository.revokeBySessionIds).toHaveBeenCalledWith([
-      'sess-older-1',
-      'sess-oldest',
-    ]);
-    expect(sessionRepository.revokeMany).toHaveBeenCalledWith([
-      'sess-older-1',
-      'sess-oldest',
-    ]);
+    const [input, limit] = sessionRepository.createWithinLimit.mock.calls[0];
+    expect(input.deviceName).toBe('New Phone');
+    expect(limit.maxActiveSessions).toBe(2);
+    expect(limit.revokedAccessExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
     expect(logger.info).toHaveBeenCalledWith(
       {
         userId: 'user-id-1',
@@ -559,11 +526,6 @@ describe('LoginUseCase', () => {
         maxActiveSessions: 2,
       },
       'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
-    );
-    expect(sessionRepository.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        deviceName: 'New Phone',
-      }),
     );
   });
 });

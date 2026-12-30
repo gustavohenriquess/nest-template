@@ -4,6 +4,7 @@ import type {
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
 import type {
   PermissionRepository,
   PermissionSortField,
@@ -79,13 +80,16 @@ export class PrismaPermissionRepository implements PermissionRepository {
     id: string,
     data: Partial<Omit<PermissionProps, 'createdAt' | 'updatedAt'>>,
   ): Promise<Permission> {
-    const record = await this.prisma.permission.update({
-      where: { id },
-      data: {
-        name: data.name,
-        description: data.description,
-      },
-    });
+    const record = await this.prisma.permission
+      .update({
+        where: { id },
+        data: {
+          name: data.name,
+          description: data.description,
+        },
+      })
+      // Deleted between the use case's read and this write
+      .catch(rethrowNotFound('Permission not found'));
     return toPermission(record);
   }
 

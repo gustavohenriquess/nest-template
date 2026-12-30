@@ -10,7 +10,7 @@ import {
 } from '@/users/domain/repositories/user.repository';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
-import { Email } from '@/users/domain/value-objects/email';
+import { Email, normalizeEmail } from '@/users/domain/value-objects/email';
 import { UserCredentialsChangedEvent } from '@/users/domain/events/user-credentials-changed.event';
 import {
   EVENT_PUBLISHER,
@@ -49,11 +49,14 @@ export class UpdateUserUseCase {
       throw new NotFoundError('User not found');
     }
 
-    if (input.email && input.email !== user.email) {
+    // Same address in another case is not a change
+    const email =
+      input.email === undefined ? undefined : normalizeEmail(input.email);
+    if (email && email !== user.email) {
       // Checks only a new email, so a stored one that predates the check
       // does not block other edits
-      Email.create(input.email);
-      if (await this.userRepository.existsByEmail(input.email)) {
+      Email.create(email);
+      if (await this.userRepository.existsByEmail(email)) {
         throw new ConflictError('Email is already in use');
       }
     }
@@ -65,7 +68,7 @@ export class UpdateUserUseCase {
 
     const updatedUser = await this.userRepository.update(id, {
       name: input.name ?? user.name,
-      email: input.email ?? user.email,
+      email: email ?? user.email,
       password: hashedPassword,
       avatarUrl:
         input.avatarUrl !== undefined ? input.avatarUrl : user.avatarUrl,

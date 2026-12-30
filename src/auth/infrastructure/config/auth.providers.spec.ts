@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { CLEANABLE_TOKEN_REPOSITORIES } from '@/auth/domain/repositories';
 import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
+import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
 import {
@@ -61,6 +62,7 @@ describe('auth providers', () => {
   const blacklist = { cleanupExpired: vi.fn() };
   const refreshTokens = { cleanupExpired: vi.fn() };
   const sessions = { cleanupExpired: vi.fn() };
+  const loginAudits = { cleanupExpired: vi.fn() };
 
   const compile = () =>
     Test.createTestingModule({
@@ -69,6 +71,7 @@ describe('auth providers', () => {
         { provide: PrismaBlacklistRepository, useValue: blacklist },
         { provide: PrismaRefreshTokenRepository, useValue: refreshTokens },
         { provide: PrismaSessionRepository, useValue: sessions },
+        { provide: PrismaLoginAuditRepository, useValue: loginAudits },
         authTokenTtlProvider,
         cleanableTokenRepositoriesProvider,
       ],
@@ -83,13 +86,14 @@ describe('auth providers', () => {
     });
   });
 
-  it('hands the blacklist, refresh token and session repositories to the cleanup', async () => {
+  it('hands the blacklist, refresh token, session and login audit repositories to the cleanup', async () => {
     const moduleRef = await compile();
 
     expect(moduleRef.get(CLEANABLE_TOKEN_REPOSITORIES)).toEqual([
       blacklist,
       refreshTokens,
       sessions,
+      loginAudits,
     ]);
   });
 });

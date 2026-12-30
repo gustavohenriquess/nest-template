@@ -149,6 +149,10 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
+## Retenção da Auditoria de Login
+
+Cada tentativa de login grava uma linha em `auth.login_audits` com o IP e o User-Agent, que são dados pessoais. O `PrismaLoginAuditRepository` está entre os `CLEANABLE_TOKEN_REPOSITORIES`, então o job de limpeza do auth (o scheduler e o `POST /api/v1/auth/cleanup`) apaga as tentativas com mais de `LOGIN_AUDIT_RETENTION_DAYS` dias (padrão `90`, inteiro positivo). Aumente o valor se uma investigação ou uma regra legal exigir um histórico maior.
+
 ## Gerando um JWT para Desenvolvimento
 
 Um pequeno script utilitário foi disponibilizado em `scripts/generate-token.ts`. Ele também pode ser executado via Makefile:

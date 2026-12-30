@@ -1,5 +1,5 @@
 import { BusinessRuleError } from '@/core/errors/domain.error';
-import { Email } from './email';
+import { Email, normalizeEmail } from './email';
 
 describe('Email', () => {
   it.each(['test@test.com', 'a.b+tag@sub.example.org', 'admin@admin.com'])(
@@ -16,6 +16,13 @@ describe('Email', () => {
       expect(() => Email.create(value)).toThrow(BusinessRuleError);
     },
   );
+
+  it('should trim and lower-case the e-mail (case-insensitive)', () => {
+    expect(Email.create('  Probe-Case@Example.COM ').value).toBe(
+      'probe-case@example.com',
+    );
+    expect(normalizeEmail(' A@B.C ')).toBe('a@b.c');
+  });
 
   it('should restore a stored value without checking it', () => {
     expect(Email.restore('a b@example.com').value).toBe('a b@example.com');

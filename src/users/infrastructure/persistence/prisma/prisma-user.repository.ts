@@ -1,16 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Prisma,
-  type Permission as PrismaPermission,
-  type Role as PrismaRole,
-  type User as PrismaUser,
+import type {
+  Permission as PrismaPermission,
+  Role as PrismaRole,
+  User as PrismaUser,
 } from '@prisma/client';
-import { NotFoundError } from '@/core/errors/domain.error';
 import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
 import type {
   UpdateUserData,
   UserRepository,
@@ -123,7 +122,7 @@ export class PrismaUserRepository implements UserRepository {
         },
         omit: { password: true },
       })
-      .catch(rethrowNotFound);
+      .catch(rethrowNotFound('User not found'));
     return this.mapToDomain(updated);
   }
 
@@ -137,7 +136,7 @@ export class PrismaUserRepository implements UserRepository {
         },
         omit: { password: true },
       })
-      .catch(rethrowNotFound);
+      .catch(rethrowNotFound('User not found'));
   }
 
   private mapToDomain(prismaUser: PrismaUserRecord): User {
@@ -166,15 +165,4 @@ export class PrismaUserRepository implements UserRepository {
 
 function toPermission(permission: PrismaPermission): Permission {
   return Permission.create(permission, new UniqueEntityId(permission.id));
-}
-
-// The user was soft-deleted between the use case's read and this write
-function rethrowNotFound(error: unknown): never {
-  if (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2025'
-  ) {
-    throw new NotFoundError('User not found');
-  }
-  throw error;
 }
