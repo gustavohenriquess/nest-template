@@ -92,11 +92,15 @@ export default tseslint.config(
         patterns: [noParentImports, {
           group: ['@/users/domain/repositories/*'],
           message: 'Read users through USER_AUTH_READER (@/users/application/ports).',
+        }, {
+          group: ['@/users/infrastructure/*', '@/permissions/infrastructure/*'],
+          message: 'Auth must not import the infrastructure of Users or Permissions; use their exported ports.',
         }],
       }],
     },
   },
-  // Roles reads permissions through the PERMISSION_READER port, not the repository
+  // Roles reads permissions through the PERMISSION_READER port, not the repository.
+  // @/users/infrastructure is already covered by the @/users/* group below
   {
     files: ['src/roles/**/*.ts'],
     rules: {
@@ -104,6 +108,9 @@ export default tseslint.config(
         patterns: [noParentImports, {
           group: ['@/permissions/domain/repositories/*'],
           message: 'Read permissions through PERMISSION_READER (@/permissions/application/ports).',
+        }, {
+          group: ['@/permissions/infrastructure/*'],
+          message: 'Roles must not import the infrastructure of Permissions; use PERMISSION_READER.',
         }, {
           group: ['@/users/*', '@/auth/*'],
           message: 'Roles must not import Users or Auth; the dependency goes Users -> Roles.',
