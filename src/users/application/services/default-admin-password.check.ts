@@ -1,0 +1,52 @@
+import {
+  Inject,
+  Injectable,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '@/users/domain/password-hasher';
+import {
+  USER_REPOSITORY,
+  type UserRepository,
+} from '@/users/domain/repositories/user.repository';
+import {
+  DEFAULT_ADMIN_EMAIL,
+  DEFAULT_ADMIN_PASSWORD,
+} from '@/users/domain/default-admin';
+import { runsProductionChecks } from '@/core/config/env.schema';
+
+/**
+ * The seed creates admin@admin.com with admin123 whenever it runs without
+ * NODE_ENV=production (a laptop, CI), and running it again never changes an
+ * existing password. In production the app refuses to start while that
+ * admin is active and still accepts the default password.
+ */
+@Injectable()
+export class DefaultAdminPasswordCheck implements OnApplicationBootstrap {
+  constructor(
+    @Inject(USER_REPOSITORY)
+    private readonly userRepository: UserRepository,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher: PasswordHasher,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    // The raw value: unset NODE_ENV runs the production checks too
+    if (!runsProductionChecks(process.env.NODE_ENV)) {
+      return;
+    }
+    const admin = await this.userRepository.findWithRolesAndPermissions({
+      email: DEFAULT_ADMIN_EMAIL,
+    });
+    if (
+      admin?.isActive &&
+      (await this.passwordHasher.verify(admin.password, DEFAULT_ADMIN_PASSWORD))
+    ) {
+      throw new Error(
+        `Refusing to start in production: ${DEFAULT_ADMIN_EMAIL} still has the seed default password; change it or deactivate the user`,
+      );
+    }
+  }
+}

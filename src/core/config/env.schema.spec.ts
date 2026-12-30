@@ -2,6 +2,8 @@ import { validate } from './env.schema';
 
 describe('envSchema', () => {
   const validConfig = {
+    // Unset NODE_ENV runs the production checks (see 'in production')
+    NODE_ENV: 'development',
     PORT: '3000',
     GCP_PRIMARY_PROJECT_ID: 'test-project',
     POSTGRES_USER: 'test-user',
@@ -201,6 +203,7 @@ describe('envSchema', () => {
 
   it('should not require POSTGRES_* or GCP_PRIMARY_PROJECT_ID when GCP is off', () => {
     const result = validate({
+      NODE_ENV: 'development',
       DATABASE_URL: 'postgresql://localhost:5432/test-db',
       JWT_SECRET: 'test-secret-key-that-is-long-enough',
     });
@@ -262,10 +265,13 @@ describe('envSchema', () => {
       ['shorter than 32 characters', 'only-31-characters-long-secret!'],
       ['from .env.example', 'my-super-secret-jwt-key-for-local-dev-123'],
       ['from test/.env.e2e', 'e2e-secret-key-at-least-thirty-two-bytes'],
+      ['of blank characters', ' '.repeat(40)],
     ])('should refuse a JWT_SECRET %s', (_case, secret) => {
       expect(() =>
         validate({ ...productionConfig, JWT_SECRET: secret }),
-      ).toThrow('In production JWT_SECRET must have at least 32 characters');
+      ).toThrow(
+        'In production JWT_SECRET must have at least 32 non-blank characters',
+      );
     });
 
     it.each([
@@ -282,10 +288,39 @@ describe('envSchema', () => {
       ['*', '*'],
       ['empty', ''],
       ['* among other origins', 'https://app.example.com, *'],
+      ['only commas', ' , '],
     ])('should refuse ALLOWED_ORIGINS %s', (_case, origins) => {
       expect(() =>
         validate({ ...productionConfig, ALLOWED_ORIGINS: origins }),
       ).toThrow('In production ALLOWED_ORIGINS must list the allowed origins');
+    });
+
+    it('should ignore a trailing comma in ALLOWED_ORIGINS', () => {
+      expect(
+        validate({
+          ...productionConfig,
+          ALLOWED_ORIGINS: 'https://app.example.com,',
+        }).ALLOWED_ORIGINS,
+      ).toBe('https://app.example.com,');
+    });
+
+    it('should run the checks when NODE_ENV is unset and say so', () => {
+      const unset: Record<string, unknown> = {
+        ...productionConfig,
+        JWT_SECRET: 'my-super-secret-jwt-key-for-local-dev-123',
+      };
+      delete unset.NODE_ENV;
+
+      expect(() => validate(unset)).toThrow(
+        /JWT_SECRET[\s\S]*NODE_ENV is unset, so the production checks ran/,
+      );
+    });
+
+    it('should default an unset NODE_ENV to development once the checks pass', () => {
+      const unset: Record<string, unknown> = { ...productionConfig };
+      delete unset.NODE_ENV;
+
+      expect(validate(unset).NODE_ENV).toBe('development');
     });
 
     it('should keep accepting the example values outside production', () => {

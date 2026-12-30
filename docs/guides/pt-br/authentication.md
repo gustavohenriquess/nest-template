@@ -118,12 +118,14 @@ getProfile(@CurrentUser() user: UserSession) {
 
 ### Proteções de Produção
 
-Com `NODE_ENV=production` a aplicação não sobe (validação do ambiente em `src/core/config/env.schema.ts`) quando:
-- `JWT_SECRET` tem menos de 32 caracteres ou é um valor publicado no repositório (`.env.example`, `test/.env.e2e`, CI);
+Com `NODE_ENV=production`, ou com `NODE_ENV` ausente (só `development` ou `test` explícitos pulam as checagens), a aplicação não sobe (validação do ambiente em `src/core/config/env.schema.ts`) quando:
+- `JWT_SECRET` tem menos de 32 caracteres não brancos ou é um valor publicado no repositório (`.env.example`, `test/.env.e2e`, CI);
 - `CLEANUP_API_KEY` ou `HEALTH_API_KEY` é um dos valores de exemplo;
-- `ALLOWED_ORIGINS` está ausente, vazio ou contém `*`: liste as origens permitidas.
+- `ALLOWED_ORIGINS` está ausente, vazio ou contém `*`: liste as origens permitidas (itens vazios, como uma vírgula no fim, são ignorados).
 
-`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor.
+Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para rodar localmente.
+
+`npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo aceita `admin123` e, se aceitar, recusa subir. Troque essa senha ou desative o usuário.
 
 ## Revogação de Sessões ao Trocar Credenciais
 

@@ -40,10 +40,18 @@ const PUBLIC_EXAMPLE_SECRETS = new Set([
 // HS256 key: shorter falls to an offline brute force from any captured JWT
 const PRODUCTION_JWT_SECRET_MIN_LENGTH = 32;
 
+/**
+ * The production checks (secrets, CORS, seed admin password) also run when
+ * NODE_ENV is unset: a deploy outside the Docker image that forgets it must
+ * not skip them. Only an explicit development or test turns them off.
+ */
+export function runsProductionChecks(nodeEnv: string | undefined): boolean {
+  return nodeEnv !== 'development' && nodeEnv !== 'test';
+}
+
 const envObjectSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'production', 'test'])
-    .default('development'),
+  // Unset means development once validated (see runsProductionChecks)
+  NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   PORT: z.coerce.number().default(3000),
 
   // CORS Configuration
@@ -140,64 +148,82 @@ const envObjectSchema = z.object({
   CACHE_DEFAULT_TTL: z.coerce.number().default(60),
 });
 
-export const envSchema = envObjectSchema.superRefine((env, ctx) => {
-  if (env.AUTH_REFRESH_TOKEN_TTL <= env.AUTH_ACCESS_TOKEN_TTL) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['AUTH_REFRESH_TOKEN_TTL'],
-      message:
-        'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
-    });
-  }
-  const gcpEnabled =
-    env.PUBSUB_ENABLED || env.BIGQUERY_ENABLED || env.STORAGE_ENABLED;
-  if (gcpEnabled && !env.GCP_PRIMARY_PROJECT_ID) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['GCP_PRIMARY_PROJECT_ID'],
-      message:
-        'GCP_PRIMARY_PROJECT_ID is required when PUBSUB_ENABLED, BIGQUERY_ENABLED or STORAGE_ENABLED is true',
-    });
-  }
-  if (env.NODE_ENV === 'production') {
-    refineProductionSecrets(env, ctx);
-  }
-});
+export const envSchema = envObjectSchema
+  .superRefine((env, ctx) => {
+    if (env.AUTH_REFRESH_TOKEN_TTL <= env.AUTH_ACCESS_TOKEN_TTL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_REFRESH_TOKEN_TTL'],
+        message:
+          'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+      });
+    }
+    const gcpEnabled =
+      env.PUBSUB_ENABLED || env.BIGQUERY_ENABLED || env.STORAGE_ENABLED;
+    if (gcpEnabled && !env.GCP_PRIMARY_PROJECT_ID) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GCP_PRIMARY_PROJECT_ID'],
+        message:
+          'GCP_PRIMARY_PROJECT_ID is required when PUBSUB_ENABLED, BIGQUERY_ENABLED or STORAGE_ENABLED is true',
+      });
+    }
+    if (
+      runsProductionChecks(env.NODE_ENV) &&
+      refineProductionSecrets(env, ctx) &&
+      env.NODE_ENV === undefined
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NODE_ENV'],
+        message:
+          'NODE_ENV is unset, so the production checks ran; set NODE_ENV=development for a local run',
+      });
+    }
+  })
+  .transform((env) => ({ ...env, NODE_ENV: env.NODE_ENV ?? 'development' }));
 
+// Returns whether it found a problem
 function refineProductionSecrets(
   env: z.infer<typeof envObjectSchema>,
   ctx: z.RefinementCtx,
-): void {
+): boolean {
+  const problems: Array<{ path: string; message: string }> = [];
   if (
-    env.JWT_SECRET.length < PRODUCTION_JWT_SECRET_MIN_LENGTH ||
+    // Blank characters add no entropy
+    env.JWT_SECRET.trim().length < PRODUCTION_JWT_SECRET_MIN_LENGTH ||
     PUBLIC_EXAMPLE_SECRETS.has(env.JWT_SECRET)
   ) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['JWT_SECRET'],
-      message: `In production JWT_SECRET must have at least ${PRODUCTION_JWT_SECRET_MIN_LENGTH} characters and not be an example value`,
+    problems.push({
+      path: 'JWT_SECRET',
+      message: `In production JWT_SECRET must have at least ${PRODUCTION_JWT_SECRET_MIN_LENGTH} non-blank characters and not be an example value`,
     });
   }
   for (const key of ['CLEANUP_API_KEY', 'HEALTH_API_KEY'] as const) {
     const value = env[key];
     if (value && PUBLIC_EXAMPLE_SECRETS.has(value)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [key],
+      problems.push({
+        path: key,
         message: `In production ${key} must not be an example value`,
       });
     }
   }
-  // corsOptions reads '*' or empty as any origin
-  const origins = env.ALLOWED_ORIGINS.split(',').map((item) => item.trim());
-  if (origins.some((item) => item === '*' || item === '')) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['ALLOWED_ORIGINS'],
+  // corsOptions reads '*' or empty as any origin; empty items (a trailing
+  // comma) are ignored
+  const origins = env.ALLOWED_ORIGINS.split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (origins.length === 0 || origins.includes('*')) {
+    problems.push({
+      path: 'ALLOWED_ORIGINS',
       message:
         "In production ALLOWED_ORIGINS must list the allowed origins; '*' lets any site call the API",
     });
   }
+  for (const { path, message } of problems) {
+    ctx.addIssue({ code: 'custom', path: [path], message });
+  }
+  return problems.length > 0;
 }
 
 export type Env = z.infer<typeof envSchema>;

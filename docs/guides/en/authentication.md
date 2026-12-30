@@ -118,12 +118,14 @@ getProfile(@CurrentUser() user: UserSession) {
 
 ### Production Guards
 
-With `NODE_ENV=production` the app refuses to boot (environment validation in `src/core/config/env.schema.ts`) when:
-- `JWT_SECRET` has fewer than 32 characters or is a value published in the repository (`.env.example`, `test/.env.e2e`, CI);
+With `NODE_ENV=production`, or with `NODE_ENV` unset (only an explicit `development` or `test` skips them), the app refuses to boot (environment validation in `src/core/config/env.schema.ts`) when:
+- `JWT_SECRET` has fewer than 32 non-blank characters or is a value published in the repository (`.env.example`, `test/.env.e2e`, CI);
 - `CLEANUP_API_KEY` or `HEALTH_API_KEY` is one of the example values;
-- `ALLOWED_ORIGINS` is unset, empty or contains `*`: list the allowed origins.
+- `ALLOWED_ORIGINS` is unset, empty or contains `*`: list the allowed origins (empty items, such as a trailing comma, are ignored).
 
-`npx prisma db seed` creates `admin@admin.com` with `SEED_ADMIN_PASSWORD` (default `admin123`, for local development). With `NODE_ENV=production` it stops before connecting unless `SEED_ADMIN_PASSWORD` is set to something else.
+With `NODE_ENV` unset the error also says so; set `NODE_ENV=development` for a local run.
+
+`npx prisma db seed` creates `admin@admin.com` with `SEED_ADMIN_PASSWORD` (default `admin123`, for local development). With `NODE_ENV=production` it stops before connecting unless `SEED_ADMIN_PASSWORD` is set to something else. A seed run elsewhere (a laptop, CI) still creates the admin with `admin123`, and running the seed again never changes an existing password, so on startup in production `DefaultAdminPasswordCheck` (`src/users/application/services`) verifies the active `admin@admin.com` against `admin123` with argon2 and refuses to start if it matches. Change that password or deactivate the user.
 
 ## Session Revocation on Credential Change
 

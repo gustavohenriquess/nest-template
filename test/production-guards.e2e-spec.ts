@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
+import * as argon2 from 'argon2';
+import { Pool } from 'pg';
 import { ConfigModule } from '@nestjs/config';
 import { validate } from '@/core/config/env.schema';
 
@@ -19,6 +21,14 @@ const bootWith = async (overrides: Record<string, string | undefined>) => {
   vi.resetModules();
   const { E2EHelper } = await import('./utils/e2e-helper.js');
   return new E2EHelper();
+};
+
+const PRODUCTION_ENV = {
+  NODE_ENV: 'production',
+  JWT_SECRET: 'a-production-only-secret-of-32-plus-chars',
+  CLEANUP_API_KEY: 'a-production-cleanup-key',
+  HEALTH_API_KEY: 'a-production-health-key',
+  ALLOWED_ORIGINS: 'https://app.example.com',
 };
 
 describe('Production environment guards (e2e)', () => {
@@ -48,13 +58,7 @@ describe('Production environment guards (e2e)', () => {
   });
 
   it('should boot with a strong secret, own API keys and an origin list', async () => {
-    const helper = await bootWith({
-      NODE_ENV: 'production',
-      JWT_SECRET: 'a-production-only-secret-of-32-plus-chars',
-      CLEANUP_API_KEY: 'a-production-cleanup-key',
-      HEALTH_API_KEY: 'a-production-health-key',
-      ALLOWED_ORIGINS: 'https://app.example.com',
-    });
+    const helper = await bootWith(PRODUCTION_ENV);
     const app = await helper.bootstrap();
     try {
       const res = await request(app.getHttpServer() as never)
@@ -64,5 +68,58 @@ describe('Production environment guards (e2e)', () => {
     } finally {
       await helper.teardown();
     }
+  });
+
+  // A seed run without NODE_ENV=production (laptop, CI) creates the admin
+  // with admin123, and a later seed never changes an existing password
+  describe('seed admin with the default password', () => {
+    // Plain pg on this worker's database, outside the app under test
+    const db = () => new Pool({ connectionString: process.env.DATABASE_URL });
+    const setAdminPassword = async (password: string) => {
+      const pool = db();
+      try {
+        await pool.query(
+          `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
+           VALUES (gen_random_uuid(), 'Administrator', 'admin@admin.com', $1, 'ACTIVE', now())
+           ON CONFLICT ("email") DO UPDATE SET "password" = EXCLUDED."password"`,
+          [await argon2.hash(password)],
+        );
+      } finally {
+        await pool.end();
+      }
+    };
+
+    afterEach(async () => {
+      const pool = db();
+      await pool.query(
+        `DELETE FROM "auth"."users" WHERE "email" = 'admin@admin.com'`,
+      );
+      await pool.end();
+    });
+
+    it('should refuse to start in production while the admin has admin123', async () => {
+      await setAdminPassword('admin123');
+      const helper = await bootWith(PRODUCTION_ENV);
+      try {
+        await expect(helper.bootstrap()).rejects.toThrow(
+          'Refusing to start in production: admin@admin.com still has the seed default password',
+        );
+      } finally {
+        await helper.teardown();
+      }
+    });
+
+    it('should start once the admin password is changed', async () => {
+      await setAdminPassword('a-new-admin-password');
+      const helper = await bootWith(PRODUCTION_ENV);
+      try {
+        const app = await helper.bootstrap();
+        await request(app.getHttpServer() as never)
+          .get('/api/v1/health')
+          .expect(200);
+      } finally {
+        await helper.teardown();
+      }
+    });
   });
 });
