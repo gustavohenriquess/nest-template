@@ -44,7 +44,7 @@ related:
 # Auditoria de Padrões e Dependências Técnicas (Technical Debt)
 
 > **Data da Auditoria:** 2026-12-09  
-> **Última atualização de status:** 2026-12-30 (119 de 132 resolvidos: #1 a #111 e #113 a #120; abertos: #112 (parcial) e #121 a #132; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
+> **Última atualização de status:** 2026-12-30 (119 de 133 resolvidos: #1 a #111 e #113 a #120; abertos: #112 (parcial) e #121 a #133; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
 > **Escopo:** Auditoria completa do repositório (`src/`, `prisma/`, `test/`, `docs/`, `.agents/`, `.specs/`, `.github/workflows/` e arquivos de configuração na raiz).
 
 ---
@@ -62,8 +62,8 @@ O projeto possui uma base sólida e moderna (NestJS 11, TypeScript, Prisma 7 com
 | **Crítica (P0)** | **9** | RBAC ausente em `Roles`/`Permissions`; log de senha em texto puro; `GET /health/cleancache` público mutando estado; `ZodValidationPipe` descartando erros de campo; `issueAuthTokens` quebrando claim paths aninhados; race condition TOCTOU no refresh; `RefreshTokenSchema` rejeitando cookie-only sem body; `Entity.equals` comparando por referência; vazamento de erro interno 500. |
 | **Alta (P1)** | **37** | Paginação sem limite/validação em `Roles`/`Permissions`; ausência de Swagger em `Auth`/`Roles`/`Permissions` e falta de `addBearerAuth()` no `main.ts`; `:id` sem validação UUID; `HealthController` com `@Cache()` e sem `@SkipThrottle()`; `DomainError` com `PinoLogger` invertido e acoplado ao domínio; `application/` acoplada a `interface/dto`; inversão `core/auth` → `auth/infrastructure`; `postgres/` vs `prisma/`; `logger.config.ts` sem stdout em produção; `SimpleSpanProcessor` no OTel; `PostgresBlacklistRepository.revoke` não-idempotente; colisão de email em soft-delete; `db-helper.ts` quebrado no Prisma 7; falso positivo em E2E; CI/C4/`docs/flow/` quebrados ou desatualizados; cache stampede e Redis lento pendurando requisições. |
 | **Média (P2)** | **59** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
-| **Baixa (P3)** | **27** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
-| **Total** | **132** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
+| **Baixa (P3)** | **28** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
+| **Total** | **133** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
 
 ---
 
@@ -441,7 +441,7 @@ Os padrões abaixo estão estabelecidos em `.agents/rules/` e nas configuraçõe
 
 <!-- ai:section id="project-overview.technical-debt.matrix" category="architecture" tags="matrix,table,issues,prioritized" -->
 
-Tabela consolidada com todos os **132** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
+Tabela consolidada com todos os **133** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
 
 | number | Severidade | Concern | Location (file:line) | Impact | Mitigation | resolved |
 | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -577,5 +577,6 @@ Tabela consolidada com todos os **132** achados identificados nesta auditoria, o
 | 130 | Baixa | Jobs de CI sem fallback de instalação e CI duplicado em PRs para `develop` | `.github/workflows/_quality.yml:22-28`; `_tests.yml:23-29`; `_e2e-tests.yml:33-39`; `production.yml:10-11`; `integration.yml:10-13` | Sem cache de `node_modules` os jobs falham com "module not found", e todo PR para `develop` roda duas pipelines completas | `npm ci && npx prisma generate` quando `cache-hit != 'true'`, e `production.yml` só com `pull_request` para `main`. _Registrado após #108._ | [ ] |
 | 131 | Baixa | Drift no guia de performance | `docs/guides/{en,pt-br}/performance.md:16,32,43` | Fala em "sliding window" (o throttler usa janela fixa), cita GraphQL (não existe), diz "Tracked by the client's IP" (só com `trust proxy`, #110) e não diz que o limite é por instância (#121) | Corrigir os quatro pontos nos dois idiomas, junto com o #110 e o #121. _Registrado após #108._ | [ ] |
 | 132 | Baixa | Imagens `:latest` no compose e Postgres de dev diferente do de CI e teste | `docker-compose.yml:54,103,124,172,194` | `bitnami/postgresql:latest`, `jaeger`, `otel-collector`, `prometheus` e `grafana` em `latest`, enquanto teste e CI usam `postgres:17-alpine`: dev não reprodutível e um major novo quebra sem aviso | Fixar as tags (ex.: `postgres:17-alpine`) e deixar o Renovate atualizá-las. _Registrado após #108._ | [ ] |
+| 133 | Baixa | `PATCH /roles/:id` com `permissionIds` correndo com o `DELETE` de uma dessas permissões responde `500` ou `404` com mensagem errada | `src/roles/application/use-cases/update-role.use-case.ts` (`resolvePermissions` antes do `update`); `src/roles/infrastructure/persistence/prisma/prisma-role.repository.ts` (`permissions: { set }`) | A permissão é lida em `resolvePermissions` e apagada antes do `set` na tabela de junção: 20 corridas deram `500×12–17` (`P2003`, violação de FK na junção role↔permission) e `404×3–8` (`P2025` do connect, mapeado por #115 para "Role not found" embora o role exista). Já existia antes do #115, que só cobriu o `P2025` do role ou da permissão sendo atualizados | No `update` (e no `create`) de Role, mapear `P2003` e o `P2025` do `set`/`connect` de permissões para `404` "Permission not found" (ou `409`), distinguindo do role inexistente; e2e com a corrida. _Registrado na revisão do PR 2 (#215)._ | [ ] |
 
 <!-- ai:doc-end id="project-overview.technical-debt" -->
