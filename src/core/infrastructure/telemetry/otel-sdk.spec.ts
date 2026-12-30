@@ -1,49 +1,17 @@
 import type { Mock } from 'vitest';
-import { trace, ROOT_CONTEXT } from '@opentelemetry/api';
-import { type tracing } from '@opentelemetry/sdk-node';
+import { trace } from '@opentelemetry/api';
+import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BaggageSpanProcessor,
   createOtelLifecycle,
   DEFAULT_OTLP_ENDPOINT,
-  MultiSpanProcessor,
 } from './otel-sdk';
 
 const fakeSpan = () =>
-  ({ setAttribute: vi.fn() }) as unknown as tracing.Span & {
+  ({ setAttribute: vi.fn() }) as unknown as Omit<Span, 'setAttribute'> & {
     setAttribute: Mock;
   };
-
-const fakeProcessor = () => {
-  const calls = {
-    onStart: vi.fn(),
-    onEnd: vi.fn(),
-    shutdown: vi.fn().mockResolvedValue(undefined),
-    forceFlush: vi.fn().mockResolvedValue(undefined),
-  };
-  return { calls, processor: calls as tracing.SpanProcessor };
-};
-
-describe('MultiSpanProcessor', () => {
-  it('fans every call out to all processors', async () => {
-    const first = fakeProcessor();
-    const second = fakeProcessor();
-    const multi = new MultiSpanProcessor([first.processor, second.processor]);
-    const span = fakeSpan();
-
-    multi.onStart(span, ROOT_CONTEXT);
-    multi.onEnd(span);
-    await multi.forceFlush();
-    await multi.shutdown();
-
-    for (const { calls } of [first, second]) {
-      expect(calls.onStart).toHaveBeenCalledWith(span, ROOT_CONTEXT);
-      expect(calls.onEnd).toHaveBeenCalledWith(span);
-      expect(calls.forceFlush).toHaveBeenCalledTimes(1);
-      expect(calls.shutdown).toHaveBeenCalledTimes(1);
-    }
-  });
-});
 
 describe('BaggageSpanProcessor', () => {
   const processor = new BaggageSpanProcessor();
@@ -143,7 +111,7 @@ describe('createOtelSDK', () => {
 
     const span = RequestContext.run({ correlationId: 'corr-otel-spec' }, () =>
       trace.getTracer('otel-sdk-spec').startSpan('unit-of-work'),
-    ) as unknown as tracing.ReadableSpan;
+    ) as unknown as ReadableSpan;
 
     expect(span.attributes).toMatchObject({
       'correlation.id': 'corr-otel-spec',

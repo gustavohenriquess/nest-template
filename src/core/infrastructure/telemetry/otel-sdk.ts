@@ -1,5 +1,9 @@
-import { type Context } from '@opentelemetry/api';
-import { NodeSDK, tracing } from '@opentelemetry/sdk-node';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import {
+  BatchSpanProcessor,
+  type SpanProcessor,
+  type Span,
+} from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
@@ -10,35 +14,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
-// sdk-node re-exports sdk-trace-base, so the processors match the SDK's copy
-type SpanProcessor = tracing.SpanProcessor;
-type ReadableSpan = tracing.ReadableSpan;
-type Span = tracing.Span;
-
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
-
-/**
- * Manual implementation of a MultiSpanProcessor since it's not exported publicly in some versions.
- */
-export class MultiSpanProcessor implements SpanProcessor {
-  constructor(private processors: SpanProcessor[]) {}
-  onStart(span: Span, parentContext: Context): void {
-    this.processors.forEach((processor) =>
-      processor.onStart(span, parentContext),
-    );
-  }
-  onEnd(span: ReadableSpan): void {
-    this.processors.forEach((processor) => processor.onEnd(span));
-  }
-  async shutdown(): Promise<void> {
-    await Promise.all(this.processors.map((processor) => processor.shutdown()));
-  }
-  async forceFlush(): Promise<void> {
-    await Promise.all(
-      this.processors.map((processor) => processor.forceFlush()),
-    );
-  }
-}
 
 /**
  * Custom SpanProcessor to automatically inject Correlation IDs from the RequestContext.
@@ -71,12 +47,11 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
   });
 
   return new NodeSDK({
-    // Using singular spanProcessor with MultiSpanProcessor for maximum compatibility
-    spanProcessor: new MultiSpanProcessor([
-      new tracing.BatchSpanProcessor(traceExporter),
+    spanProcessors: [
+      new BatchSpanProcessor({ exporter: traceExporter }),
       new BaggageSpanProcessor(),
-    ]),
-    metricReader,
+    ],
+    metricReaders: [metricReader],
     instrumentations: [
       new HttpInstrumentation(),
       new ExpressInstrumentation(),
