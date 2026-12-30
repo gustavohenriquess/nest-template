@@ -110,6 +110,8 @@ describe('JwtStrategy', () => {
       ['jti is missing', { sid: 'sid' }],
       ['sid is missing', { jti: 'jti' }],
       ['sid is not a string', { jti: 'jti', sid: 12345 }],
+      ['jti is empty', { jti: '', sid: 'sid' }],
+      ['sid is empty', { jti: 'jti', sid: '' }],
     ])(
       'should throw UnauthorizedException without the blacklist when %s',
       async (_, claims) => {

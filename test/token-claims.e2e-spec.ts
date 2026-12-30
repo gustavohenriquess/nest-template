@@ -37,4 +37,9 @@ describe('Access token claims (e2e)', () => {
   it('should reject a token without sid', async () => {
     await getSessions({ jti: randomUUID() }).expect(401);
   });
+
+  it('should reject a token with an empty jti or sid', async () => {
+    await getSessions({ jti: '', sid: randomUUID() }).expect(401);
+    await getSessions({ jti: randomUUID(), sid: '' }).expect(401);
+  });
 });

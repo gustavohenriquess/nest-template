@@ -11,6 +11,9 @@ import {
 } from '@/auth/domain/repositories';
 import { extractAccessToken } from './access-token.extractor';
 
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '';
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   private configService: ConfigService;
@@ -34,8 +37,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // logout-all
     if (
       !payload.sub ||
-      typeof payload.jti !== 'string' ||
-      typeof payload.sid !== 'string'
+      !isNonEmptyString(payload.jti) ||
+      !isNonEmptyString(payload.sid)
     ) {
       throw new UnauthorizedException('Invalid token payload');
     }
