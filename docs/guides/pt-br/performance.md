@@ -46,7 +46,7 @@ Atrás de um load balancer (Cloud Run, GCLB, nginx) o peer TCP é o proxy. Sem `
 | ausente, vazio ou `false` (padrão) | `X-Forwarded-For` é ignorado. Use quando nada fica na frente da aplicação. |
 | um número, ex.: `1` | Confia nesse número de proxies, contados a partir da aplicação. Use o número exato de proxies que você tem. |
 | uma lista, ex.: `loopback, 10.0.0.0/8` | Confia só nesses endereços ou sub-redes (nomes do Express: `loopback`, `linklocal`, `uniquelocal`). |
-| `true` | Confia em todos os saltos: vale a entrada mais à esquerda do `X-Forwarded-For`, que qualquer cliente forja. Evite. |
+| `true` | Confia em todos os saltos: vale a entrada mais à esquerda do `X-Forwarded-For`, que qualquer cliente forja. Em produção a aplicação não sobe com ele. |
 
 Um valor maior que o número real de proxies, ou `true`, deixa o cliente escolher o próprio IP (e o próprio balde de rate limit) enviando `X-Forwarded-For`. O `test/trust-proxy.e2e-spec.ts` cobre os dois modos.
 

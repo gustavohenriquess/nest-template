@@ -83,6 +83,36 @@ describe('Production environment guards (e2e)', () => {
     );
   });
 
+  // Debt 134: 'true' trusts any X-Forwarded-For, so every forged address
+  // got its own login rate-limit bucket and a fake IP in login_audits
+  it("should refuse to boot with TRUST_PROXY 'true'", async () => {
+    setEnv({ ...PRODUCTION_ENV, TRUST_PROXY: 'true' });
+
+    await expect(
+      ConfigModule.forRoot({ validate, isGlobal: true }),
+    ).rejects.toThrow("In production TRUST_PROXY must not be 'true'");
+  });
+
+  // A fresh boot per value: ConfigModule writes the parsed env back
+  it.each(['1', 'loopback, 10.0.0.0/8'])(
+    'should boot with TRUST_PROXY %p (a hop count or an address list)',
+    async (trustProxy) => {
+      await setAdminPassword('a-strong-admin-password');
+      const helper = await bootWith({
+        ...PRODUCTION_ENV,
+        TRUST_PROXY: trustProxy,
+      });
+      try {
+        const app = await helper.bootstrap();
+        await request(app.getHttpServer() as never)
+          .get('/api/v1/health')
+          .expect(200);
+      } finally {
+        await helper.teardown();
+      }
+    },
+  );
+
   it('should boot with a strong secret, own API keys and an origin list', async () => {
     // A known strong password, whatever the template database holds
     await setAdminPassword('a-strong-admin-password');

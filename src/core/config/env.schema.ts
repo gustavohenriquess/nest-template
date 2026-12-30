@@ -60,6 +60,7 @@ const envObjectSchema = z.object({
   // Express 'trust proxy': unset or 'false' ignores X-Forwarded-For; a number
   // trusts that many hops; any other value is a comma separated list of
   // addresses or subnets (e.g. 'loopback, 10.0.0.0/8'); 'true' trusts any hop
+  // and is refused in production
   TRUST_PROXY: z
     .string()
     .trim()
@@ -240,6 +241,15 @@ function refineProductionSecrets(
       path: 'ALLOWED_ORIGINS',
       message:
         "In production ALLOWED_ORIGINS must list the allowed origins; '*' lets any site call the API",
+    });
+  }
+  // Any client could then forge X-Forwarded-For: its own rate-limit bucket on
+  // every login and a fake IP in login_audits
+  if (env.TRUST_PROXY === true) {
+    problems.push({
+      path: 'TRUST_PROXY',
+      message:
+        "In production TRUST_PROXY must not be 'true'; set the number of proxy hops or a list of trusted addresses or subnets",
     });
   }
   for (const { path, message } of problems) {

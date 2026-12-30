@@ -46,7 +46,7 @@ Behind a load balancer (Cloud Run, GCLB, nginx) the TCP peer is the proxy, so wi
 | unset, empty or `false` (default) | `X-Forwarded-For` is ignored. Use it when nothing sits in front of the app. |
 | a number, e.g. `1` | Trust that many proxy hops, counted from the app. Set it to the exact number of proxies you run. |
 | a list, e.g. `loopback, 10.0.0.0/8` | Trust only these addresses or subnets (Express names: `loopback`, `linklocal`, `uniquelocal`). |
-| `true` | Trust every hop: the leftmost `X-Forwarded-For` entry wins, which any client can forge. Avoid it. |
+| `true` | Trust every hop: the leftmost `X-Forwarded-For` entry wins, which any client can forge. Production refuses to boot with it. |
 
 A value higher than the real number of proxies, or `true`, lets a client pick its own IP (and its own rate-limit bucket) by sending `X-Forwarded-For`. `test/trust-proxy.e2e-spec.ts` covers both modes.
 
