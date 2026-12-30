@@ -97,6 +97,10 @@ const envObjectSchema = z.object({
   }, z.boolean().optional()),
   OTEL_SERVICE_NAME: z.string().default('nest-template'),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: z.url().optional(),
+  // Read by logger.config.ts; also bounds how long SIGTERM waits for the
+  // last log export when no Collector answers
+  OTEL_LOG_EXPORT_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
 
   // Collector External Exporters
   JAEGER_URL: z.string().optional(),

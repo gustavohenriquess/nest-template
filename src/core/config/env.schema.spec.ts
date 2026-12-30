@@ -42,6 +42,17 @@ describe('envSchema', () => {
     expect(result.PORT).toBe(3000);
     expect(result.OTEL_SERVICE_NAME).toBe('nest-template');
     expect(result.AUTH_MAX_ACTIVE_SESSIONS).toBe(5);
+    expect(result.OTEL_LOG_EXPORT_TIMEOUT_MS).toBe(2000);
+  });
+
+  it('should coerce OTEL_LOG_EXPORT_TIMEOUT_MS and reject non-positive values', () => {
+    expect(
+      validate({ ...validConfig, OTEL_LOG_EXPORT_TIMEOUT_MS: '7000' })
+        .OTEL_LOG_EXPORT_TIMEOUT_MS,
+    ).toBe(7000);
+    expect(() =>
+      validate({ ...validConfig, OTEL_LOG_EXPORT_TIMEOUT_MS: '0' }),
+    ).toThrow('Invalid environment variables');
   });
 
   it('should validate AUTH_MAX_ACTIVE_SESSIONS coercion and reject invalid bounds', () => {

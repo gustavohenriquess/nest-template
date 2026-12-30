@@ -4,6 +4,9 @@ import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import { isOtelEnabled } from './otel.config';
 
+// Applies to every log export, so it must cover a slow Collector too
+export const DEFAULT_LOG_EXPORT_TIMEOUT_MS = 2000;
+
 const redactFields = [
   'password',
   'password_confirmation',
@@ -89,11 +92,15 @@ export const loggerConfig: Params = {
                     exporterOptions: {
                       protocol: 'http',
                       httpExporterOptions: {
-                        url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
+                        url:
+                          process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
+                          `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
                         // pino blocks process.exit until this transport closes,
-                        // which waits for the last export; keeps SIGTERM
-                        // within docker stop's grace without a Collector
-                        timeoutMillis: 500,
+                        // which waits for the last export. Without a Collector
+                        // SIGTERM takes about 5 s plus this timeout
+                        timeoutMillis:
+                          Number(process.env.OTEL_LOG_EXPORT_TIMEOUT_MS) ||
+                          DEFAULT_LOG_EXPORT_TIMEOUT_MS,
                       },
                     },
                   },

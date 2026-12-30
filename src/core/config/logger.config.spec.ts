@@ -128,6 +128,8 @@ describe('loggerConfig', () => {
           'OTEL_ENABLED',
           'OTEL_SERVICE_NAME',
           'OTEL_EXPORTER_OTLP_ENDPOINT',
+          'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
+          'OTEL_LOG_EXPORT_TIMEOUT_MS',
           'npm_package_version',
         ]) {
           delete process.env[key];
@@ -208,7 +210,7 @@ describe('loggerConfig', () => {
               .httpExporterOptions,
           ).toEqual({
             url: 'http://localhost:4318/v1/logs',
-            timeoutMillis: 500,
+            timeoutMillis: 2000,
           });
         });
 
@@ -228,8 +230,27 @@ describe('loggerConfig', () => {
           expect(options?.resourceAttributes['service.version']).toBe('1.2.3');
           expect(
             options?.logRecordProcessorOptions.exporterOptions
-              .httpExporterOptions.url,
-          ).toBe('http://custom-otel:4318/v1/logs');
+              .httpExporterOptions,
+          ).toEqual({
+            url: 'http://custom-otel:4318/v1/logs',
+            timeoutMillis: 2000,
+          });
+        });
+
+        it('should use the logs endpoint as-is and the export timeout when set', () => {
+          const options = otlpTarget(
+            loadTargets({
+              OTEL_ENABLED: 'true',
+              OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
+              OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://logs-only:4318/logs',
+              OTEL_LOG_EXPORT_TIMEOUT_MS: '7000',
+            }),
+          )?.options;
+
+          expect(
+            options?.logRecordProcessorOptions.exporterOptions
+              .httpExporterOptions,
+          ).toEqual({ url: 'http://logs-only:4318/logs', timeoutMillis: 7000 });
         });
       });
     });
