@@ -19,7 +19,6 @@ describe('JwtStrategy', () => {
       .mockResolvedValue(false);
     const blacklistRepository: Mocked<BlacklistRepository> = {
       isRevoked: isRevokedMock,
-      revoke: vi.fn(),
       revokeMany: vi.fn(),
     };
 

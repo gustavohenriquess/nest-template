@@ -62,7 +62,6 @@ describe('LogoutUseCase', () => {
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: blacklistIsRevokedMock,
-      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 

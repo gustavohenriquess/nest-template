@@ -6,7 +6,6 @@ import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
 const createPrismaMock = () => ({
   blacklistedToken: {
     findFirst: vi.fn(),
-    upsert: vi.fn(),
     createMany: vi.fn(),
     deleteMany: vi.fn(),
   },
@@ -50,19 +49,6 @@ describe('PrismaBlacklistRepository', () => {
       prismaService.blacklistedToken.findFirst.mockResolvedValue(null);
       const result = await repository.isRevoked('jti-123');
       expect(result).toBe(false);
-    });
-  });
-
-  describe('revoke', () => {
-    it('should idempotently upsert a blacklisted token entry', async () => {
-      prismaService.blacklistedToken.upsert.mockResolvedValue({ id: '1' });
-      const expiresAt = new Date();
-      await repository.revoke('jti-123', expiresAt);
-      expect(prismaService.blacklistedToken.upsert).toHaveBeenCalledWith({
-        where: { jti: 'jti-123' },
-        create: { jti: 'jti-123', expiresAt },
-        update: { expiresAt },
-      });
     });
   });
 

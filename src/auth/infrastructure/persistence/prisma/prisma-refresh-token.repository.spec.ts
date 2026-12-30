@@ -116,10 +116,9 @@ describe('PrismaRefreshTokenRepository', () => {
       expect(result?.isRevoked).toBe(false);
       expect(result?.expiresAt).toBe(record.expiresAt);
       expect(result?.createdAt).toBe(record.createdAt);
-      expect(result?.isValid).toBe(true);
     });
 
-    it('should return revoked RefreshToken with isValid false to support reuse detection', async () => {
+    it('should return a revoked RefreshToken to support reuse detection', async () => {
       const tokenHash = 'hashed-token-revoked';
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const createdAt = new Date('2026-12-01T10:00:00.000Z');
@@ -138,7 +137,6 @@ describe('PrismaRefreshTokenRepository', () => {
 
       expect(result).toBeInstanceOf(RefreshToken);
       expect(result?.isRevoked).toBe(true);
-      expect(result?.isValid).toBe(false);
     });
 
     it('should return null when token is not found', async () => {

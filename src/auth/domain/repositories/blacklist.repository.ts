@@ -7,6 +7,5 @@ export const sessionRevocationKey = (sessionId: string) => `sid:${sessionId}`;
 export interface BlacklistRepository {
   // True if the jti or, when given, the whole session is revoked
   isRevoked(jti: string, sessionId?: string): Promise<boolean>;
-  revoke(jti: string, expiresAt: Date): Promise<void>;
   revokeMany(entries: Array<{ jti: string; expiresAt: Date }>): Promise<void>;
 }

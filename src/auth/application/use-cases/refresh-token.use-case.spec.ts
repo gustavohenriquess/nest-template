@@ -211,7 +211,6 @@ describe('RefreshTokenUseCase', () => {
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: vi.fn(),
-      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 

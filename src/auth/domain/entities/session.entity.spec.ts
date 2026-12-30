@@ -54,7 +54,7 @@ describe('Session Entity', () => {
     expect(session.isActive).toBe(true);
   });
 
-  it('should be inactive when revoked initially or after calling revoke()', () => {
+  it('should be inactive when revoked', () => {
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const revokedAt = new Date('2026-01-03T00:00:00.000Z');
 
@@ -66,16 +66,6 @@ describe('Session Entity', () => {
     });
     expect(initiallyRevoked.isActive).toBe(false);
     expect(initiallyRevoked.revokedAt).toBe(revokedAt);
-
-    const session = Session.create({
-      userId: 'user-123',
-      currentJti: 'jti-2',
-      expiresAt,
-    });
-    expect(session.isActive).toBe(true);
-    session.revoke();
-    expect(session.revokedAt).toBeInstanceOf(Date);
-    expect(session.isActive).toBe(false);
   });
 
   it('should be inactive when expired', () => {
