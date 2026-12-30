@@ -15,7 +15,6 @@ import {
   ApiBearerAuth,
   ApiCookieAuth,
   ApiOperation,
-  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -31,6 +30,7 @@ import { extractAccessToken } from '@/auth/infrastructure/strategies/access-toke
 import { LoginDto } from '@/auth/interface/dto/login.dto';
 import { RefreshTokenDto } from '@/auth/interface/dto/refresh-token.dto';
 import { LogoutAllDto } from '@/auth/interface/dto/logout-all.dto';
+import { SessionIdParamDto } from '@/auth/interface/dto/session-id-param.dto';
 import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { AuthTokensResponseDto } from '@/auth/interface/dto/auth-tokens-response.dto';
 import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
@@ -249,15 +249,15 @@ export class AuthController {
   @Delete('sessions/:sessionId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke one session of the current user' })
-  @ApiParam({ name: 'sessionId', format: 'uuid' })
   @ApiResponse({ status: 204, description: 'Session revoked' })
+  @ApiResponse({ status: 400, description: 'Session ID is not a UUID' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Session not found' })
   @ApiBearerAuth()
   @ApiCookieAuth()
   async revokeSession(
     @CurrentUser() user: UserSession,
-    @Param('sessionId') sessionId: string,
+    @Param() { sessionId }: SessionIdParamDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.revokeSessionUseCase.execute(user.sub, sessionId);

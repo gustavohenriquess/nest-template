@@ -734,7 +734,7 @@ describe('AuthController (e2e)', () => {
         .expect(401);
     });
 
-    it('should remotely revoke a specific session and reject cross-user or missing session with 404', async () => {
+    it('should remotely revoke a specific session and reject cross-user or missing session with 404 and a non-UUID id with 400', async () => {
       const { password } = await createActiveAdmin('multidevice@example.com');
       const other = await createActiveAdmin('multidevice-other@example.com');
 
@@ -780,9 +780,16 @@ describe('AuthController (e2e)', () => {
         .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
         .expect(404);
       await request(app.getHttpServer() as never)
-        .delete('/api/v1/auth/sessions/non-existent-session-id')
+        .delete('/api/v1/auth/sessions/b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d')
         .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
         .expect(404);
+
+      // Debt 124: a session id that is not a UUID is rejected before the database
+      const invalid = await request(app.getHttpServer() as never)
+        .delete('/api/v1/auth/sessions/not-a-uuid')
+        .set('Authorization', `Bearer ${devA.body.data.accessToken as string}`)
+        .expect(400);
+      expect(invalid.body.error.code).toBe('APP-002');
 
       // Owner revokes Device B
       await request(app.getHttpServer() as never)
