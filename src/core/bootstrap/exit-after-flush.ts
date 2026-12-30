@@ -9,8 +9,8 @@ interface FatalErrorLogger {
   error(obj: unknown, msg: string, context: string): void;
 }
 
-// Safety net if close or flush hangs
-const FORCED_EXIT_AFTER_MS = 5000;
+// Safety net if close or flush hangs; the normal shutdown uses it too
+export const FORCED_EXIT_AFTER_MS = 5000;
 
 /**
  * The stream behind the root pino logger (the transport worker), or undefined

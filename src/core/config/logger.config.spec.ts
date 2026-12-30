@@ -11,7 +11,7 @@ interface PinoTransportTarget {
       recordProcessorType: string;
       exporterOptions: {
         protocol: string;
-        url: string;
+        httpExporterOptions: { url: string; timeoutMillis: number };
       };
     };
   };
@@ -117,41 +117,52 @@ describe('loggerConfig', () => {
     });
 
     describe('transport targets', () => {
-      const originalEnv = process.env.NODE_ENV;
+      const originalEnv = { ...process.env };
+
+      // The config is read at import time, so each test imports a fresh copy
+      // with only the variables it sets, whatever the shell exports
+      const loadTargets = (env: Record<string, string>) => {
+        process.env = { ...originalEnv };
+        for (const key of [
+          'NODE_ENV',
+          'OTEL_ENABLED',
+          'OTEL_SERVICE_NAME',
+          'OTEL_EXPORTER_OTLP_ENDPOINT',
+          'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
+          'OTEL_LOG_EXPORT_TIMEOUT_MS',
+          'npm_package_version',
+        ]) {
+          delete process.env[key];
+        }
+        Object.assign(process.env, env);
+        let config: Params | undefined;
+        jest.isolateModules(() => {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          ({ loggerConfig: config } = require('./logger.config') as {
+            loggerConfig: Params;
+          });
+        });
+        return (config!.pinoHttp as PinoHttpOptions).transport!.targets;
+      };
+      const otlpTarget = (targets: PinoTransportTarget[]) =>
+        targets.find((t) => t.target.includes('pino-opentelemetry-transport'));
 
       afterEach(() => {
-        process.env.NODE_ENV = originalEnv;
-        jest.resetModules();
+        process.env = { ...originalEnv };
       });
 
       it('should include pino-pretty when NODE_ENV is not production', () => {
-        process.env.NODE_ENV = 'development';
-        // Re-import the config to re-evaluate the NODE_ENV branch
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { loggerConfig: devConfig } = require('./logger.config') as {
-          loggerConfig: Params;
-        };
-        const targets = (devConfig.pinoHttp as PinoHttpOptions).transport!
-          .targets;
-        const prettyTarget = targets.find((t) =>
-          t.target.includes('pino-pretty'),
-        );
-        expect(prettyTarget).toBeDefined();
+        const targets = loadTargets({ NODE_ENV: 'development' });
+        expect(
+          targets.find((t) => t.target.includes('pino-pretty')),
+        ).toBeDefined();
       });
 
       it('should NOT include pino-pretty when NODE_ENV is production', () => {
-        process.env.NODE_ENV = 'production';
-        // Re-import the config
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { loggerConfig: prodConfig } = require('./logger.config') as {
-          loggerConfig: Params;
-        };
-        const targets = (prodConfig.pinoHttp as PinoHttpOptions).transport!
-          .targets;
-        const prettyTarget = targets.find((t) =>
-          t.target.includes('pino-pretty'),
-        );
-        expect(prettyTarget).toBeUndefined();
+        const targets = loadTargets({ NODE_ENV: 'production' });
+        expect(
+          targets.find((t) => t.target.includes('pino-pretty')),
+        ).toBeUndefined();
         expect(targets).toContainEqual({
           target: 'pino/file',
           level: 'info',
@@ -160,115 +171,86 @@ describe('loggerConfig', () => {
       });
 
       it('should leave out the otlp transport outside production by default', () => {
-        const targets = (
-          (loggerConfig.pinoHttp as PinoHttpOptions)
-            .transport as PinoTransportOptions
-        ).targets;
         expect(
-          targets.find((t) =>
-            t.target.includes('pino-opentelemetry-transport'),
-          ),
+          otlpTarget(loadTargets({ NODE_ENV: 'development' })),
         ).toBeUndefined();
       });
 
       it('should keep only stdout in production when OTEL_ENABLED=false', () => {
-        process.env.NODE_ENV = 'production';
-        process.env.OTEL_ENABLED = 'false';
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { loggerConfig: config } = require('./logger.config') as {
-            loggerConfig: Params;
-          };
-          const targets = (config.pinoHttp as PinoHttpOptions).transport!
-            .targets;
-          expect(targets).toEqual([
-            {
-              target: 'pino/file',
-              level: 'info',
-              options: { destination: 1 },
-            },
-          ]);
-        } finally {
-          delete process.env.OTEL_ENABLED;
-        }
+        const targets = loadTargets({
+          NODE_ENV: 'production',
+          OTEL_ENABLED: 'false',
+        });
+        expect(targets).toEqual([
+          {
+            target: 'pino/file',
+            level: 'info',
+            options: { destination: 1 },
+          },
+        ]);
       });
 
       it('should include the otlp transport in production by default', () => {
-        process.env.NODE_ENV = 'production';
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { loggerConfig: config } = require('./logger.config') as {
-          loggerConfig: Params;
-        };
-        const otlpTarget = (
-          config.pinoHttp as PinoHttpOptions
-        ).transport!.targets.find((t) =>
-          t.target.includes('pino-opentelemetry-transport'),
-        );
-        expect(otlpTarget?.level).toBe('info');
+        const targets = loadTargets({ NODE_ENV: 'production' });
+        expect(otlpTarget(targets)?.level).toBe('info');
       });
 
       describe('OTLP transport options branches', () => {
-        const originalEnv = { ...process.env };
-
-        beforeEach(() => {
-          jest.resetModules();
-          process.env.OTEL_ENABLED = 'true';
-        });
-
-        afterEach(() => {
-          process.env = { ...originalEnv };
-        });
-
         it('should use default values when environment variables are missing', () => {
-          delete process.env.OTEL_SERVICE_NAME;
-          delete process.env.npm_package_version;
-          delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+          const options = otlpTarget(
+            loadTargets({ OTEL_ENABLED: 'true' }),
+          )?.options;
 
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { loggerConfig: config } = require('./logger.config') as {
-            loggerConfig: Params;
-          };
-          const transport = (config.pinoHttp as PinoHttpOptions)
-            .transport as PinoTransportOptions;
-          const otlpTarget = transport.targets.find((t) =>
-            t.target.includes('pino-opentelemetry-transport'),
-          );
-
-          expect(otlpTarget?.options?.resourceAttributes['service.name']).toBe(
+          expect(options?.resourceAttributes['service.name']).toBe(
             'nest-template',
           );
+          expect(options?.resourceAttributes['service.version']).toBe('0.0.1');
           expect(
-            otlpTarget?.options?.resourceAttributes['service.version'],
-          ).toBe('0.0.1');
-          expect(
-            otlpTarget?.options?.logRecordProcessorOptions.exporterOptions.url,
-          ).toBe('http://localhost:4318/v1/logs');
+            options?.logRecordProcessorOptions.exporterOptions
+              .httpExporterOptions,
+          ).toEqual({
+            url: 'http://localhost:4318/v1/logs',
+            timeoutMillis: 2000,
+          });
         });
 
         it('should use environment variables when provided', () => {
-          process.env.OTEL_SERVICE_NAME = 'custom-service';
-          process.env.npm_package_version = '1.2.3';
-          process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://custom-otel:4318';
+          const options = otlpTarget(
+            loadTargets({
+              OTEL_ENABLED: 'true',
+              OTEL_SERVICE_NAME: 'custom-service',
+              npm_package_version: '1.2.3',
+              OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
+            }),
+          )?.options;
 
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { loggerConfig: config } = require('./logger.config') as {
-            loggerConfig: Params;
-          };
-          const transport = (config.pinoHttp as PinoHttpOptions)
-            .transport as PinoTransportOptions;
-          const otlpTarget = transport.targets.find((t) =>
-            t.target.includes('pino-opentelemetry-transport'),
-          );
-
-          expect(otlpTarget?.options?.resourceAttributes['service.name']).toBe(
+          expect(options?.resourceAttributes['service.name']).toBe(
             'custom-service',
           );
+          expect(options?.resourceAttributes['service.version']).toBe('1.2.3');
           expect(
-            otlpTarget?.options?.resourceAttributes['service.version'],
-          ).toBe('1.2.3');
+            options?.logRecordProcessorOptions.exporterOptions
+              .httpExporterOptions,
+          ).toEqual({
+            url: 'http://custom-otel:4318/v1/logs',
+            timeoutMillis: 2000,
+          });
+        });
+
+        it('should use the logs endpoint as-is and the export timeout when set', () => {
+          const options = otlpTarget(
+            loadTargets({
+              OTEL_ENABLED: 'true',
+              OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
+              OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://logs-only:4318/logs',
+              OTEL_LOG_EXPORT_TIMEOUT_MS: '7000',
+            }),
+          )?.options;
+
           expect(
-            otlpTarget?.options?.logRecordProcessorOptions.exporterOptions.url,
-          ).toBe('http://custom-otel:4318/v1/logs');
+            options?.logRecordProcessorOptions.exporterOptions
+              .httpExporterOptions,
+          ).toEqual({ url: 'http://logs-only:4318/logs', timeoutMillis: 7000 });
         });
       });
     });

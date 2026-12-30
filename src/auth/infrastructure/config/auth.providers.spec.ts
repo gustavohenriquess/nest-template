@@ -19,6 +19,13 @@ const config = new ConfigService({
 });
 
 describe('jwtModuleOptionsFactory', () => {
+  // A test deletes variables CI may set; restore them for the other tests
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
   it('signs with the secret and an exp claim in seconds', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [

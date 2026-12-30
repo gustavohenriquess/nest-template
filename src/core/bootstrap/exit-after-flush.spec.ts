@@ -110,7 +110,15 @@ describe('createExitAfterFlush', () => {
 
 describe('pinoRootStream', () => {
   it('is undefined before LoggerModule builds the root logger', () => {
-    expect(pinoRootStream()).toBeUndefined();
+    // PinoLogger.root is static, so a fresh nestjs-pino keeps this test
+    // independent of the one that builds the root logger
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh = require('./exit-after-flush') as {
+        pinoRootStream: typeof pinoRootStream;
+      };
+      expect(fresh.pinoRootStream()).toBeUndefined();
+    });
   });
 
   it('is the stream the root logger writes to, which exitAfterFlush ends by default', async () => {
