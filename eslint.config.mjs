@@ -118,6 +118,18 @@ export default tseslint.config(
       }],
     },
   },
+  // application/ depends on ports, not on infrastructure (architecture.md D,
+  // debt 126). A separate rule, so it does not replace the module patterns
+  {
+    files: ['src/**/application/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "ImportDeclaration[source.value=/(^@\\/.*\\/infrastructure\\/|^@\\/core\\/cache\\/|^@prisma\\/|^ioredis$|^@nestjs\\/jwt$|^@google-cloud\\/)/]",
+        message: 'application/ must not import infrastructure (Prisma, Redis, JWT, GCP); depend on a port.',
+      }],
+    },
+  },
   {
     files: ['src/permissions/**/*.ts'],
     rules: {
