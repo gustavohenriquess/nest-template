@@ -34,6 +34,5 @@ export interface RefreshTokenRepository {
   revoke(tokenId: string): Promise<void>;
   revokeByJti(jti: string): Promise<void>;
   revokeBySessionId(sessionId: string): Promise<void>;
-  revokeBySessionIds(sessionIds: string[]): Promise<void>;
   revokeAllForUser(userId: string, exceptSessionId?: string): Promise<void>;
 }

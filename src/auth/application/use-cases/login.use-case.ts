@@ -12,17 +12,10 @@ import {
   type UserAuthReader,
 } from '@/users/application/ports/user-auth-reader.port';
 import {
-  REFRESH_TOKEN_REPOSITORY,
-  type RefreshTokenRepository,
   SESSION_REPOSITORY,
   type SessionRepository,
   type LoginAuditStatus,
 } from '@/auth/domain/repositories';
-import {
-  BLACKLIST_REPOSITORY,
-  type BlacklistRepository,
-  sessionRevocationKey,
-} from '@/auth/domain/repositories/blacklist.repository';
 import { LoginAttemptedEvent } from '@/auth/domain/events';
 import {
   EVENT_PUBLISHER,
@@ -54,12 +47,8 @@ export class LoginUseCase {
     private readonly userReader: UserAuthReader,
     @Inject(PASSWORD_HASHER)
     private readonly passwordHasher: PasswordHasher,
-    @Inject(REFRESH_TOKEN_REPOSITORY)
-    private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(SESSION_REPOSITORY)
     private readonly sessionRepository: SessionRepository,
-    @Inject(BLACKLIST_REPOSITORY)
-    private readonly blacklistRepository: BlacklistRepository,
     private readonly tokenIssuer: TokenIssuerService,
     private readonly configService: ConfigService,
     @Inject(EVENT_PUBLISHER)
@@ -127,52 +116,35 @@ export class LoginUseCase {
     const maxActiveSessions =
       this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
       DEFAULT_MAX_ACTIVE_SESSIONS;
-    const activeSessions = await this.sessionRepository.findActiveByUserId(
-      user.id.toString(),
-    );
+    const jti = randomUUID();
+    const { session, evictedSessionIds } =
+      await this.sessionRepository.createWithinLimit(
+        {
+          userId: user.id.toString(),
+          currentJti: jti,
+          deviceName: metadata?.deviceName ?? null,
+          ipAddress: metadata?.ipAddress ?? null,
+          userAgent: metadata?.userAgent ?? null,
+          expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
+        },
+        {
+          maxActiveSessions,
+          revokedAccessExpiresAt: new Date(
+            Date.now() + this.tokenTtl.accessTokenMs,
+          ),
+        },
+      );
 
-    if (activeSessions.length >= maxActiveSessions) {
-      const evictedSessions = activeSessions.slice(
-        Math.max(0, maxActiveSessions - 1),
-      );
-      const evictedIds = evictedSessions.map((session) =>
-        session.id.toString(),
-      );
-      const blacklistExpiresAt = new Date(
-        Date.now() + this.tokenTtl.accessTokenMs,
-      );
-
-      await this.blacklistRepository.revokeMany(
-        evictedSessions.flatMap((session) => [
-          { jti: session.currentJti, expiresAt: blacklistExpiresAt },
-          {
-            jti: sessionRevocationKey(session.id.toString()),
-            expiresAt: blacklistExpiresAt,
-          },
-        ]),
-      );
-      await this.refreshTokenRepository.revokeBySessionIds(evictedIds);
-      await this.sessionRepository.revokeMany(evictedIds);
-
+    if (evictedSessionIds.length > 0) {
       this.logger.info(
         {
           userId: user.id.toString(),
-          evictedCount: evictedIds.length,
+          evictedCount: evictedSessionIds.length,
           maxActiveSessions,
         },
         'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
       );
     }
-
-    const jti = randomUUID();
-    const session = await this.sessionRepository.create({
-      userId: user.id.toString(),
-      currentJti: jti,
-      deviceName: metadata?.deviceName ?? null,
-      ipAddress: metadata?.ipAddress ?? null,
-      userAgent: metadata?.userAgent ?? null,
-      expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
-    });
 
     const {
       accessToken,

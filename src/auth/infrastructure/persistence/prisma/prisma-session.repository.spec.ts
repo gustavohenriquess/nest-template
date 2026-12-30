@@ -6,16 +6,23 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { PrismaSessionRepository } from './prisma-session.repository';
 
 // Only the Prisma delegates the repository uses
-const createPrismaMock = () => ({
-  session: {
-    create: vi.fn(),
-    findUnique: vi.fn(),
-    findMany: vi.fn(),
-    update: vi.fn(),
-    updateMany: vi.fn(),
-    deleteMany: vi.fn(),
-  },
-});
+const createPrismaMock = () => {
+  const mock = {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn((fn: (tx: unknown) => unknown): unknown => fn(mock)),
+    session: {
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    refreshToken: { updateMany: vi.fn() },
+    blacklistedToken: { createMany: vi.fn() },
+  };
+  return mock;
+};
 
 describe('PrismaSessionRepository', () => {
   let repository: PrismaSessionRepository;
@@ -203,17 +210,91 @@ describe('PrismaSessionRepository', () => {
       });
     });
 
-    it('should return early on revokeMany with empty array', async () => {
-      await repository.revokeMany([]);
-      expect(prismaService.session.updateMany).not.toHaveBeenCalled();
-    });
+    describe('createWithinLimit', () => {
+      const input = {
+        userId: 'user-123',
+        currentJti: 'jti-new',
+        expiresAt: new Date(Date.now() + 60_000),
+      };
+      const revokedAccessExpiresAt = new Date(Date.now() + 15 * 60_000);
 
-    it('should revoke multiple sessions by ids', async () => {
-      prismaService.session.updateMany.mockResolvedValue({ count: 2 });
-      await repository.revokeMany(['session-1', 'session-2']);
-      expect(prismaService.session.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['session-1', 'session-2'] }, revokedAt: null },
-        data: { revokedAt: expect.any(Date) },
+      it('should lock the user and create without evicting below the limit', async () => {
+        prismaService.session.findMany.mockResolvedValue([
+          { id: 'session-1', currentJti: 'jti-1' },
+        ]);
+        prismaService.session.create.mockResolvedValue({
+          ...baseRecord,
+          id: 'session-new',
+        });
+
+        const result = await repository.createWithinLimit(input, {
+          maxActiveSessions: 2,
+          revokedAccessExpiresAt,
+        });
+
+        expect(prismaService.$transaction).toHaveBeenCalled();
+        expect(prismaService.$executeRaw).toHaveBeenCalled();
+        expect(prismaService.session.findMany).toHaveBeenCalledWith({
+          where: {
+            userId: 'user-123',
+            revokedAt: null,
+            expiresAt: { gt: expect.any(Date) },
+          },
+          orderBy: { lastUsedAt: 'desc' },
+          select: { id: true, currentJti: true },
+        });
+        expect(
+          prismaService.blacklistedToken.createMany,
+        ).not.toHaveBeenCalled();
+        expect(prismaService.refreshToken.updateMany).not.toHaveBeenCalled();
+        expect(prismaService.session.updateMany).not.toHaveBeenCalled();
+        expect(prismaService.session.create).toHaveBeenCalledWith({
+          data: {
+            id: undefined,
+            userId: 'user-123',
+            currentJti: 'jti-new',
+            deviceName: null,
+            ipAddress: null,
+            userAgent: null,
+            expiresAt: input.expiresAt,
+          },
+        });
+        expect(result.session.id.toString()).toBe('session-new');
+        expect(result.evictedSessionIds).toEqual([]);
+      });
+
+      it('should evict the least recently used sessions at the limit', async () => {
+        prismaService.session.findMany.mockResolvedValue([
+          { id: 'session-newest', currentJti: 'jti-newest' },
+          { id: 'session-older', currentJti: 'jti-older' },
+          { id: 'session-oldest', currentJti: 'jti-oldest' },
+        ]);
+        prismaService.session.create.mockResolvedValue(baseRecord);
+
+        const result = await repository.createWithinLimit(input, {
+          maxActiveSessions: 2,
+          revokedAccessExpiresAt,
+        });
+
+        const evicted = ['session-older', 'session-oldest'];
+        expect(prismaService.blacklistedToken.createMany).toHaveBeenCalledWith({
+          data: [
+            { jti: 'jti-older', expiresAt: revokedAccessExpiresAt },
+            { jti: 'sid:session-older', expiresAt: revokedAccessExpiresAt },
+            { jti: 'jti-oldest', expiresAt: revokedAccessExpiresAt },
+            { jti: 'sid:session-oldest', expiresAt: revokedAccessExpiresAt },
+          ],
+          skipDuplicates: true,
+        });
+        expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
+          where: { sessionId: { in: evicted }, isRevoked: false },
+          data: { isRevoked: true },
+        });
+        expect(prismaService.session.updateMany).toHaveBeenCalledWith({
+          where: { id: { in: evicted }, revokedAt: null },
+          data: { revokedAt: expect.any(Date) },
+        });
+        expect(result.evictedSessionIds).toEqual(evicted);
       });
     });
 

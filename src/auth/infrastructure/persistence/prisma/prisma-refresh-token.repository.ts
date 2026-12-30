@@ -157,17 +157,6 @@ export class PrismaRefreshTokenRepository
     });
   }
 
-  async revokeBySessionIds(sessionIds: string[]): Promise<void> {
-    if (sessionIds.length === 0) {
-      return;
-    }
-
-    await this.prisma.refreshToken.updateMany({
-      where: { sessionId: { in: sessionIds }, isRevoked: false },
-      data: { isRevoked: true },
-    });
-  }
-
   async revokeAllForUser(
     userId: string,
     exceptSessionId?: string,

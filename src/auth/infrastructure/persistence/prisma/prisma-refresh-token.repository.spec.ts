@@ -333,25 +333,6 @@ describe('PrismaRefreshTokenRepository', () => {
     });
   });
 
-  describe('revokeBySessionIds', () => {
-    it('should return early when sessionIds array is empty', async () => {
-      await repository.revokeBySessionIds([]);
-      expect(prismaService.refreshToken.updateMany).not.toHaveBeenCalled();
-    });
-
-    it('should revoke active tokens for all provided sessionIds', async () => {
-      prismaService.refreshToken.updateMany.mockResolvedValue({ count: 3 });
-      await repository.revokeBySessionIds(['session-1', 'session-2']);
-      expect(prismaService.refreshToken.updateMany).toHaveBeenCalledWith({
-        where: {
-          sessionId: { in: ['session-1', 'session-2'] },
-          isRevoked: false,
-        },
-        data: { isRevoked: true },
-      });
-    });
-  });
-
   describe('revokeAllForUser', () => {
     it('should revoke all active tokens for the given user', async () => {
       prismaService.refreshToken.updateMany.mockResolvedValue({ count: 3 });

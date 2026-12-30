@@ -12,6 +12,17 @@ export interface CreateSessionInput {
   expiresAt: Date;
 }
 
+export interface SessionLimit {
+  maxActiveSessions: number;
+  // Expiry of the blacklist entries of the evicted sessions' access tokens
+  revokedAccessExpiresAt: Date;
+}
+
+export interface CreatedWithinLimit {
+  session: Session;
+  evictedSessionIds: string[];
+}
+
 export interface UpdateSessionActivityInput {
   currentJti: string;
   ipAddress?: string | null;
@@ -22,6 +33,16 @@ export interface UpdateSessionActivityInput {
 
 export interface SessionRepository {
   create(input: CreateSessionInput): Promise<Session>;
+  /**
+   * Creates the session and, atomically per user, evicts the least recently
+   * used active ones so at most maxActiveSessions stay active: their access
+   * tokens are blacklisted and their refresh tokens and sessions revoked.
+   * Concurrent logins of the same user never pass the limit.
+   */
+  createWithinLimit(
+    input: CreateSessionInput,
+    limit: SessionLimit,
+  ): Promise<CreatedWithinLimit>;
   findById(sessionId: string): Promise<Session | null>;
   findActiveByUserId(userId: string): Promise<Session[]>;
   updateActivity(
@@ -30,6 +51,5 @@ export interface SessionRepository {
   ): Promise<void>;
   revoke(sessionId: string): Promise<void>;
   revokeByCurrentJti(jti: string): Promise<void>;
-  revokeMany(sessionIds: string[]): Promise<void>;
   revokeAllForUser(userId: string, exceptSessionId?: string): Promise<void>;
 }

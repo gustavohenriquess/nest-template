@@ -5,10 +5,13 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Session } from '@/auth/domain/entities';
 import {
   CleanableRepository,
+  type CreatedWithinLimit,
   type CreateSessionInput,
   SessionRepository,
+  type SessionLimit,
   type UpdateSessionActivityInput,
 } from '@/auth/domain/repositories';
+import { sessionRevocationKey } from '@/auth/domain/repositories/blacklist.repository';
 
 @Injectable()
 export class PrismaSessionRepository
@@ -35,18 +38,60 @@ export class PrismaSessionRepository
 
   async create(input: CreateSessionInput): Promise<Session> {
     const record = await this.prisma.session.create({
-      data: {
-        id: input.id,
-        userId: input.userId,
-        currentJti: input.currentJti,
-        deviceName: input.deviceName ?? null,
-        ipAddress: input.ipAddress ?? null,
-        userAgent: input.userAgent ?? null,
-        expiresAt: input.expiresAt,
-      },
+      data: toCreateData(input),
     });
 
     return this.mapToDomain(record);
+  }
+
+  async createWithinLimit(
+    input: CreateSessionInput,
+    { maxActiveSessions, revokedAccessExpiresAt }: SessionLimit,
+  ): Promise<CreatedWithinLimit> {
+    return this.prisma.$transaction(async (tx) => {
+      // One login per user at a time: without the lock two logins read the
+      // same count and both create, passing the limit. Released on commit
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.userId}))`;
+      const now = new Date();
+      const active = await tx.session.findMany({
+        where: {
+          userId: input.userId,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        orderBy: { lastUsedAt: 'desc' },
+        select: { id: true, currentJti: true },
+      });
+      // Keeps the maxActiveSessions - 1 most recently used, room for the new one
+      const evicted = active.slice(maxActiveSessions - 1);
+      const evictedSessionIds = evicted.map(({ id }) => id);
+
+      if (evicted.length > 0) {
+        // Blacklist (as BlacklistRepository.revokeMany) and revocation of the
+        // refresh tokens and sessions, in this transaction
+        await tx.blacklistedToken.createMany({
+          data: evicted.flatMap(({ id, currentJti }) => [
+            { jti: currentJti, expiresAt: revokedAccessExpiresAt },
+            {
+              jti: sessionRevocationKey(id),
+              expiresAt: revokedAccessExpiresAt,
+            },
+          ]),
+          skipDuplicates: true,
+        });
+        await tx.refreshToken.updateMany({
+          where: { sessionId: { in: evictedSessionIds }, isRevoked: false },
+          data: { isRevoked: true },
+        });
+        await tx.session.updateMany({
+          where: { id: { in: evictedSessionIds }, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
+
+      const record = await tx.session.create({ data: toCreateData(input) });
+      return { session: this.mapToDomain(record), evictedSessionIds };
+    });
   }
 
   async findById(sessionId: string): Promise<Session | null> {
@@ -100,17 +145,6 @@ export class PrismaSessionRepository
     });
   }
 
-  async revokeMany(sessionIds: string[]): Promise<void> {
-    if (sessionIds.length === 0) {
-      return;
-    }
-
-    await this.prisma.session.updateMany({
-      where: { id: { in: sessionIds }, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-  }
-
   async revokeAllForUser(
     userId: string,
     exceptSessionId?: string,
@@ -131,4 +165,16 @@ export class PrismaSessionRepository
     });
     return result.count;
   }
+}
+
+function toCreateData(input: CreateSessionInput) {
+  return {
+    id: input.id,
+    userId: input.userId,
+    currentJti: input.currentJti,
+    deviceName: input.deviceName ?? null,
+    ipAddress: input.ipAddress ?? null,
+    userAgent: input.userAgent ?? null,
+    expiresAt: input.expiresAt,
+  };
 }
