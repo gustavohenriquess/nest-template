@@ -84,23 +84,24 @@ describe('CustomThrottlerGuard', () => {
         key: 'test-key',
         totalHits: 1,
         tracker: '127.0.0.1',
-        isBlocked: false,
-        timeToBlockExpire: 0,
+        isBlocked: true,
+        timeToBlockExpire: 8,
       };
 
       await expect(
         guard['throwThrottlingException'](mockContext, detail),
       ).rejects.toThrow();
 
+      // The block (8 s), not the window (5 s), is what the client waits out
       expect(mockResponse.header).toHaveBeenCalledWith(
         'X-RateLimit-Remaining',
         '0',
       );
       expect(mockResponse.header).toHaveBeenCalledWith(
         'X-RateLimit-Reset',
-        '5',
+        '8',
       );
-      expect(mockResponse.header).toHaveBeenCalledWith('Retry-After', '5');
+      expect(mockResponse.header).toHaveBeenCalledWith('Retry-After', '8');
     });
 
     it('should not set headers if response is not an HTTP response', async () => {
