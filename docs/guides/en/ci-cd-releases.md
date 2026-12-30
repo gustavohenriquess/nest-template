@@ -1,6 +1,6 @@
 # CI/CD & Release Automation
 
-This project avoids manual DevOps tasks. Everything from code quality enforcement to versioning and releasing is fully automated via GitHub Actions and `standard-version`.
+This project avoids manual DevOps tasks. Everything from code quality enforcement to versioning and releasing is fully automated via GitHub Actions and [release-please](https://github.com/googleapis/release-please).
 
 ## 1. Modular Pipelines
 Instead of one massive YAML file, our workflows are modular and reusable (`.github/workflows/`):
@@ -10,26 +10,19 @@ Instead of one massive YAML file, our workflows are modular and reusable (`.gith
 - `_quality.yml`: Runs `npm audit`, ESLint (`npm run lint`), typecheck and build.
 - `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, branches 87% and lines 90%).
 - `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
-- `release.yml`: Runs when a tag is pushed, creating an official GitHub Release.
+- `release-please.yml`: Runs on every push to `main` and keeps the release PR up to date; merging it creates the tag and the GitHub Release.
 
 ## 2. Generating a Release
 
-We use [standard-version](https://github.com/conventional-changelog/standard-version) and Conventional Commits (`feat:`, `fix:`, etc.) to calculate SemVer version bumps.
+We use [release-please](https://github.com/googleapis/release-please) and Conventional Commits (`feat:`, `fix:`, `feat!:` / `BREAKING CHANGE:`) to calculate SemVer version bumps. Releases come from `main`; nobody bumps the version or tags by hand.
 
-When you are ready to release the current state of `main`:
+1. Merge into `main` as usual (`develop` -> `main`).
+2. `release-please.yml` opens (or updates) a release PR named `chore(main): release X.Y.Z`. It bumps `version` in `package.json` and `package-lock.json`, updates the root `CHANGELOG.md` and `.release-please-manifest.json`.
+3. Review and merge that PR. release-please then creates the `vX.Y.Z` tag and the GitHub Release with the same notes.
 
-1. Ensure your git tree is clean.
-2. Run the release macro:
-   ```bash
-   make release
-   ```
-3. **What happens under the hood:**
-   - The version in `package.json` is bumped automatically.
-   - The root `CHANGELOG.md` is updated.
-   - A historical version of the changelog is archived in `docs/changelogs/vX.X.X.md`.
-   - A git commit and an annotated tag (e.g., `v1.2.0`) are generated.
-   - It pushes the commit and tags to the remote.
-   - GitHub Actions intercepts the tag and fires `release.yml`, creating the public release page on GitHub.
+While the version is below `1.0.0` (`bump-minor-pre-major` in `release-please-config.json`), a breaking change bumps the minor version instead of jumping to `1.0.0`.
+
+**One-time repository setup:** the workflow uses the default `GITHUB_TOKEN`, so enable *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests*. A tag or PR created with `GITHUB_TOKEN` does not trigger other workflows; to run CI on the release PR, give the action a fine-grained token (`token:` input) instead.
 
 ## 3. Dependency Management
 This template integrates with [Renovate Bot](https://docs.renovatebot.com/) to automatically scan and create Pull Requests for outdated npm dependencies, ensuring the project never rots over time.

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import { RoleResponseDto } from '@/roles/interface/dto/role.dto';
@@ -11,11 +10,11 @@ import { DeleteRoleUseCase } from '@/roles/application/use-cases/delete-role.use
 
 describe('RolesController', () => {
   let controller: RolesController;
-  let createUseCase: any;
-  let getListUseCase: any;
-  let getOneUseCase: any;
-  let updateUseCase: any;
-  let deleteUseCase: any;
+  let createUseCase: jest.Mocked<Pick<CreateRoleUseCase, 'execute'>>;
+  let getListUseCase: jest.Mocked<Pick<GetRolesUseCase, 'execute'>>;
+  let getOneUseCase: jest.Mocked<Pick<GetRoleUseCase, 'execute'>>;
+  let updateUseCase: jest.Mocked<Pick<UpdateRoleUseCase, 'execute'>>;
+  let deleteUseCase: jest.Mocked<Pick<DeleteRoleUseCase, 'execute'>>;
 
   beforeEach(async () => {
     createUseCase = { execute: jest.fn() };

@@ -1,4 +1,5 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { DeleteRoleUseCase } from './delete-role.use-case';
 import {
   BusinessRuleError,
@@ -8,11 +9,15 @@ import {
 
 describe('DeleteRoleUseCase', () => {
   let useCase: DeleteRoleUseCase;
-  let roleRepository: any;
+  let roleRepository: jest.Mocked<RoleRepository>;
 
   beforeEach(() => {
     roleRepository = {
+      create: jest.fn(),
       findById: jest.fn(),
+      findByName: jest.fn(),
+      findAll: jest.fn(),
+      update: jest.fn(),
       deleteIfUnused: jest.fn().mockResolvedValue(true),
     };
     useCase = new DeleteRoleUseCase(roleRepository);

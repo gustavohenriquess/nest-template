@@ -1,14 +1,21 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import type { UserRepository } from '@/users/domain/repositories/user.repository';
+import { User } from '@/users/domain/entities/user.entity';
 import { GetUserUseCase } from './get-user.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('GetUserUseCase', () => {
   let useCase: GetUserUseCase;
-  let userRepository: any;
+  let userRepository: jest.Mocked<UserRepository>;
 
   beforeEach(() => {
     userRepository = {
+      create: jest.fn(),
+      findAll: jest.fn(),
       findById: jest.fn(),
+      findWithRolesAndPermissions: jest.fn(),
+      existsByEmail: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
     };
     useCase = new GetUserUseCase(userRepository);
   });
@@ -20,7 +27,9 @@ describe('GetUserUseCase', () => {
   });
 
   it('should return user if found', async () => {
-    userRepository.findById.mockResolvedValue({ id: '1', name: 'Test' });
+    userRepository.findById.mockResolvedValue(
+      new User({ id: '1', name: 'Test' }),
+    );
 
     const result = await useCase.execute('1');
 

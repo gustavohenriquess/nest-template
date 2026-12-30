@@ -25,7 +25,6 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:e2e:db": "docker compose --profile test up -d --wait postgres-test && npm run test:e2e:migrate",
     "test:e2e:migrate": "node --env-file=test/.env.e2e node_modules/prisma/build/index.js migrate deploy",
-    "release": "standard-version",
     "prepare": "husky"
   },
   "dependencies": {
@@ -100,7 +99,6 @@
     "prettier": "^3.8.3",
     "prisma": "^7.7.0",
     "source-map-support": "^0.5.21",
-    "standard-version": "^9.5.0",
     "supertest": "^7.2.2",
     "ts-jest": "^29.4.9",
     "ts-loader": "^9.5.7",

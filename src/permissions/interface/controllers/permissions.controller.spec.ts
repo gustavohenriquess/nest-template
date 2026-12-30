@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
@@ -11,11 +10,11 @@ import { DeletePermissionUseCase } from '@/permissions/application/use-cases/del
 
 describe('PermissionsController', () => {
   let controller: PermissionsController;
-  let createUseCase: any;
-  let getListUseCase: any;
-  let getOneUseCase: any;
-  let updateUseCase: any;
-  let deleteUseCase: any;
+  let createUseCase: jest.Mocked<Pick<CreatePermissionUseCase, 'execute'>>;
+  let getListUseCase: jest.Mocked<Pick<GetPermissionsUseCase, 'execute'>>;
+  let getOneUseCase: jest.Mocked<Pick<GetPermissionUseCase, 'execute'>>;
+  let updateUseCase: jest.Mocked<Pick<UpdatePermissionUseCase, 'execute'>>;
+  let deleteUseCase: jest.Mocked<Pick<DeletePermissionUseCase, 'execute'>>;
 
   beforeEach(async () => {
     createUseCase = { execute: jest.fn() };

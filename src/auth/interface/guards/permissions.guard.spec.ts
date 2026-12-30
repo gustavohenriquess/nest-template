@@ -31,7 +31,7 @@ describe('PermissionsGuard', () => {
 
   describe('canActivate', () => {
     let mockContext: ExecutionContext;
-    let mockRequest: Record<string, any>;
+    let mockRequest: { user?: Partial<UserSession> };
 
     beforeEach(() => {
       mockRequest = {};
@@ -72,7 +72,7 @@ describe('PermissionsGuard', () => {
 
     it('should throw ForbiddenException if user permissions array is not found', () => {
       reflector.getAllAndOverride.mockReturnValue(['read:data']);
-      mockRequest.user = { sub: 'user-123' } as UserSession;
+      mockRequest.user = { sub: 'user-123' };
 
       expect(() => guard.canActivate(mockContext)).toThrow(
         new ForbiddenException('User permissions not found'),

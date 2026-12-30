@@ -1,10 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-return */
 /* eslint-disable @typescript-eslint/unbound-method */
-
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheService } from './cache.service';
@@ -14,16 +8,16 @@ import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 
 jest.mock('ioredis', () => {
   return jest.fn().mockImplementation(() => {
-    const handlers: Record<string, (...args: any[]) => void> = {};
+    const handlers: Record<string, (...args: unknown[]) => void> = {};
     return {
       on: jest
         .fn()
         .mockImplementation(
-          (event: string, handler: (...args: any[]) => void) => {
+          (event: string, handler: (...args: unknown[]) => void) => {
             handlers[event] = handler;
           },
         ),
-      emit: (event: string, ...args: any[]) => {
+      emit: (event: string, ...args: unknown[]) => {
         if (handlers[event]) handlers[event](...args);
       },
       connect: jest.fn().mockResolvedValue(true),
@@ -35,6 +29,14 @@ jest.mock('ioredis', () => {
     };
   });
 });
+
+// The ioredis mock above, as the tests reach it through getClient()
+type RedisMock = Record<
+  'get' | 'set' | 'del' | 'incr' | 'disconnect',
+  jest.Mock
+> & {
+  emit: (event: string, ...args: unknown[]) => void;
+};
 
 const mockLogger = {
   setContext: jest.fn(),
@@ -158,7 +160,7 @@ describe('CacheService', () => {
     });
 
     it('should call redis get and parse JSON', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockResolvedValueOnce(
         JSON.stringify({ hello: 'world' }),
       );
@@ -169,7 +171,7 @@ describe('CacheService', () => {
     });
 
     it('should return null when redis get returns null', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockResolvedValueOnce(null);
 
       const result = await service.get('my-key');
@@ -177,7 +179,7 @@ describe('CacheService', () => {
     });
 
     it('should call redis set with serialized JSON and TTL', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       await service.set('my-key', { foo: 'bar' }, 60);
 
       expect(redisInstance.set).toHaveBeenCalledWith(
@@ -189,7 +191,7 @@ describe('CacheService', () => {
     });
 
     it('should call redis set with serialized JSON and no TTL', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       await service.set('my-key', { foo: 'bar' });
 
       expect(redisInstance.set).toHaveBeenCalledWith(
@@ -199,28 +201,28 @@ describe('CacheService', () => {
     });
 
     it('should call redis del', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       await service.del('my-key');
 
       expect(redisInstance.del).toHaveBeenCalledWith('my-key');
     });
 
     it('should handle error when set rejects', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.set.mockRejectedValueOnce(new Error('set error'));
 
       await expect(service.set('my-key', 'val')).resolves.not.toThrow();
     });
 
     it('should handle error when del rejects', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.del.mockRejectedValueOnce(new Error('del error'));
 
       await expect(service.del('my-key')).resolves.not.toThrow();
     });
 
     it('should handle error when get rejects', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockRejectedValueOnce(new Error('get error'));
 
       const result = await service.get('my-key');
@@ -228,7 +230,7 @@ describe('CacheService', () => {
     });
 
     it('should get namespace version correctly', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockResolvedValueOnce('5');
 
       const result = await service.getNamespaceVersion('users');
@@ -237,7 +239,7 @@ describe('CacheService', () => {
     });
 
     it('should return 0 for getNamespaceVersion if not exists', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockResolvedValueOnce(null);
 
       const result = await service.getNamespaceVersion('users');
@@ -245,7 +247,7 @@ describe('CacheService', () => {
     });
 
     it('should handle error when getNamespaceVersion rejects', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockRejectedValueOnce(new Error('error'));
 
       const result = await service.getNamespaceVersion('users');
@@ -253,14 +255,14 @@ describe('CacheService', () => {
     });
 
     it('should call incr for incrementNamespaceVersion', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       await service.incrementNamespaceVersion('users');
 
       expect(redisInstance.incr).toHaveBeenCalledWith('version:users');
     });
 
     it('should handle error when incrementNamespaceVersion rejects', async () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.incr.mockRejectedValueOnce(new Error('error'));
 
       await expect(
@@ -269,19 +271,19 @@ describe('CacheService', () => {
     });
 
     it('should log on connect event', () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       expect(() => redisInstance.emit('connect')).not.toThrow();
     });
 
     it('should log on error event', () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       expect(() =>
         redisInstance.emit('error', new Error('test err')),
       ).not.toThrow();
     });
 
     it('should call disconnect on onModuleDestroy', () => {
-      const redisInstance = service.getClient() as any;
+      const redisInstance = service.getClient() as unknown as RedisMock;
       service.onModuleDestroy();
       expect(redisInstance.disconnect).toHaveBeenCalled();
     });

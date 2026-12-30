@@ -1,9 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
 import { type CleanableRepository } from '@/auth/domain/repositories';
+import { type PinoLogger } from 'nestjs-pino';
+import { type CacheService } from '@/core/cache/cache.service';
 import { AuthCleanupService } from './auth-cleanup.service';
 
+// Only the logger methods the service calls
+const asPinoLogger = (logger: unknown) => logger as PinoLogger;
+
 describe('AuthCleanupService', () => {
-  let logger: any;
+  let logger: jest.Mocked<
+    Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>
+  >;
 
   beforeEach(() => {
     logger = {
@@ -24,7 +31,7 @@ describe('AuthCleanupService', () => {
       cleanupExpired: cleanupRefreshToken,
     };
 
-    const service = new AuthCleanupService(logger, [
+    const service = new AuthCleanupService(asPinoLogger(logger), [
       blacklistRepo,
       refreshTokenRepo,
     ]);
@@ -41,7 +48,7 @@ describe('AuthCleanupService', () => {
   });
 
   it('should return 0 cleanly when no cleanable repositories are registered', async () => {
-    const service = new AuthCleanupService(logger);
+    const service = new AuthCleanupService(asPinoLogger(logger));
 
     const totalDeleted = await service.runCleanup();
 
@@ -58,7 +65,7 @@ describe('AuthCleanupService', () => {
       cleanupExpired: jest.fn().mockRejectedValue(dbError),
     };
 
-    const service = new AuthCleanupService(logger, [failingRepo]);
+    const service = new AuthCleanupService(asPinoLogger(logger), [failingRepo]);
 
     await expect(service.runCleanup()).rejects.toThrow('Cleanup query failed');
     expect(logger.error).toHaveBeenCalledWith(
@@ -72,7 +79,7 @@ describe('AuthCleanupService', () => {
       cleanupExpired: jest.fn().mockRejectedValue('Connection lost'),
     };
 
-    const service = new AuthCleanupService(logger, [failingRepo]);
+    const service = new AuthCleanupService(asPinoLogger(logger), [failingRepo]);
 
     await expect(service.runCleanup()).rejects.toBe('Connection lost');
     expect(logger.error).toHaveBeenCalledWith(
@@ -90,7 +97,10 @@ describe('AuthCleanupService', () => {
       cleanupExpired: jest.fn().mockResolvedValue(5),
     };
 
-    const service = new AuthCleanupService(logger, [failingRepo, okRepo]);
+    const service = new AuthCleanupService(asPinoLogger(logger), [
+      failingRepo,
+      okRepo,
+    ]);
 
     await expect(service.runCleanup()).rejects.toBe(dbError);
     expect(okRepo.cleanupExpired).toHaveBeenCalledTimes(1);
@@ -101,7 +111,8 @@ describe('AuthCleanupService', () => {
   });
 
   describe('distributed lock', () => {
-    const makeCache = (redis: unknown) => ({ getClient: () => redis }) as any;
+    const makeCache = (redis: unknown) =>
+      ({ getClient: () => redis }) as unknown as CacheService;
 
     it('should take the lock with SET NX PX, run, and release it', async () => {
       const redis = {
@@ -111,7 +122,11 @@ describe('AuthCleanupService', () => {
       const repo: CleanableRepository = {
         cleanupExpired: jest.fn().mockResolvedValue(2),
       };
-      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+      const service = new AuthCleanupService(
+        asPinoLogger(logger),
+        [repo],
+        makeCache(redis),
+      );
 
       await expect(service.runCleanup()).resolves.toBe(2);
 
@@ -134,7 +149,11 @@ describe('AuthCleanupService', () => {
     it('should skip the run when another instance holds the lock', async () => {
       const redis = { set: jest.fn().mockResolvedValue(null), eval: jest.fn() };
       const repo: CleanableRepository = { cleanupExpired: jest.fn() };
-      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+      const service = new AuthCleanupService(
+        asPinoLogger(logger),
+        [repo],
+        makeCache(redis),
+      );
 
       await expect(service.runCleanup()).resolves.toBe(0);
       expect(repo.cleanupExpired).not.toHaveBeenCalled();
@@ -149,7 +168,11 @@ describe('AuthCleanupService', () => {
       const repo: CleanableRepository = {
         cleanupExpired: jest.fn().mockRejectedValue(new Error('boom')),
       };
-      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+      const service = new AuthCleanupService(
+        asPinoLogger(logger),
+        [repo],
+        makeCache(redis),
+      );
 
       await expect(service.runCleanup()).rejects.toThrow('boom');
       expect(redis.eval).toHaveBeenCalledTimes(1);
@@ -163,7 +186,11 @@ describe('AuthCleanupService', () => {
       const repo: CleanableRepository = {
         cleanupExpired: jest.fn().mockResolvedValue(1),
       };
-      const service = new AuthCleanupService(logger, [repo], makeCache(redis));
+      const service = new AuthCleanupService(
+        asPinoLogger(logger),
+        [repo],
+        makeCache(redis),
+      );
 
       await expect(service.runCleanup()).resolves.toBe(1);
       expect(logger.warn).toHaveBeenCalled();
@@ -175,7 +202,11 @@ describe('AuthCleanupService', () => {
         set: jest.fn().mockResolvedValue('OK'),
         eval: jest.fn().mockRejectedValue(new Error('redis down')),
       };
-      const service = new AuthCleanupService(logger, [], makeCache(redis));
+      const service = new AuthCleanupService(
+        asPinoLogger(logger),
+        [],
+        makeCache(redis),
+      );
 
       await expect(service.runCleanup()).resolves.toBe(0);
       expect(logger.warn).toHaveBeenCalledWith(
@@ -189,7 +220,7 @@ describe('AuthCleanupService', () => {
         cleanupExpired: jest.fn().mockResolvedValue(3),
       };
       const service = new AuthCleanupService(
-        logger,
+        asPinoLogger(logger),
         [repo],
         makeCache(undefined),
       );

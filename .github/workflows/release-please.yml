@@ -1,0 +1,24 @@
+name: Release Please
+
+# On each push to main, opens or updates the release PR (version bump in
+# package.json and CHANGELOG.md from Conventional Commits). Merging that PR
+# creates the vX.Y.Z tag and the GitHub Release.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # release commit, tag and GitHub Release
+      issues: write # labels on the release PR
+      pull-requests: write # open and update the release PR
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

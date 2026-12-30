@@ -1,14 +1,20 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import { GetPermissionUseCase } from './get-permission.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('GetPermissionUseCase', () => {
   let useCase: GetPermissionUseCase;
-  let permissionRepository: any;
+  let permissionRepository: jest.Mocked<PermissionRepository>;
 
   beforeEach(() => {
     permissionRepository = {
+      create: jest.fn(),
       findById: jest.fn(),
+      findByName: jest.fn(),
+      findByIds: jest.fn(),
+      findAll: jest.fn(),
+      update: jest.fn(),
+      deleteIfUnused: jest.fn(),
     };
     useCase = new GetPermissionUseCase(permissionRepository);
   });

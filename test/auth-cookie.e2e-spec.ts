@@ -18,6 +18,7 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
   let app: INestApplication;
   const refreshTokenExecute = jest.fn();
   const logoutExecute = jest.fn();
+  const config: Record<string, unknown> = {};
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -33,7 +34,10 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
         { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
         { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
         { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn((key: string) => config[key]) },
+        },
         {
           provide: getLoggerToken(AuthController.name),
           useValue: { error: jest.fn() },
@@ -61,6 +65,14 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
   beforeEach(() => {
     refreshTokenExecute.mockReset();
     logoutExecute.mockReset();
+    delete config.AUTH_REFRESH_TOKEN_IN_BODY;
+  });
+
+  const newTokens = () => ({
+    accessToken: 'new-access',
+    refreshToken: 'new-refresh',
+    accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+    refreshTokenExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   });
 
   afterAll(async () => {
@@ -92,10 +104,8 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
         userAgent: null,
       }),
     );
-    expect(response.body).toEqual({
-      accessToken: 'new-access',
-      refreshToken: 'new-refresh',
-    });
+    // AUTH_REFRESH_TOKEN_IN_BODY off (default): the refresh token is only in the cookie
+    expect(response.body).toEqual({ accessToken: 'new-access' });
     const setCookies = response.headers['set-cookie'] as unknown as string[];
     expect(setCookies.some((c) => c.startsWith('accessToken=new-access'))).toBe(
       true,
@@ -145,5 +155,58 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
         (c) => c.startsWith('refreshToken=;') && c.includes('Path=/;'),
       ),
     ).toBe(true);
+  });
+
+  it('POST /v1/auth/refresh ignores a body refreshToken by default (401 without the cookie)', async () => {
+    await request(app.getHttpServer() as Parameters<typeof request>[0])
+      .post('/v1/auth/refresh')
+      .send({ refreshToken: 'body-refresh-token' })
+      .expect(401);
+
+    expect(refreshTokenExecute).not.toHaveBeenCalled();
+  });
+
+  describe('with AUTH_REFRESH_TOKEN_IN_BODY=true (clients without cookies)', () => {
+    beforeEach(() => {
+      config.AUTH_REFRESH_TOKEN_IN_BODY = true;
+    });
+
+    it('POST /v1/auth/refresh reads the body refreshToken and returns it in the body too', async () => {
+      refreshTokenExecute.mockResolvedValue(newTokens());
+
+      const response = await request(
+        app.getHttpServer() as Parameters<typeof request>[0],
+      )
+        .post('/v1/auth/refresh')
+        .send({ refreshToken: 'body-refresh-token' })
+        .expect(200);
+
+      expect(refreshTokenExecute).toHaveBeenCalledWith(
+        'body-refresh-token',
+        expect.objectContaining({ userAgent: null }),
+      );
+      expect(response.body).toEqual({
+        accessToken: 'new-access',
+        refreshToken: 'new-refresh',
+      });
+      const setCookies = response.headers['set-cookie'] as unknown as string[];
+      expect(
+        setCookies.some((c) => c.startsWith('refreshToken=new-refresh')),
+      ).toBe(true);
+    });
+
+    it('POST /v1/auth/logout reads the body refreshToken', async () => {
+      logoutExecute.mockResolvedValue(undefined);
+
+      await request(app.getHttpServer() as Parameters<typeof request>[0])
+        .post('/v1/auth/logout')
+        .send({ refreshToken: 'body-refresh-token' })
+        .expect(204);
+
+      expect(logoutExecute).toHaveBeenCalledWith({
+        accessToken: undefined,
+        refreshToken: 'body-refresh-token',
+      });
+    });
   });
 });

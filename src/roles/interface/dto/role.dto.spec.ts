@@ -32,8 +32,7 @@ describe('RoleResponseDto', () => {
       @Get()
       @ApiResponse({ type: RoleResponseDto })
       getRole(): RoleResponseDto {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        return new RoleResponseDto({} as any);
+        return new RoleResponseDto(new Role({ id: '1', name: 'ADMIN' }));
       }
     }
 

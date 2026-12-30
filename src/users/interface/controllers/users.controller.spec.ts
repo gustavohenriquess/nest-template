@@ -1,34 +1,45 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import { Test, type TestingModule } from '@nestjs/testing';
+import { User } from '@/users/domain/entities/user.entity';
+import { CreateUserUseCase } from '@/users/application/use-cases/create-user.use-case';
+import { GetUsersUseCase } from '@/users/application/use-cases/get-users.use-case';
+import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case';
+import { UpdateUserUseCase } from '@/users/application/use-cases/update-user.use-case';
+import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
 import { UserResponseDto } from '@/users/interface/dto/user.dto';
 import { UsersController } from './users.controller';
 
 describe('UsersController', () => {
   let controller: UsersController;
-  let createUseCase: any;
-  let getUsersUseCase: any;
-  let getUserUseCase: any;
-  let updateUserUseCase: any;
-  let deleteUserUseCase: any;
+  let createUseCase: jest.Mocked<Pick<CreateUserUseCase, 'execute'>>;
+  let getUsersUseCase: jest.Mocked<Pick<GetUsersUseCase, 'execute'>>;
+  let getUserUseCase: jest.Mocked<Pick<GetUserUseCase, 'execute'>>;
+  let updateUserUseCase: jest.Mocked<Pick<UpdateUserUseCase, 'execute'>>;
+  let deleteUserUseCase: jest.Mocked<Pick<DeleteUserUseCase, 'execute'>>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     createUseCase = { execute: jest.fn() };
     getUsersUseCase = { execute: jest.fn() };
     getUserUseCase = { execute: jest.fn() };
     updateUserUseCase = { execute: jest.fn() };
     deleteUserUseCase = { execute: jest.fn() };
 
-    controller = new UsersController(
-      createUseCase,
-      getUsersUseCase,
-      getUserUseCase,
-      updateUserUseCase,
-      deleteUserUseCase,
-    );
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [UsersController],
+      providers: [
+        { provide: CreateUserUseCase, useValue: createUseCase },
+        { provide: GetUsersUseCase, useValue: getUsersUseCase },
+        { provide: GetUserUseCase, useValue: getUserUseCase },
+        { provide: UpdateUserUseCase, useValue: updateUserUseCase },
+        { provide: DeleteUserUseCase, useValue: deleteUserUseCase },
+      ],
+    }).compile();
+
+    controller = module.get<UsersController>(UsersController);
   });
 
   it('should call create use case', async () => {
     const dto = { name: 'Test', email: 'test@test.com', password: 'pass' };
-    createUseCase.execute.mockResolvedValue({ id: '1' });
+    createUseCase.execute.mockResolvedValue(new User({ id: '1' }));
 
     await controller.create(dto);
     expect(createUseCase.execute).toHaveBeenCalledWith(dto);
@@ -42,7 +53,7 @@ describe('UsersController', () => {
       sortOrder: 'asc' as const,
     };
     getUsersUseCase.execute.mockResolvedValue({
-      items: [{ id: '1', name: 'Test', password: 'hash' }],
+      items: [new User({ id: '1', name: 'Test', password: 'hash' })],
       total: 11,
     });
 
@@ -57,7 +68,7 @@ describe('UsersController', () => {
   });
 
   it('should call get user use case', async () => {
-    getUserUseCase.execute.mockResolvedValue({ id: '1' });
+    getUserUseCase.execute.mockResolvedValue(new User({ id: '1' }));
 
     await controller.findOne({ id: '1' });
     expect(getUserUseCase.execute).toHaveBeenCalledWith('1');
@@ -65,7 +76,7 @@ describe('UsersController', () => {
 
   it('should call update use case', async () => {
     const dto = { name: 'New' };
-    updateUserUseCase.execute.mockResolvedValue({ id: '1' });
+    updateUserUseCase.execute.mockResolvedValue(new User({ id: '1' }));
 
     await controller.update({ id: '1' }, dto);
     expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);

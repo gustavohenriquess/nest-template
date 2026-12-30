@@ -14,7 +14,10 @@ import {
 } from '@/auth/domain/repositories';
 import { UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
-import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
+import {
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
+} from '@/auth/domain/auth-token-ttl';
 
 export interface LogoutInput {
   sub?: string;
@@ -44,6 +47,8 @@ export class LogoutUseCase {
     private readonly jwtService: JwtService,
     @InjectPinoLogger(LogoutUseCase.name)
     private readonly logger: PinoLogger,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   private async resolveJwtClaims(
@@ -122,7 +127,9 @@ export class LogoutUseCase {
       throw new UnauthorizedError('No valid session or refresh token provided');
     }
 
-    const fallbackExpiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+    const fallbackExpiresAt = new Date(
+      Date.now() + this.tokenTtl.accessTokenMs,
+    );
     const blacklistEntries = new Map<string, Date>();
 
     if (jwtClaims) {

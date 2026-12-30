@@ -72,6 +72,24 @@ export class AuthController {
     };
   }
 
+  // Off by default: the refresh token travels only in the HttpOnly cookie.
+  // On (e.g. mobile clients without cookies): login and refresh also return
+  // it in the body, and refresh and logout also read it from the body
+  private refreshTokenInBody(): boolean {
+    return (
+      this.configService.get<boolean>('AUTH_REFRESH_TOKEN_IN_BODY') === true
+    );
+  }
+
+  private toTokensResponse(tokens: {
+    accessToken: string;
+    refreshToken: string;
+  }): AuthTokensResponseDto {
+    return this.refreshTokenInBody()
+      ? { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
+      : { accessToken: tokens.accessToken };
+  }
+
   private setAuthCookies(
     res: Response,
     tokens: {
@@ -105,9 +123,9 @@ export class AuthController {
   ): string | undefined {
     const cookieToken = (req.cookies as Record<string, unknown> | undefined)
       ?.refreshToken;
+    const bodyToken = this.refreshTokenInBody() ? dto?.refreshToken : undefined;
     const rawToken =
-      dto?.refreshToken ??
-      (typeof cookieToken === 'string' ? cookieToken : undefined);
+      bodyToken ?? (typeof cookieToken === 'string' ? cookieToken : undefined);
     return rawToken && rawToken.length > 0 ? rawToken : undefined;
   }
 
@@ -152,16 +170,17 @@ export class AuthController {
 
     this.setAuthCookies(res, result);
 
-    return {
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-    };
+    return this.toTokensResponse(result);
   }
 
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Rotate the refresh token (body or cookie)' })
+  @ApiOperation({
+    summary: 'Rotate the refresh token',
+    description:
+      'Reads the refreshToken cookie. The body refreshToken is read only when AUTH_REFRESH_TOKEN_IN_BODY=true.',
+  })
   @ApiEnvelopedResponse(AuthTokensResponseDto)
   @ApiResponse({
     status: 401,
@@ -187,10 +206,7 @@ export class AuthController {
 
     this.setAuthCookies(res, result);
 
-    return {
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-    };
+    return this.toTokensResponse(result);
   }
 
   @Public()

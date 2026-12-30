@@ -11,7 +11,10 @@ import {
   type SessionRepository,
 } from '@/auth/domain/repositories';
 import { NotFoundError } from '@/core/errors/domain.error';
-import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
+import {
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
+} from '@/auth/domain/auth-token-ttl';
 
 @Injectable()
 export class RevokeSessionUseCase {
@@ -22,6 +25,8 @@ export class RevokeSessionUseCase {
     private readonly refreshTokenRepository: RefreshTokenRepository,
     @Inject(BLACKLIST_REPOSITORY)
     private readonly blacklistRepository: BlacklistRepository,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   async execute(userId: string, sessionId: string): Promise<void> {
@@ -31,7 +36,7 @@ export class RevokeSessionUseCase {
       throw new NotFoundError('Session not found');
     }
 
-    const expiresAt = new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+    const expiresAt = new Date(Date.now() + this.tokenTtl.accessTokenMs);
     // The session key also covers access tokens from earlier refreshes
     await this.blacklistRepository.revokeMany([
       { jti: session.currentJti, expiresAt },

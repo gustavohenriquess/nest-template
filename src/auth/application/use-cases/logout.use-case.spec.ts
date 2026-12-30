@@ -1,4 +1,5 @@
 import { Test, type TestingModule } from '@nestjs/testing';
+import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { JwtService } from '@nestjs/jwt';
 import { getLoggerToken } from 'nestjs-pino';
 import { LogoutUseCase } from './logout.use-case';
@@ -85,6 +86,13 @@ describe('LogoutUseCase', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        {
+          provide: AUTH_TOKEN_TTL,
+          useValue: {
+            accessTokenMs: 15 * 60 * 1000,
+            refreshTokenMs: 7 * 24 * 60 * 60 * 1000,
+          },
+        },
         LogoutUseCase,
         { provide: BLACKLIST_REPOSITORY, useValue: blacklistRepository },
         {
@@ -127,6 +135,32 @@ describe('LogoutUseCase', () => {
       },
       'User logged out',
     );
+  });
+
+  it('should ignore non-string sub/sid and a non-numeric exp in a verified access token', async () => {
+    jwtVerifyMock.mockReturnValue({
+      jti: 'jwt-jti-odd',
+      sub: 42,
+      sid: { id: 'session-1' },
+      exp: 'soon',
+    });
+
+    const before = Date.now();
+    await useCase.execute({ accessToken: 'raw-access-token' });
+
+    // No sid: only the jti is blacklisted, for the access token TTL
+    const [entries] = blacklistRevokeManyMock.mock.calls[0];
+    expect(entries).toHaveLength(1);
+    expect(entries[0].jti).toBe('jwt-jti-odd');
+    expect(entries[0].expiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
+    expect(blacklistIsRevokedMock).toHaveBeenCalledWith(
+      'jwt-jti-odd',
+      undefined,
+    );
+    expect(sessionRevokeMock).not.toHaveBeenCalled();
+    expect(sessionRevokeByCurrentJtiMock).toHaveBeenCalledWith('jwt-jti-odd');
   });
 
   it('should fall back to revokeByCurrentJti/revokeByJti for legacy JWT without sid', async () => {

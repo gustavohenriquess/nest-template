@@ -25,6 +25,13 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    # Opcional: ajuste os caminhos baseados no seu Provedor de Identidade (ex: Microsoft, Google)
    AUTH_ROLES_CLAIM_PATH=roles
    AUTH_PERMISSIONS_CLAIM_PATH=permissions
+   # Opcional: duração dos tokens, inteiro positivo e unidade (s, m, h, d).
+   # Define o exp do JWT, a expiração da sessão/refresh token, os cookies e as
+   # entradas da blacklist; o refresh token precisa durar mais que o access token
+   AUTH_ACCESS_TOKEN_TTL=15m
+   AUTH_REFRESH_TOKEN_TTL=7d
+   # Opcional: devolve e aceita o refresh token no body (veja abaixo)
+   AUTH_REFRESH_TOKEN_IN_BODY=false
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -105,6 +112,24 @@ getProfile(@CurrentUser() user: UserSession) {
     roles: user.roles,
   };
 }
+```
+
+## Transporte do Refresh Token
+
+`POST /api/v1/auth/login` e `POST /api/v1/auth/refresh` gravam dois cookies `HttpOnly`: `accessToken` e `refreshToken` (este com `Path=/api/v1/auth`, então o navegador só o envia às rotas de auth).
+
+| `AUTH_REFRESH_TOKEN_IN_BODY` | Body da resposta de login/refresh | Onde refresh/logout leem o refresh token |
+|---|---|---|
+| `false` (padrão) | `{ accessToken }` | só o cookie `refreshToken`; um `refreshToken` no body é ignorado |
+| `true` | `{ accessToken, refreshToken }` | `refreshToken` no body, depois o cookie |
+
+Deixe desligado para navegadores: um refresh token legível por JavaScript perde a proteção do cookie `HttpOnly`, e ignorar o body com a flag desligada mantém essa porta fechada (um token roubado também não pode ser reenviado pelo body). Ligue só para clientes que não guardam cookies (por exemplo apps mobile nativos), que passam a guardar o token. Só a string `true` (qualquer caixa) liga; `false` ou ausente mantém desligado.
+
+```bash
+# Navegador (padrão): o cookie jar carrega o refresh token
+curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
+  -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
+curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
 ## Gerando um JWT para Desenvolvimento

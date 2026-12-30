@@ -1,14 +1,20 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import { DeletePermissionUseCase } from './delete-permission.use-case';
 import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 describe('DeletePermissionUseCase', () => {
   let useCase: DeletePermissionUseCase;
-  let permissionRepository: any;
+  let permissionRepository: jest.Mocked<PermissionRepository>;
 
   beforeEach(() => {
     permissionRepository = {
+      create: jest.fn(),
       findById: jest.fn(),
+      findByName: jest.fn(),
+      findByIds: jest.fn(),
+      findAll: jest.fn(),
+      update: jest.fn(),
       deleteIfUnused: jest.fn().mockResolvedValue(true),
     };
     useCase = new DeletePermissionUseCase(permissionRepository);

@@ -4,7 +4,10 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
-import { ACCESS_TOKEN_TTL_MS } from '@/auth/domain/auth-token-ttl';
+import {
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
+} from '@/auth/domain/auth-token-ttl';
 import {
   BLACKLIST_REPOSITORY,
   CLEANABLE_TOKEN_REPOSITORIES,
@@ -43,7 +46,10 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     JwtModule.registerAsync({
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
-        signOptions: { expiresIn: ACCESS_TOKEN_TTL_MS / 1000 },
+        signOptions: {
+          expiresIn:
+            configService.getOrThrow<number>('AUTH_ACCESS_TOKEN_TTL') / 1000,
+        },
       }),
       inject: [ConfigService],
     }),
@@ -55,6 +61,18 @@ import { PolicyGuard } from '@/auth/interface/guards/policy.guard';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PolicyGuard },
     { provide: APP_GUARD, useClass: ApiKeyGuard },
+    {
+      provide: AUTH_TOKEN_TTL,
+      useFactory: (configService: ConfigService): AuthTokenTtl => ({
+        accessTokenMs: configService.getOrThrow<number>(
+          'AUTH_ACCESS_TOKEN_TTL',
+        ),
+        refreshTokenMs: configService.getOrThrow<number>(
+          'AUTH_REFRESH_TOKEN_TTL',
+        ),
+      }),
+      inject: [ConfigService],
+    },
     JwtStrategy,
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
     TokenIssuerService,

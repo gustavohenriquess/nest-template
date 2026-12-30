@@ -30,11 +30,8 @@ describe('StorageService', () => {
 
   beforeEach(() => {
     service = new StorageService(projectId, mockLogger);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    storageMock = (service as any).storage as {
-      bucket: jest.Mock;
-      getBuckets: jest.Mock;
-    };
+    storageMock = (service as unknown as { storage: typeof storageMock })
+      .storage;
   });
 
   it('should be defined', () => {

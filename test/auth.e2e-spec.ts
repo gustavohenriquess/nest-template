@@ -9,6 +9,20 @@ import { type INestApplication } from '@nestjs/common';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 import { waitFor } from './utils/wait-for';
 
+// AUTH_REFRESH_TOKEN_IN_BODY is off here (the default): the refresh token
+// travels only in the HttpOnly cookie scoped to /api/v1/auth
+const refreshTokenFrom = (res: { headers: Record<string, unknown> }) => {
+  const cookies = (res.headers['set-cookie'] ?? []) as string[];
+  const cookie = cookies.find(
+    (c) => c.startsWith('refreshToken=') && c.includes('Path=/api/v1/auth'),
+  );
+  if (!cookie) throw new Error('No refreshToken cookie in the response');
+  return decodeURIComponent(
+    cookie.slice('refreshToken='.length, cookie.indexOf(';')),
+  );
+};
+const refreshCookie = (token: string) => [`refreshToken=${token}`];
+
 describe('AuthController (e2e)', () => {
   const helper = new E2EHelper();
   let app: INestApplication;
@@ -84,8 +98,9 @@ describe('AuthController (e2e)', () => {
 
       expect(response.body.data).toHaveProperty('accessToken');
       expect(typeof response.body.data.accessToken).toBe('string');
-      expect(response.body.data).toHaveProperty('refreshToken');
-      expect(response.body.data.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+      // AUTH_REFRESH_TOKEN_IN_BODY is off by default: cookie only
+      expect(response.body.data).not.toHaveProperty('refreshToken');
+      expect(refreshTokenFrom(response)).toMatch(/^[a-f0-9]{64}$/);
 
       expect(response.headers['set-cookie']).toBeDefined();
       expect(response.headers['set-cookie'][0]).toMatch(/accessToken=/);
@@ -93,7 +108,7 @@ describe('AuthController (e2e)', () => {
 
       const storedRefreshToken = await prisma.refreshToken.findUnique({
         where: {
-          token: hashOpaqueToken(response.body.data.refreshToken as string),
+          token: hashOpaqueToken(refreshTokenFrom(response)),
         },
       });
       expect(storedRefreshToken).not.toBeNull();
@@ -208,7 +223,7 @@ describe('AuthController (e2e)', () => {
         .expect(200);
 
       const accessToken = loginResponse.body.data.accessToken as string;
-      const refreshToken = loginResponse.body.data.refreshToken as string;
+      const refreshToken = refreshTokenFrom(loginResponse);
 
       const storedRefreshToken = await prisma.refreshToken.findUnique({
         where: { token: hashOpaqueToken(refreshToken) },
@@ -267,16 +282,15 @@ describe('AuthController (e2e)', () => {
         })
         .expect(200);
 
-      const initialRefreshToken = loginResponse.body.data
-        .refreshToken as string;
+      const initialRefreshToken = refreshTokenFrom(loginResponse);
 
       const refreshResponse = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(200);
 
       const newAccessToken = refreshResponse.body.data.accessToken as string;
-      const newRefreshToken = refreshResponse.body.data.refreshToken as string;
+      const newRefreshToken = refreshTokenFrom(refreshResponse);
 
       expect(typeof newAccessToken).toBe('string');
       expect(newRefreshToken).toMatch(/^[a-f0-9]{64}$/);
@@ -303,11 +317,9 @@ describe('AuthController (e2e)', () => {
       // Inside the reuse interval (parallel tabs): a new pair, nothing revoked
       const toleratedResponse = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(200);
-      expect(toleratedResponse.body.data.refreshToken).not.toBe(
-        newRefreshToken,
-      );
+      expect(refreshTokenFrom(toleratedResponse)).not.toBe(newRefreshToken);
       const newStoredAfterTolerance = await prisma.refreshToken.findUnique({
         where: { token: hashOpaqueToken(newRefreshToken) },
       });
@@ -321,7 +333,7 @@ describe('AuthController (e2e)', () => {
       });
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(401);
 
       const newStoredAfterReuse = await prisma.refreshToken.findUnique({
@@ -352,16 +364,15 @@ describe('AuthController (e2e)', () => {
         })
         .expect(200);
 
-      const initialRefreshToken = loginResponse.body.data
-        .refreshToken as string;
+      const initialRefreshToken = refreshTokenFrom(loginResponse);
 
       const [first, second] = await Promise.all([
         request(app.getHttpServer() as never)
           .post('/api/v1/auth/refresh')
-          .send({ refreshToken: initialRefreshToken }),
+          .set('Cookie', refreshCookie(initialRefreshToken)),
         request(app.getHttpServer() as never)
           .post('/api/v1/auth/refresh')
-          .send({ refreshToken: initialRefreshToken }),
+          .set('Cookie', refreshCookie(initialRefreshToken)),
       ]);
 
       // Reuse interval: the loser gets a new pair in the same session
@@ -377,14 +388,14 @@ describe('AuthController (e2e)', () => {
       for (const response of [first, second]) {
         await request(app.getHttpServer() as never)
           .post('/api/v1/auth/refresh')
-          .send({ refreshToken: response.body.data.refreshToken as string })
+          .set('Cookie', refreshCookie(refreshTokenFrom(response)))
           .expect(200);
       }
       // The tolerance was spent: a third presentation of the old token is
       // reuse and revokes the whole family
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(401);
       const stillActive = await prisma.refreshToken.count({
         where: { userId: user.id, isRevoked: false },
@@ -408,12 +419,11 @@ describe('AuthController (e2e)', () => {
         .set('User-Agent', 'AuthE2EAgent/1.0')
         .send({ email: 'refresh-after-logout@example.com', password })
         .expect(200);
-      const initialRefreshToken = loginResponse.body.data
-        .refreshToken as string;
+      const initialRefreshToken = refreshTokenFrom(loginResponse);
 
       const refreshResponse = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(200);
 
       await request(app.getHttpServer() as never)
@@ -422,14 +432,12 @@ describe('AuthController (e2e)', () => {
           'Authorization',
           `Bearer ${refreshResponse.body.data.accessToken as string}`,
         )
-        .send({
-          refreshToken: refreshResponse.body.data.refreshToken as string,
-        })
+        .set('Cookie', refreshCookie(refreshTokenFrom(refreshResponse)))
         .expect(204);
 
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: initialRefreshToken })
+        .set('Cookie', refreshCookie(initialRefreshToken))
         .expect(401);
     });
 
@@ -478,7 +486,7 @@ describe('AuthController (e2e)', () => {
         .expect(200);
 
       const accessToken = loginResponse.body.data.accessToken as string;
-      const refreshToken = loginResponse.body.data.refreshToken as string;
+      const refreshToken = refreshTokenFrom(loginResponse);
 
       const storedBefore = await prisma.refreshToken.findUnique({
         where: { token: hashOpaqueToken(refreshToken) },
@@ -488,7 +496,7 @@ describe('AuthController (e2e)', () => {
       const logoutResponse = await request(app.getHttpServer() as never)
         .post('/api/v1/auth/logout')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({ refreshToken })
+        .set('Cookie', refreshCookie(refreshToken))
         .expect(204);
 
       expect(logoutResponse.headers['set-cookie']).toBeDefined();
@@ -514,7 +522,7 @@ describe('AuthController (e2e)', () => {
       // Revoked refresh token is rejected on /auth/refresh
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken })
+        .set('Cookie', refreshCookie(refreshToken))
         .expect(401);
 
       await prisma.blacklistedToken.deleteMany({
@@ -545,7 +553,7 @@ describe('AuthController (e2e)', () => {
         .expect(200);
 
       const accessToken = loginResponse.body.data.accessToken as string;
-      const refreshToken = loginResponse.body.data.refreshToken as string;
+      const refreshToken = refreshTokenFrom(loginResponse);
 
       const storedBefore = await prisma.refreshToken.findUnique({
         where: { token: hashOpaqueToken(refreshToken) },
@@ -556,11 +564,11 @@ describe('AuthController (e2e)', () => {
         request(app.getHttpServer() as never)
           .post('/api/v1/auth/logout')
           .set('Authorization', `Bearer ${accessToken}`)
-          .send({ refreshToken }),
+          .set('Cookie', refreshCookie(refreshToken)),
         request(app.getHttpServer() as never)
           .post('/api/v1/auth/logout')
           .set('Authorization', `Bearer ${accessToken}`)
-          .send({ refreshToken }),
+          .set('Cookie', refreshCookie(refreshToken)),
       ]);
 
       expect(first.status).not.toBe(500);
@@ -658,7 +666,7 @@ describe('AuthController (e2e)', () => {
       // Replaying Device A's revoked refresh token returns 401 (and triggers global reuse revocation per AUTH-MD-03)
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: devA.body.data.refreshToken as string })
+        .set('Cookie', refreshCookie(refreshTokenFrom(devA)))
         .expect(401);
 
       // Device B's session is also invalidated after reuse of Device A's revoked refresh token
@@ -680,7 +688,7 @@ describe('AuthController (e2e)', () => {
 
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/logout')
-        .send({ refreshToken: devC.body.data.refreshToken as string })
+        .set('Cookie', refreshCookie(refreshTokenFrom(devC)))
         .expect(204);
 
       await request(app.getHttpServer() as never)
@@ -690,7 +698,7 @@ describe('AuthController (e2e)', () => {
 
       await request(app.getHttpServer() as never)
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: devC.body.data.refreshToken as string })
+        .set('Cookie', refreshCookie(refreshTokenFrom(devC)))
         .expect(401);
     });
 
@@ -806,7 +814,7 @@ describe('AuthController (e2e)', () => {
           .expect(200);
         await request(app.getHttpServer() as never)
           .post('/api/v1/auth/refresh')
-          .send({ refreshToken: d1.body.data.refreshToken as string })
+          .set('Cookie', refreshCookie(refreshTokenFrom(d1)))
           .expect(401);
       } finally {
         spy.mockRestore();
@@ -866,14 +874,14 @@ describe('AuthController (e2e)', () => {
           .send({ email, password, deviceName })
           .expect(200);
         const accessTokens = [login.body.data.accessToken as string];
-        let refreshToken = login.body.data.refreshToken as string;
+        let refreshToken = refreshTokenFrom(login);
         for (let i = 0; i < 2; i++) {
           const res = await request(server)
             .post('/api/v1/auth/refresh')
-            .send({ refreshToken })
+            .set('Cookie', refreshCookie(refreshToken))
             .expect(200);
           accessTokens.push(res.body.data.accessToken as string);
-          refreshToken = res.body.data.refreshToken as string;
+          refreshToken = refreshTokenFrom(res);
         }
         const sid = (
           JSON.parse(
@@ -894,7 +902,7 @@ describe('AuthController (e2e)', () => {
       await request(server)
         .post('/api/v1/auth/logout')
         .set('Authorization', `Bearer ${loggedOut.accessTokens[2]}`)
-        .send({ refreshToken: loggedOut.refreshToken })
+        .set('Cookie', refreshCookie(loggedOut.refreshToken))
         .expect(204);
       await expectStatus(loggedOut.accessTokens[0], 401);
 

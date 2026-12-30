@@ -1,12 +1,20 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/unbound-method */
+import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { GetRolesUseCase } from './get-roles.use-case';
 
 describe('GetRolesUseCase', () => {
   let useCase: GetRolesUseCase;
-  let roleRepository: any;
+  let roleRepository: jest.Mocked<RoleRepository>;
 
   beforeEach(() => {
-    roleRepository = { findAll: jest.fn() };
+    roleRepository = {
+      create: jest.fn(),
+      findById: jest.fn(),
+      findByName: jest.fn(),
+      findAll: jest.fn(),
+      update: jest.fn(),
+      deleteIfUnused: jest.fn(),
+    };
     useCase = new GetRolesUseCase(roleRepository);
   });
 

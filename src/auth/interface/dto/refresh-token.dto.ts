@@ -12,7 +12,8 @@ export const RefreshTokenSchema = z
 @UseZodSchema(RefreshTokenSchema)
 export class RefreshTokenDto {
   @ApiPropertyOptional({
-    description: 'Optional when the refreshToken cookie is sent',
+    description:
+      'Read only when AUTH_REFRESH_TOKEN_IN_BODY=true (clients without cookies); otherwise ignored in favour of the refreshToken cookie',
   })
   refreshToken?: string;
 }

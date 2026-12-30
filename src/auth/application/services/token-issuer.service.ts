@@ -10,8 +10,8 @@ import {
 } from '@/auth/domain/repositories';
 import { User } from '@/users/domain/entities/user.entity';
 import {
-  ACCESS_TOKEN_TTL_MS,
-  REFRESH_TOKEN_TTL_MS,
+  AUTH_TOKEN_TTL,
+  type AuthTokenTtl,
 } from '@/auth/domain/auth-token-ttl';
 
 export interface IssuedAuthTokens {
@@ -54,6 +54,8 @@ export class TokenIssuerService {
     private readonly configService: ConfigService,
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshTokenRepository: RefreshTokenRepository,
+    @Inject(AUTH_TOKEN_TTL)
+    private readonly tokenTtl: AuthTokenTtl,
   ) {}
 
   /**
@@ -105,9 +107,11 @@ export class TokenIssuerService {
     );
     const accessTokenExpiresAt = decoded?.exp
       ? new Date(decoded.exp * 1000)
-      : new Date(Date.now() + ACCESS_TOKEN_TTL_MS);
+      : new Date(Date.now() + this.tokenTtl.accessTokenMs);
 
-    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const refreshTokenExpiresAt = new Date(
+      Date.now() + this.tokenTtl.refreshTokenMs,
+    );
     const { rawToken: refreshToken, tokenHash: refreshTokenHash } =
       generateOpaqueToken();
 
