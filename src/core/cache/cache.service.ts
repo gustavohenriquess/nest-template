@@ -1,7 +1,18 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
+
+// Deletes a lock only if the caller still owns it (compare-and-delete)
+export const RELEASE_LOCK_SCRIPT =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+// A slow or unreachable Redis must degrade to the database fast instead of
+// hanging requests. The cache miss path runs up to three commands in a row
+// (version, value, lock), so each one gets at most 200ms
+const REDIS_COMMAND_TIMEOUT_MS = 200;
 
 @Injectable()
 export class CacheService implements OnModuleDestroy {
@@ -25,6 +36,10 @@ export class CacheService implements OnModuleDestroy {
         port,
         password,
         lazyConnect: true,
+        commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
+        maxRetriesPerRequest: 1,
+        // While disconnected, commands fail at once instead of queueing
+        enableOfflineQueue: false,
       });
 
       this.redisClient.on('connect', () => {
@@ -91,7 +106,9 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
-  async getNamespaceVersion(namespace: string): Promise<number> {
+  // Null when Redis fails: without the current version the caller cannot tell
+  // a fresh entry from one written before the last invalidation
+  async getNamespaceVersion(namespace: string): Promise<number | null> {
     if (!this.isEnabled || !this.redisClient) {
       return 0;
     }
@@ -104,7 +121,7 @@ export class CacheService implements OnModuleDestroy {
         { err, namespace },
         'Error getting namespace version from Redis',
       );
-      return 0;
+      return null;
     }
   }
 
@@ -121,6 +138,57 @@ export class CacheService implements OnModuleDestroy {
         'Error incrementing namespace version in Redis',
       );
     }
+  }
+
+  // Returns the lock token, false when someone else holds the lock, or null
+  // when there is no Redis or it failed (the caller proceeds without the lock)
+  async acquireLock(
+    key: string,
+    ttlMs: number,
+  ): Promise<string | false | null> {
+    if (!this.redisClient) {
+      return null;
+    }
+
+    const token = randomUUID();
+    try {
+      const result = await this.redisClient.set(key, token, 'PX', ttlMs, 'NX');
+      return result === 'OK' ? token : false;
+    } catch (err) {
+      this.logger.warn({ err, key }, 'Error acquiring lock in Redis');
+      return null;
+    }
+  }
+
+  async releaseLock(key: string, token: string): Promise<void> {
+    try {
+      await this.redisClient?.eval(RELEASE_LOCK_SCRIPT, 1, key, token);
+    } catch (err) {
+      this.logger.warn(
+        { err, key },
+        'Error releasing lock; it expires on its TTL',
+      );
+    }
+  }
+
+  // Polls the key until it has a value. Null when the timeout runs out or
+  // Redis fails, so the caller can go to the source instead
+  async waitFor<T>(
+    key: string,
+    timeoutMs: number,
+    intervalMs: number,
+  ): Promise<T | null> {
+    const deadline = Date.now() + timeoutMs;
+    try {
+      while (this.redisClient && Date.now() < deadline) {
+        await sleep(intervalMs);
+        const data = await this.redisClient.get(key);
+        if (data) return JSON.parse(data) as T;
+      }
+    } catch (err) {
+      this.logger.warn({ err, key }, 'Error waiting for key in Redis');
+    }
+    return null;
   }
 
   getClient(): Redis | undefined {

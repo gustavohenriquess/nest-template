@@ -2,7 +2,7 @@
 import type { Mock } from 'vitest';
 
 import { Test, type TestingModule } from '@nestjs/testing';
-import { CacheService } from './cache.service';
+import { CacheService, RELEASE_LOCK_SCRIPT } from './cache.service';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
@@ -28,13 +28,17 @@ vi.mock('ioredis', () => {
       set: vi.fn(),
       del: vi.fn(),
       incr: vi.fn(),
+      eval: vi.fn(),
     };
   });
   return { default: Redis };
 });
 
 // The ioredis mock above, as the tests reach it through getClient()
-type RedisMock = Record<'get' | 'set' | 'del' | 'incr' | 'disconnect', Mock> & {
+type RedisMock = Record<
+  'get' | 'set' | 'del' | 'incr' | 'eval' | 'disconnect',
+  Mock
+> & {
   emit: (event: string, ...args: unknown[]) => void;
 };
 
@@ -108,6 +112,14 @@ describe('CacheService', () => {
         service.incrementNamespaceVersion('users'),
       ).resolves.not.toThrow();
     });
+
+    it('should run without a lock (null), not wait, and release silently', async () => {
+      await expect(service.acquireLock('lock:k', 5000)).resolves.toBeNull();
+      await expect(service.waitFor('k', 1000, 10)).resolves.toBeNull();
+      await expect(service.releaseLock('lock:k', 'token')).resolves.toBe(
+        undefined,
+      );
+    });
   });
 
   describe('When CACHE_ENABLED is undefined (fallback to false)', () => {
@@ -157,6 +169,99 @@ describe('CacheService', () => {
 
     it('should instantiate Redis', () => {
       expect(service.getClient()).toBeDefined();
+    });
+
+    it('should fail fast instead of hanging when Redis is slow or down', () => {
+      expect(Redis).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commandTimeout: 200,
+          maxRetriesPerRequest: 1,
+          enableOfflineQueue: false,
+        }),
+      );
+    });
+
+    describe('lock', () => {
+      it('should return the token when SET NX succeeds', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.set.mockResolvedValueOnce('OK');
+
+        const token = await service.acquireLock('lock:k', 5000);
+
+        expect(typeof token).toBe('string');
+        expect(redisInstance.set).toHaveBeenCalledWith(
+          'lock:k',
+          token,
+          'PX',
+          5000,
+          'NX',
+        );
+      });
+
+      it('should return false when someone else holds the lock', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.set.mockResolvedValueOnce(null);
+
+        await expect(service.acquireLock('lock:k', 5000)).resolves.toBe(false);
+      });
+
+      it('should return null when Redis fails', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.set.mockRejectedValueOnce(new Error('timeout'));
+
+        await expect(service.acquireLock('lock:k', 5000)).resolves.toBeNull();
+      });
+
+      it('should release with the compare-and-delete script', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+
+        await service.releaseLock('lock:k', 'token');
+
+        expect(redisInstance.eval).toHaveBeenCalledWith(
+          RELEASE_LOCK_SCRIPT,
+          1,
+          'lock:k',
+          'token',
+        );
+      });
+
+      it('should swallow a release error (the lock expires on its TTL)', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.eval.mockRejectedValueOnce(new Error('timeout'));
+
+        await expect(service.releaseLock('lock:k', 'token')).resolves.toBe(
+          undefined,
+        );
+      });
+    });
+
+    describe('waitFor', () => {
+      it('should poll until the key has a value and parse it', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.get
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(JSON.stringify({ a: 1 }));
+
+        await expect(service.waitFor('k', 1000, 1)).resolves.toEqual({ a: 1 });
+        expect(redisInstance.get).toHaveBeenCalledTimes(3);
+      });
+
+      it('should return null when the timeout runs out', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.get.mockResolvedValue(null);
+
+        await expect(service.waitFor('k', 30, 5)).resolves.toBeNull();
+        expect(redisInstance.get).toHaveBeenCalled();
+      });
+
+      it('should return null at once when Redis fails', async () => {
+        const redisInstance = service.getClient() as unknown as RedisMock;
+        redisInstance.get.mockRejectedValueOnce(new Error('timeout'));
+
+        await expect(service.waitFor('k', 1000, 1)).resolves.toBeNull();
+        expect(redisInstance.get).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('should call redis get and parse JSON', async () => {
@@ -246,12 +351,12 @@ describe('CacheService', () => {
       expect(result).toBe(0);
     });
 
-    it('should handle error when getNamespaceVersion rejects', async () => {
+    it('should handle error when getNamespaceVersion rejects (null, version unknown)', async () => {
       const redisInstance = service.getClient() as unknown as RedisMock;
       redisInstance.get.mockRejectedValueOnce(new Error('error'));
 
       const result = await service.getNamespaceVersion('users');
-      expect(result).toBe(0);
+      expect(result).toBeNull();
     });
 
     it('should call incr for incrementNamespaceVersion', async () => {

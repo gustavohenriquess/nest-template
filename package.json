@@ -23,7 +23,7 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.e2e.config.mts",
-    "test:e2e:db": "docker compose --profile test up -d --wait postgres-test && npm run test:e2e:migrate",
+    "test:e2e:db": "docker compose --profile test up -d --wait postgres-test redis-test && npm run test:e2e:migrate",
     "test:e2e:migrate": "node --env-file=test/.env.e2e node_modules/prisma/build/index.js migrate deploy",
     "prepare": "husky"
   },

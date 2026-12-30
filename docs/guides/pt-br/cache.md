@@ -111,6 +111,23 @@ Diferente de métodos tradicionais de invalidação baseados em varredura do ban
 
 ---
 
+## 🐘 Proteção contra Cache Stampede (Single-Flight)
+
+Quando a entrada não existe (início a frio, TTL expirado ou logo depois de `@InvalidateCache` subir a versão), requisições concorrentes para a mesma chave não vão todas ao banco. O `CacheInterceptor` deduplica o trabalho em duas camadas:
+
+1. **No processo**: um `Map<chave, Promise>` guarda a execução em andamento. O primeiro miss executa o handler; os demais com a mesma chave aguardam a mesma promise. A entrada sai do mapa quando a execução termina, então um erro chega a todos que esperavam, nunca é cacheado, e a próxima requisição tenta de novo.
+2. **Entre instâncias**: no miss, a instância executa `SET lock:{chave} {token} NX PX 5000`.
+   - Quem pega o lock executa o handler, grava a resposta e só então libera o lock com o script Lua de compare-and-delete (`RELEASE_LOCK_SCRIPT` em `cache.service.ts`, o mesmo do lock da limpeza de tokens do auth). A gravação continua sem atrasar a resposta.
+   - Os demais fazem polling da chave a cada 50 ms por até 3 s e respondem com o valor gravado. Se o prazo estourar (dono lento ou que falhou) ou o Redis der erro, executam o handler por conta própria (fail-open).
+
+Os valores são constantes em `cache.interceptor.ts` (`LOCK_TTL_MS`, `LOCK_WAIT_MS`, `LOCK_POLL_MS`). Medido com duas instâncias no mesmo Redis: uma rajada de 30 requisições em `GET /api/v1/roles` com o cache frio passou de 30 consultas ao banco para 1.
+
+### Falhas do Redis degradam rápido
+
+O cliente ioredis é criado com `commandTimeout: 200`, `maxRetriesPerRequest: 1` e `enableOfflineQueue: false`. Um Redis pausado (sem reset de TCP) custa no máximo 200 ms por comando, e um miss executa até três em sequência (versão, valor, lock): cerca de 0,6 s até a resposta vir do banco, em vez de pendurar por mais de 40 s. Um Redis parado falha cada comando na hora (cerca de 7 ms por requisição, em vez de cerca de 50 s). Leitura e gravação do cache, o lock da limpeza de tokens e o health check tratam esses erros como antes: registram no log e seguem sem o cache. Se só a leitura da versão do namespace falhar, a requisição pula o cache inteiro (sem leitura, gravação ou lock): supor `v0` poderia servir uma entrada de antes de um `@InvalidateCache`. Logo após o boot, os comandos falham até a conexão ficar pronta, então as primeiras requisições vão ao banco.
+
+---
+
 ## 📊 Metadados de Resposta da API (Flag `cached`)
 
 Para permitir que aplicações clientes identifiquem facilmente se uma resposta foi obtida a partir do cache, o fluxo de interceptors adiciona uma propriedade booleana `cached` dentro do objeto `meta` da resposta.

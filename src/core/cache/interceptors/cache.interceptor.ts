@@ -7,8 +7,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
-import { Observable, of } from 'rxjs';
-import { mergeMap, tap } from 'rxjs/operators';
+import { from, lastValueFrom, Observable, of } from 'rxjs';
+import { mergeMap } from 'rxjs/operators';
 import { CacheService } from '@/core/cache/cache.service';
 import {
   CACHE_METADATA_KEY,
@@ -23,6 +23,13 @@ interface RequestWithCache extends Request {
   isCached?: boolean;
 }
 
+// Cross-instance single-flight on a miss: one instance runs the handler under
+// lock:<key>, the others poll the key. Past the wait, or on a Redis error,
+// they go to the handler themselves (fail-open)
+const LOCK_TTL_MS = 5000;
+const LOCK_WAIT_MS = 3000;
+const LOCK_POLL_MS = 50;
+
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
   constructor(
@@ -30,6 +37,9 @@ export class CacheInterceptor implements NestInterceptor {
     private cacheService: CacheService,
     private configService: ConfigService,
   ) {}
+
+  // In-process single-flight: concurrent misses on the same key share one run
+  private readonly inFlight = new Map<string, Promise<unknown>>();
 
   async intercept(
     context: ExecutionContext,
@@ -82,6 +92,11 @@ export class CacheInterceptor implements NestInterceptor {
     if (cacheMetadata && req?.method === 'GET') {
       const namespace = cacheMetadata.key || controller.name;
       const version = await this.cacheService.getNamespaceVersion(namespace);
+      // Unknown version: skip the cache (no read, write or lock), since the
+      // v0 key could serve data from before an @InvalidateCache
+      if (version === null) {
+        return next.handle();
+      }
       const query = JSON.stringify(
         Object.keys(req.query)
           .sort()
@@ -99,15 +114,54 @@ export class CacheInterceptor implements NestInterceptor {
         return of(cachedResponse);
       }
 
-      return next.handle().pipe(
-        tap((response: unknown) => {
-          // Not awaited: storing the response must not delay it.
-          // CacheService.set catches and logs its own errors
-          void this.cacheService.set(key, response, ttl);
-        }),
-      );
+      let pending = this.inFlight.get(key);
+      if (!pending) {
+        pending = this.load(key, ttl, next);
+        this.inFlight.set(key, pending);
+      }
+      return from(pending);
     }
 
     return next.handle();
+  }
+
+  // Runs the handler once per key across instances and stores the response.
+  // A failure reaches every waiting caller, is not cached, and the next
+  // request tries again
+  private async load(
+    key: string,
+    ttl: number,
+    next: CallHandler,
+  ): Promise<unknown> {
+    const lockKey = `lock:${key}`;
+    try {
+      const token = await this.cacheService.acquireLock(lockKey, LOCK_TTL_MS);
+      if (token === false) {
+        const cached = await this.cacheService.waitFor(
+          key,
+          LOCK_WAIT_MS,
+          LOCK_POLL_MS,
+        );
+        if (cached !== null) return cached;
+      }
+      const release = async () => {
+        if (token) await this.cacheService.releaseLock(lockKey, token);
+      };
+
+      let response: unknown;
+      try {
+        response = await lastValueFrom(next.handle());
+      } catch (error) {
+        void release();
+        throw error;
+      }
+      // Not awaited: storing the response must not delay it. The lock is
+      // released after the write, so waiting instances find the value.
+      // CacheService catches and logs its own errors
+      void this.cacheService.set(key, response, ttl).then(release);
+      return response;
+    } finally {
+      this.inFlight.delete(key);
+    }
   }
 }
