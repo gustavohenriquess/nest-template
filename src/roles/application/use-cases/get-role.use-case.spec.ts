@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { GetRoleUseCase } from './get-role.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
@@ -24,13 +26,13 @@ describe('GetRoleUseCase', () => {
   });
 
   it('should return a role', async () => {
-    roleRepository.findById.mockResolvedValue({
-      id: '1',
-      name: 'ADMIN',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    roleRepository.findById.mockResolvedValue(
+      Role.create(
+        { name: 'ADMIN', createdAt: new Date(), updatedAt: new Date() },
+        new UniqueEntityId('1'),
+      ),
+    );
     const result = await useCase.execute('1');
-    expect(result.id).toBe('1');
+    expect(result.id.toString()).toBe('1');
   });
 });

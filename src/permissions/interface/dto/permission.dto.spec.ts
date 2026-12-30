@@ -7,7 +7,7 @@ import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 describe('PermissionResponseDto', () => {
   it('should construct correctly', () => {
-    const permission = new Permission({
+    const permission = Permission.create({
       name: 'users:read',
       description: 'Read users',
     });
@@ -18,7 +18,7 @@ describe('PermissionResponseDto', () => {
 
   it('should default a missing description to null', () => {
     const dto = new PermissionResponseDto(
-      new Permission({ name: 'users:read' }),
+      Permission.create({ name: 'users:read' }),
     );
     expect(dto.description).toBeNull();
   });

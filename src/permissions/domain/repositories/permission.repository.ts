@@ -2,7 +2,10 @@ import type {
   ListSort,
   PaginatedResult,
 } from '@/core/interfaces/paginated-result.interface';
-import type { Permission } from '@/permissions/domain/entities/permission.entity';
+import type {
+  Permission,
+  PermissionProps,
+} from '@/permissions/domain/entities/permission.entity';
 
 export const PERMISSION_REPOSITORY = Symbol('PERMISSION_REPOSITORY');
 
@@ -20,7 +23,10 @@ export interface PermissionRepository {
     limit: number,
     sort?: ListSort<PermissionSortField>,
   ): Promise<PaginatedResult<Permission>>;
-  update(id: string, permission: Partial<Permission>): Promise<Permission>;
+  update(
+    id: string,
+    data: Partial<Omit<PermissionProps, 'createdAt' | 'updatedAt'>>,
+  ): Promise<Permission>;
   /**
    * Deletes it unless any role or user (soft-deleted included) still holds it.
    * Check and delete run in one locked transaction. Resolves to false when in use.

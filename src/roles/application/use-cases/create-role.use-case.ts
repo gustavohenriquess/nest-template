@@ -4,9 +4,9 @@ import type { RoleRepository } from '@/roles/domain/repositories/role.repository
 import { Role } from '@/roles/domain/entities/role.entity';
 import { ConflictError } from '@/core/errors/domain.error';
 import {
-  PERMISSION_REPOSITORY,
-  type PermissionRepository,
-} from '@/permissions/domain/repositories/permission.repository';
+  PERMISSION_READER,
+  type PermissionReader,
+} from '@/permissions/application/ports/permission-reader.port';
 import { resolvePermissions } from '@/roles/application/helpers/resolve-permissions.helper';
 
 export interface CreateRoleInput {
@@ -20,8 +20,8 @@ export class CreateRoleUseCase {
   constructor(
     @Inject(ROLE_REPOSITORY)
     private readonly roleRepository: RoleRepository,
-    @Inject(PERMISSION_REPOSITORY)
-    private readonly permissionRepository: PermissionRepository,
+    @Inject(PERMISSION_READER)
+    private readonly permissionReader: PermissionReader,
   ) {}
 
   async execute(input: CreateRoleInput): Promise<Role> {
@@ -30,11 +30,11 @@ export class CreateRoleUseCase {
       throw new ConflictError('Role already exists');
     }
     const permissions = await resolvePermissions(
-      this.permissionRepository,
+      this.permissionReader,
       input.permissionIds,
     );
     const created = await this.roleRepository.create(
-      new Role({
+      Role.create({
         name: input.name,
         description: input.description,
         permissions,

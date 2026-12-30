@@ -33,6 +33,61 @@ Para deploy em produção, o pipeline CI/CD ou o entrypoint do Docker deve execu
 npx prisma migrate deploy
 ```
 
+### Histórico de migrations zerado (um `init`)
+O histórico de migrations virou uma única migration `<timestamp>_init` (debt 96). Ela também renomeou `User`, `Role` e `Permission` para `users`, `roles` e `permissions` (snake_case no plural, como as outras tabelas de `auth`) e transformou `login_audits.status` no enum `auth."LoginAuditStatus"` (que substitui o antigo `CHECK`). Tudo fica no schema `auth`, com chaves estrangeiras entre módulos (users, roles, permissions, sessions, tokens), por isso é uma migration só e não uma por módulo.
+
+**Quebra bancos existentes:** um banco criado com as migrations antigas não aplica o `init`. Recrie o banco (isso apaga os dados), depois migre e rode o seed:
+```bash
+# banco de desenvolvimento: só se puder perder os dados
+npx prisma migrate reset   # apaga, recria e aplica o init
+npx prisma db seed
+```
+`npx prisma migrate resolve --applied <timestamp>_init` sozinho **não** basta: ele só marca a migration como aplicada, então os nomes antigos das tabelas e a coluna `status` em texto continuariam e a aplicação falharia. Ele precisa rodar junto com o SQL abaixo.
+
+#### Upgrade in-place (mantém os dados)
+Para um banco que precisa manter os dados e está com o histórico antigo completo (até `20261229120100_validate_login_audits_status_check`):
+
+1. **Faça backup antes** (`pg_dump`) e pare a aplicação enquanto roda.
+2. Rode este SQL (uma transação: se um passo falhar, nada muda). Ele renomeia as tabelas, as primary keys e os índices únicos e comuns (as foreign keys mantêm o nome, que vem das tabelas que referenciam), troca o `CHECK` pelo enum e limpa o histórico de migrations:
+```sql
+BEGIN;
+
+-- Tables (foreign keys follow the rename; their names do not change)
+ALTER TABLE "auth"."User" RENAME TO "users";
+ALTER TABLE "auth"."Role" RENAME TO "roles";
+ALTER TABLE "auth"."Permission" RENAME TO "permissions";
+
+-- Primary keys (renaming the constraint renames its index)
+ALTER TABLE "auth"."users" RENAME CONSTRAINT "User_pkey" TO "users_pkey";
+ALTER TABLE "auth"."roles" RENAME CONSTRAINT "Role_pkey" TO "roles_pkey";
+ALTER TABLE "auth"."permissions" RENAME CONSTRAINT "Permission_pkey" TO "permissions_pkey";
+
+-- Unique and plain indexes
+ALTER INDEX "auth"."User_email_key" RENAME TO "users_email_key";
+ALTER INDEX "auth"."Role_name_key" RENAME TO "roles_name_key";
+ALTER INDEX "auth"."Permission_name_key" RENAME TO "permissions_name_key";
+ALTER INDEX "auth"."User_deletedAt_createdAt_idx" RENAME TO "users_deletedAt_createdAt_idx";
+
+-- login_audits.status: text + CHECK -> enum (fails if a row holds another value)
+CREATE TYPE "auth"."LoginAuditStatus" AS ENUM ('SUCCESS', 'FAILED');
+ALTER TABLE "auth"."login_audits" DROP CONSTRAINT "login_audits_status_check";
+ALTER TABLE "auth"."login_audits"
+  ALTER COLUMN "status" TYPE "auth"."LoginAuditStatus"
+  USING "status"::"auth"."LoginAuditStatus";
+
+-- Migration history: forget the old migrations; the init is marked as applied next
+DELETE FROM "public"."_prisma_migrations";
+
+COMMIT;
+```
+3. Marque o init como aplicado e confira que o banco bate com o schema (o diff precisa sair vazio):
+```bash
+npx prisma migrate resolve --applied 20261229032402_init
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code   # "No difference detected."
+npx prisma migrate status   # "Database schema is up to date!"
+```
+Testado num banco descartável criado com as migrations antigas e algumas linhas (usuários, um usuário soft-deleted, role, permission, as três tabelas de ligação, sessão, refresh token, auditorias `SUCCESS`/`FAILED`): o diff saiu vazio e todas as linhas e vínculos foram mantidos.
+
 ## Testes E2E com Prisma
 Nós usamos um ambiente de banco de dados isolado para testes E2E, a fim de evitar corromper os dados de desenvolvimento.
 1. As variáveis `.env` apontam os testes para um schema ou banco distinto.

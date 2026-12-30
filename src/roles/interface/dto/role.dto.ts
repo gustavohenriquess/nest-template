@@ -58,7 +58,7 @@ export class RoleResponseDto {
   updatedAt!: Date;
 
   constructor(role: Role) {
-    this.id = role.id;
+    this.id = role.id.toString();
     this.name = role.name;
     this.description = role.description ?? null;
     this.createdAt = role.createdAt!;

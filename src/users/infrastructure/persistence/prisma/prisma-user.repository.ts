@@ -12,12 +12,16 @@ import type {
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import type {
+  UpdateUserData,
   UserRepository,
   UserSortField,
 } from '@/users/domain/repositories/user.repository';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 
-// Most queries omit the hash; only the login query includes roles and permissions
+// Most queries omit the hash; only the login query (by email) loads it
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
   password?: string;
   roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
@@ -79,6 +83,8 @@ export class PrismaUserRepository implements UserRepository {
   ): Promise<User | null> {
     const prismaUser = await this.prisma.user.findFirst({
       where: { ...where, deletedAt: null },
+      // Only the login (by email) verifies the password
+      omit: { password: 'id' in where },
       include: {
         roles: {
           include: {
@@ -104,7 +110,7 @@ export class PrismaUserRepository implements UserRepository {
     return user !== null;
   }
 
-  async update(id: string, user: Partial<User>): Promise<User> {
+  async update(id: string, user: UpdateUserData): Promise<User> {
     const updated = await this.prisma.user
       .update({
         where: { id, deletedAt: null },
@@ -135,20 +141,31 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   private mapToDomain(prismaUser: PrismaUserRecord): User {
-    return new User({
-      id: prismaUser.id,
-      name: prismaUser.name,
-      email: prismaUser.email,
-      password: prismaUser.password,
-      avatarUrl: prismaUser.avatarUrl,
-      status: prismaUser.status as UserStatus,
-      roles: prismaUser.roles,
-      permissions: prismaUser.permissions,
-      createdAt: prismaUser.createdAt,
-      updatedAt: prismaUser.updatedAt,
-      deletedAt: prismaUser.deletedAt,
-    });
+    return User.restore(
+      {
+        name: prismaUser.name,
+        email: prismaUser.email,
+        password: prismaUser.password,
+        avatarUrl: prismaUser.avatarUrl,
+        status: prismaUser.status as UserStatus,
+        roles: prismaUser.roles?.map((role) =>
+          Role.create(
+            { ...role, permissions: role.permissions?.map(toPermission) },
+            new UniqueEntityId(role.id),
+          ),
+        ),
+        permissions: prismaUser.permissions?.map(toPermission),
+        createdAt: prismaUser.createdAt,
+        updatedAt: prismaUser.updatedAt,
+        deletedAt: prismaUser.deletedAt,
+      },
+      new UniqueEntityId(prismaUser.id),
+    );
   }
+}
+
+function toPermission(permission: PrismaPermission): Permission {
+  return Permission.create(permission, new UniqueEntityId(permission.id));
 }
 
 // The user was soft-deleted between the use case's read and this write

@@ -12,8 +12,9 @@ import type {
   RoleRepository,
   RoleSortField,
 } from '@/roles/domain/repositories/role.repository';
-import { Role } from '@/roles/domain/entities/role.entity';
+import { Role, type RoleProps } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 
 @Injectable()
 export class PrismaRoleRepository implements RoleRepository {
@@ -22,10 +23,13 @@ export class PrismaRoleRepository implements RoleRepository {
   private mapToDomain(
     record: PrismaRole & { permissions?: PrismaPermission[] },
   ): Role {
-    const permissions = record.permissions?.map(
-      (permission) => new Permission(permission),
+    const permissions = record.permissions?.map((permission) =>
+      Permission.create(permission, new UniqueEntityId(permission.id)),
     );
-    return new Role({ ...record, permissions });
+    return Role.create(
+      { ...record, permissions },
+      new UniqueEntityId(record.id),
+    );
   }
 
   async create(role: Role): Promise<Role> {
@@ -34,7 +38,11 @@ export class PrismaRoleRepository implements RoleRepository {
         name: role.name,
         description: role.description,
         permissions: role.permissions
-          ? { connect: role.permissions.map(({ id }) => ({ id })) }
+          ? {
+              connect: role.permissions.map(({ id }) => ({
+                id: id.toString(),
+              })),
+            }
           : undefined,
       },
       include: { permissions: true },
@@ -84,14 +92,17 @@ export class PrismaRoleRepository implements RoleRepository {
     };
   }
 
-  async update(id: string, role: Partial<Role>): Promise<Role> {
+  async update(
+    id: string,
+    data: Partial<Omit<RoleProps, 'createdAt' | 'updatedAt'>>,
+  ): Promise<Role> {
     const record = await this.prisma.role.update({
       where: { id },
       data: {
-        name: role.name,
-        description: role.description,
-        permissions: role.permissions
-          ? { set: role.permissions.map(({ id }) => ({ id })) }
+        name: data.name,
+        description: data.description,
+        permissions: data.permissions
+          ? { set: data.permissions.map(({ id }) => ({ id: id.toString() })) }
           : undefined,
       },
       include: { permissions: true },
@@ -103,7 +114,7 @@ export class PrismaRoleRepository implements RoleRepository {
     return this.prisma.$transaction(async (tx) => {
       // Row lock: a concurrent assignment needs a key-share lock on this row
       // (foreign key check), so it waits until the delete commits
-      await tx.$queryRaw`SELECT 1 FROM "auth"."Role" WHERE "id" = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM "auth"."roles" WHERE "id" = ${id} FOR UPDATE`;
       const inUse = await tx.role.findFirst({
         where: { id, users: { some: {} } },
         select: { id: true },

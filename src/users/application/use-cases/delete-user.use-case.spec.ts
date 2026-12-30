@@ -1,10 +1,30 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
 import type { EventPublisher } from '@/core/events/event-publisher.port';
-import { User } from '@/users/domain/entities/user.entity';
 import { DeleteUserUseCase } from './delete-user.use-case';
 import { NotFoundError } from '@/core/errors/domain.error';
 import { UserDeletedEvent } from '@/users/domain/events/user-deleted.event';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('DeleteUserUseCase', () => {
   let useCase: DeleteUserUseCase;
@@ -33,7 +53,7 @@ describe('DeleteUserUseCase', () => {
   });
 
   it('should not delete the user if revoking sessions fails', async () => {
-    userRepository.findById.mockResolvedValue(new User({ id: '1' }));
+    userRepository.findById.mockResolvedValue(testUser({ id: '1' }));
     eventPublisher.publish.mockRejectedValue(new Error('db down'));
 
     await expect(useCase.execute('1')).rejects.toThrow('db down');
@@ -41,7 +61,7 @@ describe('DeleteUserUseCase', () => {
   });
 
   it('should revoke all sessions and delete user if found', async () => {
-    userRepository.findById.mockResolvedValue(new User({ id: '1' }));
+    userRepository.findById.mockResolvedValue(testUser({ id: '1' }));
     userRepository.delete.mockResolvedValue(undefined);
 
     await useCase.execute('1');

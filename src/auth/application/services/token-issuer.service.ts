@@ -93,7 +93,7 @@ export class TokenIssuerService {
 
     const jti = providedJti ?? randomUUID();
     const payload: Record<string, unknown> = {
-      sub: user.id,
+      sub: user.id.toString(),
       email: user.email,
       jti,
       sid: sessionId,
@@ -118,7 +118,7 @@ export class TokenIssuerService {
     if (persistToken) {
       await persistToken({
         tokenHash: refreshTokenHash,
-        userId: user.id,
+        userId: user.id.toString(),
         sessionId,
         jti,
         expiresAt: refreshTokenExpiresAt,
@@ -126,7 +126,7 @@ export class TokenIssuerService {
     } else {
       await this.refreshTokenRepository.create(
         refreshTokenHash,
-        user.id,
+        user.id.toString(),
         jti,
         refreshTokenExpiresAt,
         sessionId,

@@ -1,3 +1,5 @@
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import {
   CreateRoleSchema,
   RoleResponseDto,
@@ -12,16 +14,18 @@ import { ApiResponse } from '@nestjs/swagger';
 
 describe('RoleResponseDto', () => {
   it('should construct with permissions', () => {
-    const role = new Role({
+    const role = Role.create({
       name: 'ADMIN',
-      permissions: [{ id: '1', name: 'test' }],
+      permissions: [
+        Permission.create({ name: 'test' }, new UniqueEntityId('1')),
+      ],
     });
     const dto = new RoleResponseDto(role);
     expect(dto.permissions).toBeDefined();
   });
 
   it('should construct without permissions', () => {
-    const role = new Role({ name: 'ADMIN' });
+    const role = Role.create({ name: 'ADMIN' });
     const dto = new RoleResponseDto(role);
     expect(dto.permissions).toBeUndefined();
   });
@@ -32,7 +36,9 @@ describe('RoleResponseDto', () => {
       @Get()
       @ApiResponse({ type: RoleResponseDto })
       getRole(): RoleResponseDto {
-        return new RoleResponseDto(new Role({ id: '1', name: 'ADMIN' }));
+        return new RoleResponseDto(
+          Role.create({ name: 'ADMIN' }, new UniqueEntityId('1')),
+        );
       }
     }
 

@@ -23,6 +23,5 @@ import { PermissionsModule } from '@/permissions/permissions.module';
     UpdateRoleUseCase,
     DeleteRoleUseCase,
   ],
-  exports: [ROLE_REPOSITORY],
 })
 export class RolesModule {}

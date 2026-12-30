@@ -17,9 +17,9 @@ import {
 import { ForbiddenError, UnauthorizedError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import {
-  USER_REPOSITORY,
-  type UserRepository,
-} from '@/users/domain/repositories/user.repository';
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
 import {
   AUTH_TOKEN_TTL,
   type AuthTokenTtl,
@@ -39,8 +39,8 @@ export class RefreshTokenUseCase {
     private readonly sessionRepository: SessionRepository,
     @Inject(BLACKLIST_REPOSITORY)
     private readonly blacklistRepository: BlacklistRepository,
-    @Inject(USER_REPOSITORY)
-    private readonly userRepository: UserRepository,
+    @Inject(USER_AUTH_READER)
+    private readonly userReader: UserAuthReader,
     private readonly tokenIssuer: TokenIssuerService,
     private readonly configService: ConfigService,
     @InjectPinoLogger(RefreshTokenUseCase.name)
@@ -120,9 +120,7 @@ export class RefreshTokenUseCase {
       throw new UnauthorizedError('Refresh token expired');
     }
 
-    const user = await this.userRepository.findWithRolesAndPermissions({
-      id: storedToken.userId,
-    });
+    const user = await this.userReader.findForRefresh(storedToken.userId);
 
     if (!user) {
       throw new UnauthorizedError('User not found');
@@ -145,7 +143,7 @@ export class RefreshTokenUseCase {
       ? existingSession.id.toString()
       : (
           await this.sessionRepository.create({
-            userId: user.id,
+            userId: user.id.toString(),
             currentJti: newJti,
             ipAddress: metadata?.ipAddress ?? null,
             userAgent: metadata?.userAgent ?? null,

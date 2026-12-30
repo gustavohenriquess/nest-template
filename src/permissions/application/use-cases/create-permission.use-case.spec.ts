@@ -1,3 +1,5 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { PermissionRepository } from '@/permissions/domain/repositories/permission.repository';
 import { CreatePermissionUseCase } from './create-permission.use-case';
@@ -21,10 +23,9 @@ describe('CreatePermissionUseCase', () => {
   });
 
   it('should throw ConflictError if permission name already exists', async () => {
-    permissionRepository.findByName.mockResolvedValue({
-      id: '1',
-      name: 'admin',
-    });
+    permissionRepository.findByName.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('1')),
+    );
 
     await expect(useCase.execute({ name: 'admin' })).rejects.toThrow(
       ConflictError,
@@ -33,12 +34,12 @@ describe('CreatePermissionUseCase', () => {
 
   it('should successfully create a permission', async () => {
     permissionRepository.findByName.mockResolvedValue(null);
-    permissionRepository.create.mockResolvedValue({
-      id: '1',
-      name: 'admin',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    permissionRepository.create.mockResolvedValue(
+      Permission.create(
+        { name: 'admin', createdAt: new Date(), updatedAt: new Date() },
+        new UniqueEntityId('1'),
+      ),
+    );
 
     const result = await useCase.execute({ name: 'admin' });
     expect(result.id).toBeDefined();

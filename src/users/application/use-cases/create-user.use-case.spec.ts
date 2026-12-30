@@ -1,9 +1,30 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
 import type { PasswordHasher } from '@/users/domain/password-hasher';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import { CreateUserUseCase } from './create-user.use-case';
 import { ConflictError } from '@/core/errors/domain.error';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('CreateUserUseCase', () => {
   let useCase: CreateUserUseCase;
@@ -43,7 +64,7 @@ describe('CreateUserUseCase', () => {
   it('should successfully create a user', async () => {
     userRepository.existsByEmail.mockResolvedValue(false);
     userRepository.create.mockResolvedValue(
-      new User({
+      testUser({
         id: '1',
         name: 'Test',
         email: 'test@test.com',

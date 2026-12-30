@@ -1,7 +1,27 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
-import { User } from '@/users/domain/entities/user.entity';
 import { GetUsersUseCase } from './get-users.use-case';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('GetUsersUseCase', () => {
   let useCase: GetUsersUseCase;
@@ -21,7 +41,7 @@ describe('GetUsersUseCase', () => {
   });
 
   it('should return the requested page of users', async () => {
-    const page = { items: [new User({ id: '1', name: 'Test' })], total: 11 };
+    const page = { items: [testUser({ id: '1', name: 'Test' })], total: 11 };
     userRepository.findAll.mockResolvedValue(page);
 
     await expect(useCase.execute(2, 10)).resolves.toEqual(page);

@@ -22,7 +22,12 @@ Nós usamos [release-please](https://github.com/googleapis/release-please) e Con
 
 Enquanto a versão estiver abaixo de `1.0.0` (`bump-minor-pre-major` no `release-please-config.json`), uma breaking change incrementa a versão minor em vez de pular para `1.0.0`.
 
-**Configuração única do repositório:** o workflow usa o `GITHUB_TOKEN` padrão, então habilite *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests*. Tag ou PR criados com o `GITHUB_TOKEN` não disparam outros workflows; para rodar o CI no PR de release, passe à action um token fine-grained (input `token:`).
+O `CHANGELOG.md` da raiz ainda não existe: o release-please o cria no primeiro PR de release.
+
+**Configuração do repositório e limites (o workflow usa o `GITHUB_TOKEN` padrão):**
+- Habilite *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests*. Sem isso o release-please não consegue abrir o PR de release.
+- Um PR aberto com o `GITHUB_TOKEN` não dispara workflows de `pull_request`, então o `integration.yml`/`production.yml` (CI) não rodam no PR de release (o GitHub bloqueia para evitar execuções recursivas). O mesmo vale para a tag que ele cria.
+- Alternativa: passe pelo input `token:` da action um token de instalação de GitHub App ou um PAT fine-grained (com escrita em `contents` e `pull-requests`). PRs e tags criados com ele disparam o CI normalmente.
 
 ## 3. Gestão de Dependências
 Este template integra com o [Renovate Bot](https://docs.renovatebot.com/) para varrer e criar Pull Requests automaticamente para dependências npm desatualizadas, garantindo que o projeto nunca apodreça ao longo do tempo.

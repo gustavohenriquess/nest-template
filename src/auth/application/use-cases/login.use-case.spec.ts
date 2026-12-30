@@ -1,3 +1,10 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment */
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
@@ -15,11 +22,11 @@ import {
   PASSWORD_HASHER,
   type PasswordHasher,
 } from '@/users/domain/password-hasher';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import {
-  USER_REPOSITORY,
-  type UserRepository,
-} from '@/users/domain/repositories/user.repository';
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepository,
@@ -41,9 +48,24 @@ import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
+
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
-  let userRepository: jest.Mocked<UserRepository>;
+  let userReader: jest.Mocked<UserAuthReader>;
   let passwordHasher: jest.Mocked<PasswordHasher>;
   let refreshTokenRepository: jest.Mocked<RefreshTokenRepository>;
   let sessionRepository: jest.Mocked<SessionRepository>;
@@ -66,9 +88,10 @@ describe('LoginUseCase', () => {
         TokenIssuerService,
         LoginUseCase,
         {
-          provide: USER_REPOSITORY,
+          provide: USER_AUTH_READER,
           useValue: {
-            findWithRolesAndPermissions: jest.fn(),
+            findForLogin: jest.fn(),
+            findForRefresh: jest.fn(),
           },
         },
         {
@@ -141,7 +164,7 @@ describe('LoginUseCase', () => {
     }).compile();
 
     useCase = module.get<LoginUseCase>(LoginUseCase);
-    userRepository = module.get(USER_REPOSITORY);
+    userReader = module.get(USER_AUTH_READER);
     passwordHasher = module.get(PASSWORD_HASHER);
     refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
     sessionRepository = module.get(SESSION_REPOSITORY);
@@ -182,19 +205,23 @@ describe('LoginUseCase', () => {
     jest.clearAllMocks();
   });
 
-  const mockUser = new User({
+  const mockUserData = {
     id: 'user-id-1',
     email: 'test@example.com',
     password: 'hashed-password',
     status: UserStatus.ACTIVE,
     roles: [
-      {
+      Role.create({
         name: 'ADMIN',
-        permissions: [{ name: 'users:read' }, { name: 'users:write' }],
-      },
+        permissions: [
+          Permission.create({ name: 'users:read' }),
+          Permission.create({ name: 'users:write' }),
+        ],
+      }),
     ],
-    permissions: [{ name: 'posts:read' }],
-  } as unknown as Partial<User>);
+    permissions: [Permission.create({ name: 'posts:read' })],
+  };
+  const mockUser = testUser(mockUserData);
 
   const loginDto = {
     email: 'test@example.com',
@@ -211,9 +238,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should login, add jti to JWT, create refresh token, emit SUCCESS event, and return both tokens', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
     const expectedExp = Math.floor(Date.now() / 1000) + 900;
     jwtService.sign.mockReturnValue('mocked-jwt-token');
@@ -233,9 +258,7 @@ describe('LoginUseCase', () => {
     expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
       after + 7 * 24 * 60 * 60 * 1000,
     );
-    expect(userRepository.findWithRolesAndPermissions).toHaveBeenCalledWith({
-      email: loginDto.email,
-    });
+    expect(userReader.findForLogin).toHaveBeenCalledWith(loginDto.email);
     expect(passwordHasher.verify).toHaveBeenCalledWith(
       'hashed-password',
       'password123',
@@ -308,9 +331,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if user is not found', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      null,
-    );
+    userReader.findForLogin.mockResolvedValue(null);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
@@ -333,9 +354,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should log and not fail the login flow when publishing the event fails', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      null,
-    );
+    userReader.findForLogin.mockResolvedValue(null);
     eventPublisher.publish.mockRejectedValue(new Error('bus down'));
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -349,9 +368,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw UnauthorizedError if password is incorrect', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(false);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -371,10 +388,8 @@ describe('LoginUseCase', () => {
   });
 
   it('should throw ForbiddenError for a soft-deleted user even with ACTIVE status', async () => {
-    const deletedUser = new User({ ...mockUser, deletedAt: new Date() });
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      deletedUser,
-    );
+    const deletedUser = testUser({ ...mockUserData, deletedAt: new Date() });
+    userReader.findForLogin.mockResolvedValue(deletedUser);
     passwordHasher.verify.mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -384,10 +399,11 @@ describe('LoginUseCase', () => {
   });
 
   it('should emit FAILED event and throw ForbiddenError if user status is not ACTIVE', async () => {
-    const inactiveUser = new User({ ...mockUser, status: UserStatus.INACTIVE });
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      inactiveUser,
-    );
+    const inactiveUser = testUser({
+      ...mockUserData,
+      status: UserStatus.INACTIVE,
+    });
+    userReader.findForLogin.mockResolvedValue(inactiveUser);
     passwordHasher.verify.mockResolvedValue(true);
 
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
@@ -408,16 +424,14 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle undefined roles, permissions, metadata and custom claim paths', async () => {
-    const userWithoutRolesAndPermissions = new User({
+    const userWithoutRolesAndPermissions = testUser({
       id: 'user-id-2',
       email: 'test2@example.com',
       password: 'hashed-password',
       status: UserStatus.ACTIVE,
     });
 
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      userWithoutRolesAndPermissions,
-    );
+    userReader.findForLogin.mockResolvedValue(userWithoutRolesAndPermissions);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-2');
     jwtService.decode.mockReturnValue(null);
@@ -458,17 +472,15 @@ describe('LoginUseCase', () => {
   });
 
   it('should handle roles with undefined permissions', async () => {
-    const userWithRolesWithoutPermissions = new User({
+    const userWithRolesWithoutPermissions = testUser({
       id: 'user-id-3',
       email: 'test3@example.com',
       password: 'hashed-password',
       status: UserStatus.ACTIVE,
-      roles: [{ id: 'role-1', name: 'USER' }],
+      roles: [Role.create({ name: 'USER' }, new UniqueEntityId('role-1'))],
     });
 
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      userWithRolesWithoutPermissions,
-    );
+    userReader.findForLogin.mockResolvedValue(userWithRolesWithoutPermissions);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token-3');
     refreshTokenRepository.create.mockResolvedValue(undefined);
@@ -490,9 +502,7 @@ describe('LoginUseCase', () => {
   });
 
   it('should evict least-recently-used sessions when AUTH_MAX_ACTIVE_SESSIONS limit is reached', async () => {
-    (userRepository.findWithRolesAndPermissions as jest.Mock).mockResolvedValue(
-      mockUser,
-    );
+    userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token');
     refreshTokenRepository.create.mockResolvedValue(undefined);

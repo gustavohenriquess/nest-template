@@ -1,5 +1,10 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { User } from '@/users/domain/entities/user.entity';
 import { CreateUserUseCase } from '@/users/application/use-cases/create-user.use-case';
 import { GetUsersUseCase } from '@/users/application/use-cases/get-users.use-case';
 import { GetUserUseCase } from '@/users/application/use-cases/get-user.use-case';
@@ -7,6 +12,21 @@ import { UpdateUserUseCase } from '@/users/application/use-cases/update-user.use
 import { DeleteUserUseCase } from '@/users/application/use-cases/delete-user.use-case';
 import { UserResponseDto } from '@/users/interface/dto/user.dto';
 import { UsersController } from './users.controller';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('UsersController', () => {
   let controller: UsersController;
@@ -39,7 +59,7 @@ describe('UsersController', () => {
 
   it('should call create use case', async () => {
     const dto = { name: 'Test', email: 'test@test.com', password: 'pass' };
-    createUseCase.execute.mockResolvedValue(new User({ id: '1' }));
+    createUseCase.execute.mockResolvedValue(testUser({ id: '1' }));
 
     await controller.create(dto);
     expect(createUseCase.execute).toHaveBeenCalledWith(dto);
@@ -53,7 +73,7 @@ describe('UsersController', () => {
       sortOrder: 'asc' as const,
     };
     getUsersUseCase.execute.mockResolvedValue({
-      items: [new User({ id: '1', name: 'Test', password: 'hash' })],
+      items: [testUser({ id: '1', name: 'Test', password: 'hash' })],
       total: 11,
     });
 
@@ -68,7 +88,7 @@ describe('UsersController', () => {
   });
 
   it('should call get user use case', async () => {
-    getUserUseCase.execute.mockResolvedValue(new User({ id: '1' }));
+    getUserUseCase.execute.mockResolvedValue(testUser({ id: '1' }));
 
     await controller.findOne({ id: '1' });
     expect(getUserUseCase.execute).toHaveBeenCalledWith('1');
@@ -76,7 +96,7 @@ describe('UsersController', () => {
 
   it('should call update use case', async () => {
     const dto = { name: 'New' };
-    updateUserUseCase.execute.mockResolvedValue(new User({ id: '1' }));
+    updateUserUseCase.execute.mockResolvedValue(testUser({ id: '1' }));
 
     await controller.update({ id: '1' }, dto);
     expect(updateUserUseCase.execute).toHaveBeenCalledWith('1', dto);

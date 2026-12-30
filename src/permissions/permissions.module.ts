@@ -7,6 +7,7 @@ import { UpdatePermissionUseCase } from './application/use-cases/update-permissi
 import { DeletePermissionUseCase } from './application/use-cases/delete-permission.use-case';
 import { PrismaPermissionRepository } from './infrastructure/persistence/prisma/prisma-permission.repository';
 import { PERMISSION_REPOSITORY } from './domain/repositories/permission.repository';
+import { PERMISSION_READER } from './application/ports/permission-reader.port';
 
 @Module({
   controllers: [PermissionsController],
@@ -15,12 +16,13 @@ import { PERMISSION_REPOSITORY } from './domain/repositories/permission.reposito
       provide: PERMISSION_REPOSITORY,
       useClass: PrismaPermissionRepository,
     },
+    { provide: PERMISSION_READER, useExisting: PERMISSION_REPOSITORY },
     CreatePermissionUseCase,
     GetPermissionsUseCase,
     GetPermissionUseCase,
     UpdatePermissionUseCase,
     DeletePermissionUseCase,
   ],
-  exports: [PERMISSION_REPOSITORY],
+  exports: [PERMISSION_READER],
 })
 export class PermissionsModule {}

@@ -47,7 +47,7 @@ export class PermissionResponseDto {
   updatedAt!: Date;
 
   constructor(permission: Permission) {
-    this.id = permission.id;
+    this.id = permission.id.toString();
     this.name = permission.name;
     this.description = permission.description ?? null;
     this.createdAt = permission.createdAt!;

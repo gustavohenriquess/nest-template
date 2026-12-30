@@ -1,3 +1,10 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { JwtService } from '@nestjs/jwt';
@@ -19,13 +26,28 @@ import {
 import { RefreshToken } from '@/auth/domain/entities/refresh-token.entity';
 import { Session } from '@/auth/domain/entities/session.entity';
 import {
-  USER_REPOSITORY,
-  type UserRepository,
-} from '@/users/domain/repositories/user.repository';
-import { User, UserStatus } from '@/users/domain/entities/user.entity';
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
+import { UserStatus } from '@/users/domain/entities/user.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('RefreshTokenUseCase', () => {
   let useCase: RefreshTokenUseCase;
@@ -51,27 +73,36 @@ describe('RefreshTokenUseCase', () => {
   let sessionUpdateActivityMock: jest.Mock;
   let sessionRevokeAllForUserMock: jest.Mock;
   let blacklistRevokeManyMock: jest.Mock;
-  let findWithRolesAndPermissionsMock: jest.Mock<
-    Promise<User | null>,
-    [{ id: string } | { email: string }]
-  >;
+  let findForRefreshMock: jest.Mock<Promise<UserEntity | null>, [string]>;
   let signMock: jest.Mock<string, [Record<string, unknown>]>;
   let decodeMock: jest.Mock<{ exp?: number } | null, [string]>;
   let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
-  const activeUser = new User({
+  const activeUser = testUser({
     id: 'user-123',
     email: 'user@example.com',
     name: 'Active User',
     status: UserStatus.ACTIVE,
     roles: [
-      {
-        id: 'role-1',
-        name: 'ADMIN',
-        permissions: [{ id: 'perm-1', name: 'users:read' }],
-      },
+      Role.create(
+        {
+          name: 'ADMIN',
+          permissions: [
+            Permission.create(
+              Permission.create({ name: 'users:read' }),
+              new UniqueEntityId('perm-1'),
+            ),
+          ],
+        },
+        new UniqueEntityId('role-1'),
+      ),
     ],
-    permissions: [{ id: 'perm-2', name: 'audit:read' }],
+    permissions: [
+      Permission.create(
+        Permission.create({ name: 'audit:read' }),
+        new UniqueEntityId('perm-2'),
+      ),
+    ],
   });
 
   const activeSession = Session.create(
@@ -134,10 +165,7 @@ describe('RefreshTokenUseCase', () => {
     sessionUpdateActivityMock = jest.fn().mockResolvedValue(undefined);
     sessionRevokeAllForUserMock = jest.fn().mockResolvedValue(undefined);
     blacklistRevokeManyMock = jest.fn().mockResolvedValue(undefined);
-    findWithRolesAndPermissionsMock = jest.fn<
-      Promise<User | null>,
-      [{ id: string } | { email: string }]
-    >();
+    findForRefreshMock = jest.fn<Promise<UserEntity | null>, [string]>();
     signMock = jest
       .fn<string, [Record<string, unknown>]>()
       .mockReturnValue('new-access-token');
@@ -174,8 +202,8 @@ describe('RefreshTokenUseCase', () => {
       revokeMany: blacklistRevokeManyMock,
     };
 
-    const userRepository: Partial<UserRepository> = {
-      findWithRolesAndPermissions: findWithRolesAndPermissionsMock,
+    const userReader: Partial<UserAuthReader> = {
+      findForRefresh: findForRefreshMock,
     };
 
     mockLogger = {
@@ -208,8 +236,8 @@ describe('RefreshTokenUseCase', () => {
           useValue: blacklistRepository,
         },
         {
-          provide: USER_REPOSITORY,
-          useValue: userRepository,
+          provide: USER_AUTH_READER,
+          useValue: userReader,
         },
         {
           provide: JwtService,
@@ -242,7 +270,7 @@ describe('RefreshTokenUseCase', () => {
 
   it('should rotate refresh token and issue a new access/refresh token pair', async () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    findForRefreshMock.mockResolvedValue(activeUser);
 
     const result = await useCase.execute('raw-refresh-token', {
       ipAddress: '10.0.0.2',
@@ -285,7 +313,7 @@ describe('RefreshTokenUseCase', () => {
 
   it('should keep the session IP and user agent when the refresh has no metadata', async () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    findForRefreshMock.mockResolvedValue(activeUser);
 
     await useCase.execute('raw-refresh-token');
 
@@ -364,7 +392,7 @@ describe('RefreshTokenUseCase', () => {
 
   it('should throw UnauthorizedError when associated user is not found', async () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(null);
+    findForRefreshMock.mockResolvedValue(null);
 
     await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
       UnauthorizedError,
@@ -375,7 +403,7 @@ describe('RefreshTokenUseCase', () => {
 
   it('should throw UnauthorizedError when concurrent rotation loses the race', async () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    findForRefreshMock.mockResolvedValue(activeUser);
     rotateMock.mockResolvedValue(false);
 
     await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
@@ -396,7 +424,7 @@ describe('RefreshTokenUseCase', () => {
 
   it('should throw UnauthorizedError when linked session is revoked or missing', async () => {
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    findForRefreshMock.mockResolvedValue(activeUser);
     sessionFindByIdMock.mockResolvedValue(null);
 
     await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
@@ -418,7 +446,7 @@ describe('RefreshTokenUseCase', () => {
       new UniqueEntityId('token-legacy'),
     );
     findByTokenMock.mockResolvedValue(legacyToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+    findForRefreshMock.mockResolvedValue(activeUser);
 
     await useCase.execute('legacy-refresh-token');
 
@@ -436,14 +464,14 @@ describe('RefreshTokenUseCase', () => {
   });
 
   it('should throw ForbiddenError when associated user is inactive', async () => {
-    const inactiveUser = new User({
+    const inactiveUser = testUser({
       id: 'user-123',
       email: 'inactive@example.com',
       name: 'Inactive User',
       status: UserStatus.INACTIVE,
     });
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(inactiveUser);
+    findForRefreshMock.mockResolvedValue(inactiveUser);
 
     await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
       ForbiddenError,
@@ -453,7 +481,7 @@ describe('RefreshTokenUseCase', () => {
   });
 
   it('should throw ForbiddenError when associated user is soft-deleted', async () => {
-    const deletedUser = new User({
+    const deletedUser = testUser({
       id: 'user-123',
       email: 'deleted@example.com',
       name: 'Deleted User',
@@ -461,7 +489,7 @@ describe('RefreshTokenUseCase', () => {
       deletedAt: new Date(),
     });
     findByTokenMock.mockResolvedValue(validStoredToken);
-    findWithRolesAndPermissionsMock.mockResolvedValue(deletedUser);
+    findForRefreshMock.mockResolvedValue(deletedUser);
 
     await expect(useCase.execute('raw-refresh-token')).rejects.toThrow(
       ForbiddenError,
@@ -491,7 +519,7 @@ describe('RefreshTokenUseCase', () => {
     };
 
     beforeEach(() => {
-      findWithRolesAndPermissionsMock.mockResolvedValue(activeUser);
+      findForRefreshMock.mockResolvedValue(activeUser);
     });
 
     it('issues a new pair in the same session for a token rotated inside the window', async () => {

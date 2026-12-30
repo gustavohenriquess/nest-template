@@ -1,3 +1,5 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
 import { GetRolesUseCase } from './get-roles.use-case';
@@ -19,7 +21,10 @@ describe('GetRolesUseCase', () => {
   });
 
   it('should return the requested page of roles', async () => {
-    const page = { items: [{ id: '1', name: 'Test' }], total: 11 };
+    const page = {
+      items: [Role.create({ name: 'Test' }, new UniqueEntityId('1'))],
+      total: 11,
+    };
     roleRepository.findAll.mockResolvedValue(page);
 
     await expect(useCase.execute(2, 10)).resolves.toEqual(page);

@@ -1,8 +1,16 @@
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { type PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
-import { User, type UserStatus } from '@/users/domain/entities/user.entity';
+import { type UserStatus } from '@/users/domain/entities/user.entity';
 import { NotFoundError } from '@/core/errors/domain.error';
 
 // Only the Prisma delegates the repository uses
@@ -16,6 +24,21 @@ const createPrismaMock = () => ({
     update: jest.fn(),
   },
 });
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
 
 describe('PrismaUserRepository', () => {
   let repository: PrismaUserRepository;
@@ -53,6 +76,19 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should load a stored email that the create check would reject', async () => {
+    const legacy = { ...mockPrismaUser, email: 'legacy user@example.com' };
+    prismaService.user.findFirst.mockResolvedValue(legacy);
+    prismaService.user.findMany.mockResolvedValue([legacy]);
+    prismaService.user.count.mockResolvedValue(1);
+
+    const found = await repository.findById('1');
+    const { items } = await repository.findAll(1, 10);
+
+    expect(found?.email).toBe('legacy user@example.com');
+    expect(items[0].email).toBe('legacy user@example.com');
+  });
+
   it('should return null if find by id not found', async () => {
     prismaService.user.findFirst.mockResolvedValue(null);
     const user = await repository.findById('1');
@@ -68,12 +104,47 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { email: 'test@test.com', deletedAt: null },
+        omit: { password: false },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },
         },
       }),
     );
+  });
+
+  it('should map roles and permissions to the Role and Permission entities', async () => {
+    const permission = {
+      id: 'perm-1',
+      name: 'users:read',
+      description: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    prismaService.user.findFirst.mockResolvedValue({
+      ...mockPrismaUser,
+      roles: [
+        {
+          id: 'role-1',
+          name: 'ADMIN',
+          description: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          permissions: [permission],
+        },
+      ],
+      permissions: [permission],
+    });
+
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'test@test.com',
+    });
+
+    expect(user?.roles?.[0]).toBeInstanceOf(Role);
+    expect(user?.roles?.[0].id.toString()).toBe('role-1');
+    expect(user?.roles?.[0].permissions?.[0]).toBeInstanceOf(Permission);
+    expect(user?.permissions?.[0].id.toString()).toBe('perm-1');
+    expect(user?.permissions?.[0].name).toBe('users:read');
   });
 
   it('should find by email and handle missing roles', async () => {
@@ -98,10 +169,11 @@ describe('PrismaUserRepository', () => {
   it('should find by id with roles and permissions', async () => {
     prismaService.user.findFirst.mockResolvedValue(mockPrismaUser);
     const user = await repository.findWithRolesAndPermissions({ id: '1' });
-    expect(user?.id).toBe('1');
+    expect(user?.id.toString()).toBe('1');
     expect(prismaService.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: '1', deletedAt: null },
+        omit: { password: true },
         include: {
           permissions: true,
           roles: { include: { permissions: true } },
@@ -132,8 +204,8 @@ describe('PrismaUserRepository', () => {
       password: 'hash',
       status: 'ACTIVE' as UserStatus,
     };
-    const user = await repository.create(new User(data));
-    expect(user.id).toBe('1');
+    const user = await repository.create(testUser(data));
+    expect(user.id.toString()).toBe('1');
     expect(prismaService.user.create).toHaveBeenCalledWith(
       expect.objectContaining({ omit: { password: true } }),
     );

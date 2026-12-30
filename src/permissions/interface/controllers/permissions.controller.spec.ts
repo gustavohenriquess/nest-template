@@ -1,3 +1,5 @@
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ROLES_KEY } from '@/core/auth/decorators/roles.decorator';
 import { PermissionResponseDto } from '@/permissions/interface/dto/permission.dto';
@@ -50,15 +52,17 @@ describe('PermissionsController', () => {
   });
 
   it('should create a permission', async () => {
-    createUseCase.execute.mockResolvedValue({ id: '1', name: 'admin' });
+    createUseCase.execute.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('1')),
+    );
     const result = await controller.create({ name: 'admin' });
-    expect(result.id).toBe('1');
+    expect(result.id.toString()).toBe('1');
     expect(createUseCase.execute).toHaveBeenCalledWith({ name: 'admin' });
   });
 
   it('should get permissions', async () => {
     getListUseCase.execute.mockResolvedValue({
-      items: [{ id: '1', name: 'Test' }],
+      items: [Permission.create({ name: 'Test' }, new UniqueEntityId('1'))],
       total: 11,
     });
     const result = await controller.findAll({
@@ -76,14 +80,18 @@ describe('PermissionsController', () => {
   });
 
   it('should get one permission', async () => {
-    getOneUseCase.execute.mockResolvedValue({ id: '1', name: 'admin' });
+    getOneUseCase.execute.mockResolvedValue(
+      Permission.create({ name: 'admin' }, new UniqueEntityId('1')),
+    );
     const result = await controller.findOne({ id: '1' });
-    expect(result.id).toBe('1');
+    expect(result.id.toString()).toBe('1');
     expect(getOneUseCase.execute).toHaveBeenCalledWith('1');
   });
 
   it('should update a permission', async () => {
-    updateUseCase.execute.mockResolvedValue({ id: '1', name: 'admin_updated' });
+    updateUseCase.execute.mockResolvedValue(
+      Permission.create({ name: 'admin_updated' }, new UniqueEntityId('1')),
+    );
     const result = await controller.update(
       { id: '1' },
       { name: 'admin_updated' },

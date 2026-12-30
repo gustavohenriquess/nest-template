@@ -21,7 +21,7 @@ export class CreatePermissionUseCase {
     if (existing) {
       throw new ConflictError('Permission already exists');
     }
-    const permission = new Permission({
+    const permission = Permission.create({
       name: input.name,
       description: input.description,
     });
