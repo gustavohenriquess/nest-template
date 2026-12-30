@@ -7,18 +7,18 @@ import { PrismaRefreshTokenRepository } from './prisma-refresh-token.repository'
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => {
   const mock = {
-    $transaction: jest.fn(
+    $transaction: vi.fn(
       (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(mock),
     ),
     refreshToken: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-      updateMany: jest.fn(),
-      delete: jest.fn(),
-      deleteMany: jest.fn(),
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      updateMany: vi.fn(),
+      delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
     session: {
-      updateMany: jest.fn(),
+      updateMany: vi.fn(),
     },
   };
   return mock;

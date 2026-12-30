@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import type { Mocked, MockInstance } from 'vitest';
 import { type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -24,10 +25,10 @@ interface MockRequest {
 describe('CustomThrottlerGuard', () => {
   let guard: CustomThrottlerGuard;
   let moduleRef: TestingModule;
-  let accessTokenVerifier: jest.Mocked<AccessTokenVerifier>;
+  let accessTokenVerifier: Mocked<AccessTokenVerifier>;
 
   beforeEach(async () => {
-    accessTokenVerifier = { verify: jest.fn().mockResolvedValue(null) };
+    accessTokenVerifier = { verify: vi.fn().mockResolvedValue(null) };
     moduleRef = await Test.createTestingModule({
       providers: [
         CustomThrottlerGuard,
@@ -40,13 +41,13 @@ describe('CustomThrottlerGuard', () => {
         {
           provide: ThrottlerStorage,
           useValue: {
-            increment: jest.fn(),
+            increment: vi.fn(),
           },
         },
         {
           provide: Reflector,
           useValue: {
-            getAllAndOverride: jest.fn(),
+            getAllAndOverride: vi.fn(),
           },
         },
         {
@@ -66,13 +67,13 @@ describe('CustomThrottlerGuard', () => {
   describe('throwThrottlingException', () => {
     it('should set headers and throw ThrottlerException', async () => {
       const mockResponse = {
-        header: jest.fn(),
+        header: vi.fn(),
       };
 
       const mockContext = {
-        switchToHttp: jest.fn().mockReturnValue({
-          getRequest: jest.fn().mockReturnValue({}),
-          getResponse: jest.fn().mockReturnValue(mockResponse),
+        switchToHttp: vi.fn().mockReturnValue({
+          getRequest: vi.fn().mockReturnValue({}),
+          getResponse: vi.fn().mockReturnValue(mockResponse),
         }),
       } as unknown as ExecutionContext;
 
@@ -104,9 +105,9 @@ describe('CustomThrottlerGuard', () => {
 
     it('should not set headers if response is not an HTTP response', async () => {
       const mockContext = {
-        switchToHttp: jest.fn().mockReturnValue({
-          getRequest: jest.fn().mockReturnValue({}),
-          getResponse: jest.fn().mockReturnValue(undefined),
+        switchToHttp: vi.fn().mockReturnValue({
+          getRequest: vi.fn().mockReturnValue({}),
+          getResponse: vi.fn().mockReturnValue(undefined),
         }),
       } as unknown as ExecutionContext;
 
@@ -130,7 +131,7 @@ describe('CustomThrottlerGuard', () => {
   describe('handleRequest', () => {
     let mockContext: ExecutionContext;
     let mockRequest: MockRequest;
-    let superHandleRequestSpy: jest.SpyInstance;
+    let superHandleRequestSpy: MockInstance;
 
     beforeEach(() => {
       mockRequest = {
@@ -138,14 +139,14 @@ describe('CustomThrottlerGuard', () => {
       };
 
       mockContext = {
-        switchToHttp: jest.fn().mockReturnValue({
-          getRequest: jest.fn().mockReturnValue(mockRequest),
-          getResponse: jest.fn(),
+        switchToHttp: vi.fn().mockReturnValue({
+          getRequest: vi.fn().mockReturnValue(mockRequest),
+          getResponse: vi.fn(),
         }),
-        getType: jest.fn().mockReturnValue('http'),
+        getType: vi.fn().mockReturnValue('http'),
       } as unknown as ExecutionContext;
 
-      superHandleRequestSpy = jest
+      superHandleRequestSpy = vi
         .spyOn(
           Object.getPrototypeOf(Object.getPrototypeOf(guard)),
           'handleRequest',
@@ -332,8 +333,8 @@ describe('CustomThrottlerGuard', () => {
         ttl: 60,
         throttler: { name: 'authenticated', limit: 10, ttl: 60 },
         blockDuration: 0,
-        getTracker: jest.fn(),
-        generateKey: jest.fn(),
+        getTracker: vi.fn(),
+        generateKey: vi.fn(),
       };
 
       const result = await guard['handleRequest'](requestProps);
@@ -351,8 +352,8 @@ describe('CustomThrottlerGuard', () => {
         ttl: 60,
         throttler: { name: 'authenticated', limit: 10, ttl: 60 },
         blockDuration: 0,
-        getTracker: jest.fn(),
-        generateKey: jest.fn(),
+        getTracker: vi.fn(),
+        generateKey: vi.fn(),
       };
 
       await guard['handleRequest'](requestProps);

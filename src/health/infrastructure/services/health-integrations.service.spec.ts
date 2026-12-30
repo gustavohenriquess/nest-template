@@ -18,27 +18,27 @@ describe('HealthIntegrationsService', () => {
         HealthIntegrationsService,
         {
           provide: PrismaHealthIndicator,
-          useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
+          useValue: { isHealthy: vi.fn().mockResolvedValue({}) },
         },
         {
           provide: PubSubHealthIndicator,
-          useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
+          useValue: { isHealthy: vi.fn().mockResolvedValue({}) },
         },
         {
           provide: BigQueryHealthIndicator,
-          useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
+          useValue: { isHealthy: vi.fn().mockResolvedValue({}) },
         },
         {
           provide: StorageHealthIndicator,
-          useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
+          useValue: { isHealthy: vi.fn().mockResolvedValue({}) },
         },
         {
           provide: RedisHealthIndicator,
-          useValue: { isHealthy: jest.fn().mockResolvedValue({}) },
+          useValue: { isHealthy: vi.fn().mockResolvedValue({}) },
         },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn().mockReturnValue(true) },
+          useValue: { get: vi.fn().mockReturnValue(true) },
         },
       ],
     }).compile();
@@ -69,7 +69,7 @@ describe('HealthIntegrationsService', () => {
 
   it('should return only prisma indicator when other integrations are disabled', () => {
     // We already have configService from beforeEach
-    jest.spyOn(configService, 'get').mockReturnValue(false);
+    vi.spyOn(configService, 'get').mockReturnValue(false);
 
     const indicators = service.getIndicators();
     expect(indicators).toHaveLength(1);

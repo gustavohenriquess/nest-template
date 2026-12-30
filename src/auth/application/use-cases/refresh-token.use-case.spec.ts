@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import {
@@ -51,32 +52,35 @@ const testUser = ({
 
 describe('RefreshTokenUseCase', () => {
   let useCase: RefreshTokenUseCase;
-  let createTokenMock: jest.Mock<
-    Promise<void>,
-    [string, string, string, Date, string | null]
+  let createTokenMock: Mock<
+    (...args: [string, string, string, Date, string | null]) => Promise<void>
   >;
-  let findByTokenMock: jest.Mock<Promise<RefreshToken | null>, [string]>;
-  let rotateMock: jest.Mock<
-    Promise<boolean>,
-    [string, RefreshTokenRotationInput]
+  let findByTokenMock: Mock<
+    (...args: [string]) => Promise<RefreshToken | null>
   >;
-  let issueWithinReuseIntervalMock: jest.Mock<
-    Promise<boolean>,
-    [string, RefreshTokenRotationInput, Date]
+  let rotateMock: Mock<
+    (...args: [string, RefreshTokenRotationInput]) => Promise<boolean>
+  >;
+  let issueWithinReuseIntervalMock: Mock<
+    (...args: [string, RefreshTokenRotationInput, Date]) => Promise<boolean>
   >;
   let reuseIntervalSeconds: number | undefined;
-  let revokeMock: jest.Mock<Promise<void>, [string]>;
-  let revokeAllForUserMock: jest.Mock<Promise<void>, [string, string?]>;
-  let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
-  let sessionFindActiveByUserIdMock: jest.Mock<Promise<Session[]>, [string]>;
-  let sessionCreateMock: jest.Mock;
-  let sessionUpdateActivityMock: jest.Mock;
-  let sessionRevokeAllForUserMock: jest.Mock;
-  let blacklistRevokeManyMock: jest.Mock;
-  let findForRefreshMock: jest.Mock<Promise<UserEntity | null>, [string]>;
-  let signMock: jest.Mock<string, [Record<string, unknown>]>;
-  let decodeMock: jest.Mock<{ exp?: number } | null, [string]>;
-  let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
+  let revokeMock: Mock<(...args: [string]) => Promise<void>>;
+  let revokeAllForUserMock: Mock<(...args: [string, string?]) => Promise<void>>;
+  let sessionFindByIdMock: Mock<(...args: [string]) => Promise<Session | null>>;
+  let sessionFindActiveByUserIdMock: Mock<
+    (...args: [string]) => Promise<Session[]>
+  >;
+  let sessionCreateMock: Mock;
+  let sessionUpdateActivityMock: Mock;
+  let sessionRevokeAllForUserMock: Mock;
+  let blacklistRevokeManyMock: Mock;
+  let findForRefreshMock: Mock<
+    (...args: [string]) => Promise<UserEntity | null>
+  >;
+  let signMock: Mock<(...args: [Record<string, unknown>]) => string>;
+  let decodeMock: Mock<(...args: [string]) => { exp?: number } | null>;
+  let mockLogger: { info: Mock; warn: Mock; error: Mock };
 
   const activeUser = testUser({
     id: 'user-123',
@@ -129,30 +133,37 @@ describe('RefreshTokenUseCase', () => {
   );
 
   beforeEach(async () => {
-    createTokenMock = jest
-      .fn<Promise<void>, [string, string, string, Date, string | null]>()
+    createTokenMock = vi
+      .fn<
+        (
+          ...args: [string, string, string, Date, string | null]
+        ) => Promise<void>
+      >()
       .mockResolvedValue(undefined);
-    findByTokenMock = jest.fn<Promise<RefreshToken | null>, [string]>();
-    rotateMock = jest
-      .fn<Promise<boolean>, [string, RefreshTokenRotationInput]>()
+    findByTokenMock =
+      vi.fn<(...args: [string]) => Promise<RefreshToken | null>>();
+    rotateMock = vi
+      .fn<(...args: [string, RefreshTokenRotationInput]) => Promise<boolean>>()
       .mockResolvedValue(true);
-    issueWithinReuseIntervalMock = jest
-      .fn<Promise<boolean>, [string, RefreshTokenRotationInput, Date]>()
+    issueWithinReuseIntervalMock = vi
+      .fn<
+        (...args: [string, RefreshTokenRotationInput, Date]) => Promise<boolean>
+      >()
       .mockResolvedValue(false);
     reuseIntervalSeconds = undefined;
-    revokeMock = jest
-      .fn<Promise<void>, [string]>()
+    revokeMock = vi
+      .fn<(...args: [string]) => Promise<void>>()
       .mockResolvedValue(undefined);
-    revokeAllForUserMock = jest
-      .fn<Promise<void>, [string, string?]>()
+    revokeAllForUserMock = vi
+      .fn<(...args: [string, string?]) => Promise<void>>()
       .mockResolvedValue(undefined);
-    sessionFindByIdMock = jest
-      .fn<Promise<Session | null>, [string]>()
+    sessionFindByIdMock = vi
+      .fn<(...args: [string]) => Promise<Session | null>>()
       .mockResolvedValue(activeSession);
-    sessionFindActiveByUserIdMock = jest
-      .fn<Promise<Session[]>, [string]>()
+    sessionFindActiveByUserIdMock = vi
+      .fn<(...args: [string]) => Promise<Session[]>>()
       .mockResolvedValue([activeSession]);
-    sessionCreateMock = jest.fn().mockResolvedValue(
+    sessionCreateMock = vi.fn().mockResolvedValue(
       Session.create(
         {
           userId: 'user-123',
@@ -162,16 +173,19 @@ describe('RefreshTokenUseCase', () => {
         new UniqueEntityId('legacy-session-1'),
       ),
     );
-    sessionUpdateActivityMock = jest.fn().mockResolvedValue(undefined);
-    sessionRevokeAllForUserMock = jest.fn().mockResolvedValue(undefined);
-    blacklistRevokeManyMock = jest.fn().mockResolvedValue(undefined);
-    findForRefreshMock = jest.fn<Promise<UserEntity | null>, [string]>();
-    signMock = jest
-      .fn<string, [Record<string, unknown>]>()
+    sessionUpdateActivityMock = vi.fn().mockResolvedValue(undefined);
+    sessionRevokeAllForUserMock = vi.fn().mockResolvedValue(undefined);
+    blacklistRevokeManyMock = vi.fn().mockResolvedValue(undefined);
+    findForRefreshMock =
+      vi.fn<(...args: [string]) => Promise<UserEntity | null>>();
+    signMock = vi
+      .fn<(...args: [Record<string, unknown>]) => string>()
       .mockReturnValue('new-access-token');
-    decodeMock = jest.fn<{ exp?: number } | null, [string]>().mockReturnValue({
-      exp: Math.floor((Date.now() + 15 * 60 * 1000) / 1000),
-    });
+    decodeMock = vi
+      .fn<(...args: [string]) => { exp?: number } | null>()
+      .mockReturnValue({
+        exp: Math.floor((Date.now() + 15 * 60 * 1000) / 1000),
+      });
 
     const refreshTokenRepository: RefreshTokenRepository = {
       create: createTokenMock,
@@ -179,9 +193,9 @@ describe('RefreshTokenUseCase', () => {
       rotate: rotateMock,
       issueWithinReuseInterval: issueWithinReuseIntervalMock,
       revoke: revokeMock,
-      revokeByJti: jest.fn(),
-      revokeBySessionId: jest.fn(),
-      revokeBySessionIds: jest.fn(),
+      revokeByJti: vi.fn(),
+      revokeBySessionId: vi.fn(),
+      revokeBySessionIds: vi.fn(),
       revokeAllForUser: revokeAllForUserMock,
     };
 
@@ -190,15 +204,15 @@ describe('RefreshTokenUseCase', () => {
       findById: sessionFindByIdMock,
       findActiveByUserId: sessionFindActiveByUserIdMock,
       updateActivity: sessionUpdateActivityMock,
-      revoke: jest.fn(),
-      revokeByCurrentJti: jest.fn(),
-      revokeMany: jest.fn(),
+      revoke: vi.fn(),
+      revokeByCurrentJti: vi.fn(),
+      revokeMany: vi.fn(),
       revokeAllForUser: sessionRevokeAllForUserMock,
     };
 
     const blacklistRepository: BlacklistRepository = {
-      isRevoked: jest.fn(),
-      revoke: jest.fn(),
+      isRevoked: vi.fn(),
+      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 
@@ -207,9 +221,9 @@ describe('RefreshTokenUseCase', () => {
     };
 
     mockLogger = {
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -249,7 +263,7 @@ describe('RefreshTokenUseCase', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: jest.fn((key: string) => {
+            get: vi.fn((key: string) => {
               if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
               if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
               if (key === 'AUTH_REFRESH_REUSE_INTERVAL_SECONDS')

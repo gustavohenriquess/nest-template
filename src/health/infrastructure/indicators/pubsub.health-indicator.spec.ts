@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { PubSubHealthIndicator } from './pubsub.health-indicator';
@@ -6,15 +7,15 @@ import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 
 describe('PubSubHealthIndicator', () => {
   let indicator: PubSubHealthIndicator;
-  let pubSubMock: jest.Mocked<PubSubService>;
+  let pubSubMock: Mocked<PubSubService>;
 
-  const logger = { error: jest.fn() };
+  const logger = { error: vi.fn() };
 
   beforeEach(async () => {
     logger.error.mockClear();
     pubSubMock = {
-      publishMessage: jest.fn(),
-    } as unknown as jest.Mocked<PubSubService>;
+      publishMessage: vi.fn(),
+    } as unknown as Mocked<PubSubService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PubSubHealthIndicator,

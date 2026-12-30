@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { LogoutAllUseCase } from './logout-all.use-case';
@@ -16,10 +17,10 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 
 describe('LogoutAllUseCase', () => {
   let useCase: LogoutAllUseCase;
-  let findActiveByUserIdMock: jest.Mock<Promise<Session[]>, [string]>;
-  let sessionRevokeAllMock: jest.Mock;
-  let refreshRevokeAllMock: jest.Mock;
-  let blacklistRevokeManyMock: jest.Mock;
+  let findActiveByUserIdMock: Mock<(...args: [string]) => Promise<Session[]>>;
+  let sessionRevokeAllMock: Mock;
+  let refreshRevokeAllMock: Mock;
+  let blacklistRevokeManyMock: Mock;
 
   const buildSessions = () => {
     const expiresAt = new Date(Date.now() + 60_000);
@@ -36,12 +37,12 @@ describe('LogoutAllUseCase', () => {
   };
 
   beforeEach(async () => {
-    findActiveByUserIdMock = jest
-      .fn<Promise<Session[]>, [string]>()
+    findActiveByUserIdMock = vi
+      .fn<(...args: [string]) => Promise<Session[]>>()
       .mockResolvedValue(buildSessions());
-    sessionRevokeAllMock = jest.fn().mockResolvedValue(undefined);
-    refreshRevokeAllMock = jest.fn().mockResolvedValue(undefined);
-    blacklistRevokeManyMock = jest.fn().mockResolvedValue(undefined);
+    sessionRevokeAllMock = vi.fn().mockResolvedValue(undefined);
+    refreshRevokeAllMock = vi.fn().mockResolvedValue(undefined);
+    blacklistRevokeManyMock = vi.fn().mockResolvedValue(undefined);
 
     const sessionRepository: Partial<SessionRepository> = {
       findActiveByUserId: findActiveByUserIdMock,

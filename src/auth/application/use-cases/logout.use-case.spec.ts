@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { JwtService } from '@nestjs/jwt';
@@ -21,67 +22,71 @@ import { UnauthorizedError } from '@/core/errors/domain.error';
 
 describe('LogoutUseCase', () => {
   let useCase: LogoutUseCase;
-  let blacklistIsRevokedMock: jest.Mock<Promise<boolean>, [string]>;
-  let blacklistRevokeManyMock: jest.Mock<
-    Promise<void>,
-    [Array<{ jti: string; expiresAt: Date }>]
+  let blacklistIsRevokedMock: Mock<(...args: [string]) => Promise<boolean>>;
+  let blacklistRevokeManyMock: Mock<
+    (...args: [Array<{ jti: string; expiresAt: Date }>]) => Promise<void>
   >;
-  let findByTokenMock: jest.Mock<Promise<RefreshToken | null>, [string]>;
-  let refreshRevokeMock: jest.Mock;
-  let refreshRevokeByJtiMock: jest.Mock;
-  let refreshRevokeBySessionIdMock: jest.Mock;
-  let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
-  let sessionRevokeMock: jest.Mock;
-  let sessionRevokeByCurrentJtiMock: jest.Mock;
-  let jwtVerifyMock: jest.Mock;
-  let mockLogger: { info: jest.Mock; warn: jest.Mock; error: jest.Mock };
+  let findByTokenMock: Mock<
+    (...args: [string]) => Promise<RefreshToken | null>
+  >;
+  let refreshRevokeMock: Mock;
+  let refreshRevokeByJtiMock: Mock;
+  let refreshRevokeBySessionIdMock: Mock;
+  let sessionFindByIdMock: Mock<(...args: [string]) => Promise<Session | null>>;
+  let sessionRevokeMock: Mock;
+  let sessionRevokeByCurrentJtiMock: Mock;
+  let jwtVerifyMock: Mock;
+  let mockLogger: { info: Mock; warn: Mock; error: Mock };
 
   beforeEach(async () => {
-    blacklistIsRevokedMock = jest
-      .fn<Promise<boolean>, [string]>()
+    blacklistIsRevokedMock = vi
+      .fn<(...args: [string]) => Promise<boolean>>()
       .mockResolvedValue(false);
-    blacklistRevokeManyMock = jest
-      .fn<Promise<void>, [Array<{ jti: string; expiresAt: Date }>]>()
+    blacklistRevokeManyMock = vi
+      .fn<
+        (...args: [Array<{ jti: string; expiresAt: Date }>]) => Promise<void>
+      >()
       .mockResolvedValue(undefined);
-    findByTokenMock = jest.fn<Promise<RefreshToken | null>, [string]>();
-    refreshRevokeMock = jest.fn().mockResolvedValue(undefined);
-    refreshRevokeByJtiMock = jest.fn().mockResolvedValue(undefined);
-    refreshRevokeBySessionIdMock = jest.fn().mockResolvedValue(undefined);
-    sessionFindByIdMock = jest
-      .fn<Promise<Session | null>, [string]>()
+    findByTokenMock =
+      vi.fn<(...args: [string]) => Promise<RefreshToken | null>>();
+    refreshRevokeMock = vi.fn().mockResolvedValue(undefined);
+    refreshRevokeByJtiMock = vi.fn().mockResolvedValue(undefined);
+    refreshRevokeBySessionIdMock = vi.fn().mockResolvedValue(undefined);
+    sessionFindByIdMock = vi
+      .fn<(...args: [string]) => Promise<Session | null>>()
       .mockResolvedValue(null);
-    sessionRevokeMock = jest.fn().mockResolvedValue(undefined);
-    sessionRevokeByCurrentJtiMock = jest.fn().mockResolvedValue(undefined);
-    jwtVerifyMock = jest.fn();
-    mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    sessionRevokeMock = vi.fn().mockResolvedValue(undefined);
+    sessionRevokeByCurrentJtiMock = vi.fn().mockResolvedValue(undefined);
+    jwtVerifyMock = vi.fn();
+    mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
     const blacklistRepository: BlacklistRepository = {
       isRevoked: blacklistIsRevokedMock,
-      revoke: jest.fn(),
+      revoke: vi.fn(),
       revokeMany: blacklistRevokeManyMock,
     };
 
     const refreshTokenRepository: RefreshTokenRepository = {
-      create: jest.fn(),
+      create: vi.fn(),
       findByToken: findByTokenMock,
-      rotate: jest.fn(),
-      issueWithinReuseInterval: jest.fn(),
+      rotate: vi.fn(),
+      issueWithinReuseInterval: vi.fn(),
       revoke: refreshRevokeMock,
       revokeByJti: refreshRevokeByJtiMock,
       revokeBySessionId: refreshRevokeBySessionIdMock,
-      revokeBySessionIds: jest.fn(),
-      revokeAllForUser: jest.fn(),
+      revokeBySessionIds: vi.fn(),
+      revokeAllForUser: vi.fn(),
     };
 
     const sessionRepository: SessionRepository = {
-      create: jest.fn(),
+      create: vi.fn(),
       findById: sessionFindByIdMock,
-      findActiveByUserId: jest.fn(),
-      updateActivity: jest.fn(),
+      findActiveByUserId: vi.fn(),
+      updateActivity: vi.fn(),
       revoke: sessionRevokeMock,
       revokeByCurrentJti: sessionRevokeByCurrentJtiMock,
-      revokeMany: jest.fn(),
-      revokeAllForUser: jest.fn(),
+      revokeMany: vi.fn(),
+      revokeAllForUser: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

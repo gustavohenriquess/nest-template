@@ -10,7 +10,7 @@ import { EventsModule } from '@/core/infrastructure/events/events.module';
 describe('UserDeletedListener', () => {
   it('should revoke every session of the deleted user', async () => {
     const logoutAllUseCase = {
-      execute: jest.fn().mockResolvedValue(undefined),
+      execute: vi.fn().mockResolvedValue(undefined),
     };
     const listener = new UserDeletedListener(
       logoutAllUseCase as unknown as LogoutAllUseCase,
@@ -26,14 +26,14 @@ describe('UserDeletedListener', () => {
   // revocation fails
   describe('with the real event bus', () => {
     const userRepository = {
-      findById: jest.fn(),
-      delete: jest.fn(),
+      findById: vi.fn(),
+      delete: vi.fn(),
     };
-    const logoutAllUseCase = { execute: jest.fn() };
+    const logoutAllUseCase = { execute: vi.fn() };
     let deleteUser: DeleteUserUseCase;
 
     beforeEach(async () => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
       userRepository.findById.mockResolvedValue({ id: 'user-1' });
       const moduleRef = await Test.createTestingModule({
         imports: [EventEmitterModule.forRoot(), EventsModule],

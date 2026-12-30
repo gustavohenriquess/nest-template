@@ -12,8 +12,8 @@ describe('gcpServiceProvider', () => {
     process.env = { ...originalEnv };
   });
 
-  const info = jest.fn();
-  const logger = { setContext: jest.fn(), info } as unknown as PinoLogger;
+  const info = vi.fn();
+  const logger = { setContext: vi.fn(), info } as unknown as PinoLogger;
 
   const resolve = async (env: Record<string, unknown>) => {
     const moduleRef = await Test.createTestingModule({

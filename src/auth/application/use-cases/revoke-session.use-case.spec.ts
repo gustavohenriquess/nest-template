@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { RevokeSessionUseCase } from './revoke-session.use-case';
@@ -17,16 +18,17 @@ import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('RevokeSessionUseCase', () => {
   let useCase: RevokeSessionUseCase;
-  let sessionFindByIdMock: jest.Mock<Promise<Session | null>, [string]>;
-  let sessionRevokeMock: jest.Mock;
-  let refreshRevokeBySessionIdMock: jest.Mock;
-  let blacklistRevokeMock: jest.Mock;
+  let sessionFindByIdMock: Mock<(...args: [string]) => Promise<Session | null>>;
+  let sessionRevokeMock: Mock;
+  let refreshRevokeBySessionIdMock: Mock;
+  let blacklistRevokeMock: Mock;
 
   beforeEach(async () => {
-    sessionFindByIdMock = jest.fn<Promise<Session | null>, [string]>();
-    sessionRevokeMock = jest.fn().mockResolvedValue(undefined);
-    refreshRevokeBySessionIdMock = jest.fn().mockResolvedValue(undefined);
-    blacklistRevokeMock = jest.fn().mockResolvedValue(undefined);
+    sessionFindByIdMock =
+      vi.fn<(...args: [string]) => Promise<Session | null>>();
+    sessionRevokeMock = vi.fn().mockResolvedValue(undefined);
+    refreshRevokeBySessionIdMock = vi.fn().mockResolvedValue(undefined);
+    blacklistRevokeMock = vi.fn().mockResolvedValue(undefined);
 
     const sessionRepository: Partial<SessionRepository> = {
       findById: sessionFindByIdMock,

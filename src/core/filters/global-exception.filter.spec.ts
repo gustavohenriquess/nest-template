@@ -18,10 +18,10 @@ interface RequestWithMeta extends Request {
 }
 
 const mockLogger = {
-  setContext: jest.fn(),
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
 } as unknown as PinoLogger;
 
 describe('GlobalExceptionFilter', () => {
@@ -33,8 +33,8 @@ describe('GlobalExceptionFilter', () => {
   beforeEach(() => {
     filter = new GlobalExceptionFilter(mockLogger);
     mockResponse = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn().mockReturnThis(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn().mockReturnThis(),
     };
     mockRequest = {
       method: 'GET',

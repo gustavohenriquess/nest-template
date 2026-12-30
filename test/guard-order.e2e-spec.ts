@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { type ApplicationConfig } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -27,7 +28,7 @@ describe('Global guard order (e2e)', () => {
   });
 
   describe('blacklist lookups', () => {
-    let isRevoked: jest.SpyInstance;
+    let isRevoked: MockInstance;
     const token = () =>
       helper.getApp().get(JwtService).sign({
         sub: randomUUID(),
@@ -40,7 +41,7 @@ describe('Global guard order (e2e)', () => {
         .set('Authorization', `Bearer ${accessToken}`);
 
     beforeEach(() => {
-      isRevoked = jest.spyOn(PrismaBlacklistRepository.prototype, 'isRevoked');
+      isRevoked = vi.spyOn(PrismaBlacklistRepository.prototype, 'isRevoked');
     });
 
     afterEach(() => isRevoked.mockRestore());

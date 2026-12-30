@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
@@ -14,8 +15,8 @@ import {
 
 describe('HealthController', () => {
   let controller: HealthController;
-  let health: jest.Mocked<HealthCheckService>;
-  let integrations: jest.Mocked<HealthIntegrations>;
+  let health: Mocked<HealthCheckService>;
+  let integrations: Mocked<HealthIntegrations>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -23,17 +24,17 @@ describe('HealthController', () => {
       providers: [
         {
           provide: HealthCheckService,
-          useValue: { check: jest.fn() },
+          useValue: { check: vi.fn() },
         },
         {
           provide: MemoryHealthIndicator,
-          useValue: { checkHeap: jest.fn(), checkRSS: jest.fn() },
+          useValue: { checkHeap: vi.fn(), checkRSS: vi.fn() },
         },
         {
           provide: HEALTH_INTEGRATIONS,
-          useValue: { getIndicators: jest.fn().mockReturnValue([]) },
+          useValue: { getIndicators: vi.fn().mockReturnValue([]) },
         },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
+        { provide: ConfigService, useValue: { get: vi.fn() } },
       ],
     }).compile();
 
@@ -63,7 +64,7 @@ describe('HealthController', () => {
     });
 
     it('should check memory against the configured limits', async () => {
-      const memory = { checkHeap: jest.fn(), checkRSS: jest.fn() };
+      const memory = { checkHeap: vi.fn(), checkRSS: vi.fn() };
       const config = {
         get: (key: string) => ({ HEALTH_MEMORY_HEAP_MB: 256 })[key],
       } as unknown as ConfigService;
@@ -100,7 +101,7 @@ describe('HealthController', () => {
 
     it('should call health.check with integration service indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
-      const mockIndicators = [jest.fn()];
+      const mockIndicators = [vi.fn()];
       integrations.getIndicators.mockReturnValue(mockIndicators);
 
       health.check.mockResolvedValue(mockResult);

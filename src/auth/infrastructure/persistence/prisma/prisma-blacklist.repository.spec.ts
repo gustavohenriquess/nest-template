@@ -5,10 +5,10 @@ import { PrismaBlacklistRepository } from './prisma-blacklist.repository';
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => ({
   blacklistedToken: {
-    findFirst: jest.fn(),
-    upsert: jest.fn(),
-    createMany: jest.fn(),
-    deleteMany: jest.fn(),
+    findFirst: vi.fn(),
+    upsert: vi.fn(),
+    createMany: vi.fn(),
+    deleteMany: vi.fn(),
   },
 });
 

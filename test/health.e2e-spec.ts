@@ -130,7 +130,7 @@ describe('HealthController (e2e)', () => {
   it('/api/v1/health/integrations (GET) should return 503 when the database is down', async () => {
     // Fails only the health query of this app instance; the test database stays up
     const prisma = helper.getApp().get(PrismaService);
-    const queryRaw = jest
+    const queryRaw = vi
       .spyOn(prisma, '$queryRaw')
       .mockRejectedValueOnce(new Error('connection refused'));
 

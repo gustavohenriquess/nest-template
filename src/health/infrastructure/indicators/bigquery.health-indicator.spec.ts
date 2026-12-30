@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { BigQueryHealthIndicator } from './bigquery.health-indicator';
@@ -6,15 +7,15 @@ import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 
 describe('BigQueryHealthIndicator', () => {
   let indicator: BigQueryHealthIndicator;
-  let bqMock: jest.Mocked<BigQueryService>;
+  let bqMock: Mocked<BigQueryService>;
 
-  const logger = { error: jest.fn() };
+  const logger = { error: vi.fn() };
 
   beforeEach(async () => {
     logger.error.mockClear();
     bqMock = {
-      query: jest.fn(),
-    } as unknown as jest.Mocked<BigQueryService>;
+      query: vi.fn(),
+    } as unknown as Mocked<BigQueryService>;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BigQueryHealthIndicator,

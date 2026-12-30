@@ -1,6 +1,7 @@
+import type { MockInstance } from 'vitest';
 import { PassThrough } from 'node:stream';
 import { Test } from '@nestjs/testing';
-import { LoggerModule } from 'nestjs-pino';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import {
   createExitAfterFlush,
   exitOnFatalErrors,
@@ -9,20 +10,20 @@ import {
 
 const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
-let exitSpy: jest.SpyInstance;
+let exitSpy: MockInstance;
 
 beforeEach(() => {
   // The 5 s safety timer must never fire for real: it would call the real
   // process.exit after the spy is restored
-  jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
-  exitSpy = jest
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  exitSpy = vi
     .spyOn(process, 'exit')
     .mockImplementation(() => undefined as never);
 });
 
 afterEach(() => {
-  jest.clearAllTimers();
-  jest.useRealTimers();
+  vi.clearAllTimers();
+  vi.useRealTimers();
   exitSpy.mockRestore();
   process.exitCode = undefined;
 });
@@ -35,13 +36,13 @@ describe('createExitAfterFlush', () => {
   });
 
   const app = (close = () => Promise.resolve()) => ({
-    close: jest.fn(() => {
+    close: vi.fn(() => {
       calls.push('app.close');
       return close();
     }),
   });
   const shutdownOtel = (result = () => Promise.resolve()) =>
-    jest.fn(() => {
+    vi.fn(() => {
       calls.push('shutdownOtel');
       return result();
     });
@@ -101,24 +102,25 @@ describe('createExitAfterFlush', () => {
       () => undefined,
     )();
 
-    jest.advanceTimersByTime(4999);
+    vi.advanceTimersByTime(4999);
     expect(exitSpy).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
+    vi.advanceTimersByTime(1);
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });
 
 describe('pinoRootStream', () => {
   it('is undefined before LoggerModule builds the root logger', () => {
-    // PinoLogger.root is static, so a fresh nestjs-pino keeps this test
-    // independent of the one that builds the root logger
-    jest.isolateModules(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const fresh = require('./exit-after-flush') as {
-        pinoRootStream: typeof pinoRootStream;
-      };
-      expect(fresh.pinoRootStream()).toBeUndefined();
-    });
+    // PinoLogger.root is static and stays set once any test builds the root
+    // logger, so clear it here to keep the test independent of order
+    const pino = PinoLogger as { root?: unknown };
+    const { root } = pino;
+    pino.root = undefined;
+    try {
+      expect(pinoRootStream()).toBeUndefined();
+    } finally {
+      pino.root = root;
+    }
   });
 
   it('is the stream the root logger writes to, which exitAfterFlush ends by default', async () => {
@@ -145,18 +147,18 @@ describe('pinoRootStream', () => {
 });
 
 describe('exitOnFatalErrors', () => {
-  // Listeners are captured instead of registered: real ones on the Jest
+  // Listeners are captured instead of registered: real ones on the Vitest
   // worker would outlive the test
   const register = () => {
     const handlers = new Map<string, (...args: unknown[]) => void>();
-    const onSpy = jest
+    const onSpy = vi
       .spyOn(process, 'on')
       .mockImplementation((event, listener) => {
         handlers.set(event as string, listener);
         return process;
       });
-    const logger = { error: jest.fn() };
-    const exitAfterFlush = jest.fn();
+    const logger = { error: vi.fn() };
+    const exitAfterFlush = vi.fn();
     exitOnFatalErrors(logger, exitAfterFlush);
     onSpy.mockRestore();
     return { handlers, logger, exitAfterFlush };

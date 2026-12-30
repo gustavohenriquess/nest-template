@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { HealthCheckError } from '@nestjs/terminus';
@@ -7,18 +8,18 @@ import { CacheService } from '@/core/cache/cache.service';
 describe('RedisHealthIndicator', () => {
   let indicator: RedisHealthIndicator;
   let mockCacheService: Partial<CacheService>;
-  let mockClient: { ping: jest.Mock };
+  let mockClient: { ping: Mock };
 
-  const logger = { error: jest.fn() };
+  const logger = { error: vi.fn() };
 
   beforeEach(async () => {
     logger.error.mockClear();
     mockClient = {
-      ping: jest.fn(),
+      ping: vi.fn(),
     };
 
     mockCacheService = {
-      getClient: jest.fn().mockReturnValue(mockClient),
+      getClient: vi.fn().mockReturnValue(mockClient),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -36,7 +37,7 @@ describe('RedisHealthIndicator', () => {
   });
 
   it('should throw HealthCheckError if client is undefined', async () => {
-    (mockCacheService.getClient as jest.Mock).mockReturnValue(undefined);
+    (mockCacheService.getClient as Mock).mockReturnValue(undefined);
 
     await expect(indicator.isHealthy('redis')).rejects.toThrow(
       HealthCheckError,

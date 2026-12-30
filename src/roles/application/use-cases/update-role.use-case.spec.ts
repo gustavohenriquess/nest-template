@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
@@ -9,20 +10,20 @@ import { NotFoundError, ConflictError } from '@/core/errors/domain.error';
 
 describe('UpdateRoleUseCase', () => {
   let useCase: UpdateRoleUseCase;
-  let roleRepository: jest.Mocked<RoleRepository>;
-  let permissionReader: jest.Mocked<PermissionReader>;
+  let roleRepository: Mocked<RoleRepository>;
+  let permissionReader: Mocked<PermissionReader>;
 
   beforeEach(() => {
     roleRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn(),
+      create: vi.fn(),
+      findById: vi.fn(),
+      findByName: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      deleteIfUnused: vi.fn(),
     };
     permissionReader = {
-      findByIds: jest.fn(),
+      findByIds: vi.fn(),
     };
     useCase = new UpdateRoleUseCase(roleRepository, permissionReader);
   });

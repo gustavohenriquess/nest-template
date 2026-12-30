@@ -1,5 +1,6 @@
-import type { Config } from 'jest';
 import { Client } from 'pg';
+import type { TestProject } from 'vitest/node';
+import globalTeardown from './global-teardown';
 import {
   adminDatabaseUrl,
   assertSafeTemplateDatabase,
@@ -9,18 +10,21 @@ import {
 } from './utils/worker-database';
 
 /**
- * Gives every Jest worker its own database, cloned from the migrated one in
+ * Gives every Vitest worker its own database, cloned from the migrated one in
  * DATABASE_URL, so suites can clean and seed data without touching the
- * suites running in parallel on other workers.
+ * suites running in parallel on other workers. Returns the teardown, which
+ * drops the clones.
  */
-export default async function globalSetup(config: Config): Promise<void> {
+export default async function globalSetup(
+  project: TestProject,
+): Promise<() => Promise<void>> {
   loadE2EEnv();
   const template = templateDatabaseUrl();
   assertSafeTemplateDatabase(template);
   // Workers are spawned after this and inherit it
   process.env.E2E_RUN_ID = String(process.pid);
   const templateName = template.pathname.slice(1);
-  const workers = Math.max(1, Number(config.maxWorkers) || 1);
+  const workers = Math.max(1, Number(project.config.maxWorkers) || 1);
 
   const client = new Client({ connectionString: adminDatabaseUrl() });
   await client.connect();
@@ -36,4 +40,5 @@ export default async function globalSetup(config: Config): Promise<void> {
     await client.end();
   }
   process.env.E2E_WORKER_DATABASES = String(workers);
+  return globalTeardown;
 }

@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { GetSessionsUseCase } from './get-sessions.use-case';
 import {
@@ -9,10 +10,10 @@ import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 
 describe('GetSessionsUseCase', () => {
   let useCase: GetSessionsUseCase;
-  let findActiveByUserIdMock: jest.Mock<Promise<Session[]>, [string]>;
+  let findActiveByUserIdMock: Mock<(...args: [string]) => Promise<Session[]>>;
 
   beforeEach(async () => {
-    findActiveByUserIdMock = jest.fn<Promise<Session[]>, [string]>();
+    findActiveByUserIdMock = vi.fn<(...args: [string]) => Promise<Session[]>>();
     const sessionRepository: Partial<SessionRepository> = {
       findActiveByUserId: findActiveByUserIdMock,
     };

@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -12,18 +13,18 @@ import { DeletePermissionUseCase } from '@/permissions/application/use-cases/del
 
 describe('PermissionsController', () => {
   let controller: PermissionsController;
-  let createUseCase: jest.Mocked<Pick<CreatePermissionUseCase, 'execute'>>;
-  let getListUseCase: jest.Mocked<Pick<GetPermissionsUseCase, 'execute'>>;
-  let getOneUseCase: jest.Mocked<Pick<GetPermissionUseCase, 'execute'>>;
-  let updateUseCase: jest.Mocked<Pick<UpdatePermissionUseCase, 'execute'>>;
-  let deleteUseCase: jest.Mocked<Pick<DeletePermissionUseCase, 'execute'>>;
+  let createUseCase: Mocked<Pick<CreatePermissionUseCase, 'execute'>>;
+  let getListUseCase: Mocked<Pick<GetPermissionsUseCase, 'execute'>>;
+  let getOneUseCase: Mocked<Pick<GetPermissionUseCase, 'execute'>>;
+  let updateUseCase: Mocked<Pick<UpdatePermissionUseCase, 'execute'>>;
+  let deleteUseCase: Mocked<Pick<DeletePermissionUseCase, 'execute'>>;
 
   beforeEach(async () => {
-    createUseCase = { execute: jest.fn() };
-    getListUseCase = { execute: jest.fn() };
-    getOneUseCase = { execute: jest.fn() };
-    updateUseCase = { execute: jest.fn() };
-    deleteUseCase = { execute: jest.fn() };
+    createUseCase = { execute: vi.fn() };
+    getListUseCase = { execute: vi.fn() };
+    getOneUseCase = { execute: vi.fn() };
+    updateUseCase = { execute: vi.fn() };
+    deleteUseCase = { execute: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PermissionsController],

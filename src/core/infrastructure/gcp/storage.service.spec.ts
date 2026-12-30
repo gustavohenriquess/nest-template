@@ -1,31 +1,34 @@
+import type { Mock } from 'vitest';
 import { type PinoLogger } from 'nestjs-pino';
 import { StorageService } from './storage.service';
 
-jest.mock('@google-cloud/storage', () => {
+vi.mock('@google-cloud/storage', () => {
   return {
-    Storage: jest.fn().mockImplementation(() => ({
-      bucket: jest.fn().mockReturnValue({
-        file: jest.fn().mockReturnValue({
-          save: jest.fn(),
-          download: jest.fn(),
-          delete: jest.fn(),
+    Storage: vi.fn(function () {
+      return {
+        bucket: vi.fn().mockReturnValue({
+          file: vi.fn().mockReturnValue({
+            save: vi.fn(),
+            download: vi.fn(),
+            delete: vi.fn(),
+          }),
         }),
-      }),
-      getBuckets: jest.fn(),
-    })),
+        getBuckets: vi.fn(),
+      };
+    }),
   };
 });
 
 const mockLogger = {
-  setContext: jest.fn(),
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
 } as unknown as PinoLogger;
 
 describe('StorageService', () => {
   let service: StorageService;
-  let storageMock: { bucket: jest.Mock; getBuckets: jest.Mock };
+  let storageMock: { bucket: Mock; getBuckets: Mock };
   const projectId = 'test-project';
 
   beforeEach(() => {
@@ -81,8 +84,8 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const buffer = Buffer.from('hello');
-      const fileMock = { save: jest.fn().mockResolvedValue({}) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { save: vi.fn().mockResolvedValue({}) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await service.uploadFile(bucketName, fileName, buffer);
@@ -97,8 +100,8 @@ describe('StorageService', () => {
       const fileName = 'test.txt';
       const buffer = Buffer.from('hello');
       const error = new Error('Upload failed');
-      const fileMock = { save: jest.fn().mockRejectedValue(error) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { save: vi.fn().mockRejectedValue(error) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(
@@ -110,8 +113,8 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const buffer = Buffer.from('hello');
-      const fileMock = { save: jest.fn().mockRejectedValue('String error') };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { save: vi.fn().mockRejectedValue('String error') };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(
@@ -125,8 +128,8 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const buffer = Buffer.from('hello');
-      const fileMock = { download: jest.fn().mockResolvedValue([buffer]) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { download: vi.fn().mockResolvedValue([buffer]) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       const result = await service.downloadFile(bucketName, fileName);
@@ -140,8 +143,8 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const error = new Error('Download failed');
-      const fileMock = { download: jest.fn().mockRejectedValue(error) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { download: vi.fn().mockRejectedValue(error) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(service.downloadFile(bucketName, fileName)).rejects.toThrow(
@@ -153,9 +156,9 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const fileMock = {
-        download: jest.fn().mockRejectedValue('String error'),
+        download: vi.fn().mockRejectedValue('String error'),
       };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(service.downloadFile(bucketName, fileName)).rejects.toBe(
@@ -168,8 +171,8 @@ describe('StorageService', () => {
     it('should delete a file from a bucket', async () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
-      const fileMock = { delete: jest.fn().mockResolvedValue({}) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { delete: vi.fn().mockResolvedValue({}) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await service.deleteFile(bucketName, fileName);
@@ -183,8 +186,8 @@ describe('StorageService', () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
       const error = new Error('Deletion failed');
-      const fileMock = { delete: jest.fn().mockRejectedValue(error) };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { delete: vi.fn().mockRejectedValue(error) };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(service.deleteFile(bucketName, fileName)).rejects.toThrow(
@@ -195,8 +198,8 @@ describe('StorageService', () => {
     it('should throw handled string error if deletion fails', async () => {
       const bucketName = 'test-bucket';
       const fileName = 'test.txt';
-      const fileMock = { delete: jest.fn().mockRejectedValue('String error') };
-      const bucketMock = { file: jest.fn().mockReturnValue(fileMock) };
+      const fileMock = { delete: vi.fn().mockRejectedValue('String error') };
+      const bucketMock = { file: vi.fn().mockReturnValue(fileMock) };
       storageMock.bucket.mockReturnValue(bucketMock);
 
       await expect(service.deleteFile(bucketName, fileName)).rejects.toBe(

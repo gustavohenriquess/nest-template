@@ -1,3 +1,4 @@
+import type { Mock, Mocked } from 'vitest';
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -10,16 +11,16 @@ import {
 
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
-  let isRevokedMock: jest.Mock<Promise<boolean>, [string]>;
+  let isRevokedMock: Mock<(...args: [string]) => Promise<boolean>>;
 
   beforeEach(async () => {
-    isRevokedMock = jest
-      .fn<Promise<boolean>, [string]>()
+    isRevokedMock = vi
+      .fn<(...args: [string]) => Promise<boolean>>()
       .mockResolvedValue(false);
-    const blacklistRepository: jest.Mocked<BlacklistRepository> = {
+    const blacklistRepository: Mocked<BlacklistRepository> = {
       isRevoked: isRevokedMock,
-      revoke: jest.fn(),
-      revokeMany: jest.fn(),
+      revoke: vi.fn(),
+      revokeMany: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -28,8 +29,8 @@ describe('JwtStrategy', () => {
         {
           provide: ConfigService,
           useValue: {
-            getOrThrow: jest.fn().mockReturnValue('test-secret'),
-            get: jest.fn((key: string) => {
+            getOrThrow: vi.fn().mockReturnValue('test-secret'),
+            get: vi.fn((key: string) => {
               if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
               if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
               return null;

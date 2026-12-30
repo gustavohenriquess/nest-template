@@ -6,16 +6,16 @@ import { Permission } from '@/permissions/domain/entities/permission.entity';
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => {
   const mock = {
-    $queryRaw: jest.fn(),
-    $transaction: jest.fn((fn: (tx: unknown) => unknown): unknown => fn(mock)),
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn((fn: (tx: unknown) => unknown): unknown => fn(mock)),
     permission: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      findMany: jest.fn(),
-      count: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     },
   };
   return mock;

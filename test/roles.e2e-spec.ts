@@ -208,7 +208,7 @@ describe('RolesController (e2e)', () => {
   });
 
   it('should authorize before the cache interceptor runs', async () => {
-    const intercept = jest.spyOn(CacheInterceptor.prototype, 'intercept');
+    const intercept = vi.spyOn(CacheInterceptor.prototype, 'intercept');
     try {
       await request(app.getHttpServer() as never)
         .get('/api/v1/roles')

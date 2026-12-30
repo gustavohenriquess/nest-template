@@ -1,22 +1,23 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { LifecycleService } from './lifecycle.service';
 import { shutdownOtel } from '@/tracing';
 import { getLoggerToken } from 'nestjs-pino';
 
-jest.mock('@/tracing', () => ({
-  shutdownOtel: jest.fn(),
+vi.mock('@/tracing', () => ({
+  shutdownOtel: vi.fn(),
 }));
 
 describe('LifecycleService', () => {
   let service: LifecycleService;
-  let loggerLogSpy: jest.Mock;
-  let loggerErrorSpy: jest.Mock;
-  let loggerWarnSpy: jest.Mock;
+  let loggerLogSpy: Mock;
+  let loggerErrorSpy: Mock;
+  let loggerWarnSpy: Mock;
 
   beforeEach(async () => {
-    loggerLogSpy = jest.fn();
-    loggerErrorSpy = jest.fn();
-    loggerWarnSpy = jest.fn();
+    loggerLogSpy = vi.fn();
+    loggerErrorSpy = vi.fn();
+    loggerWarnSpy = vi.fn();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         LifecycleService,
@@ -35,7 +36,7 @@ describe('LifecycleService', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should be defined', () => {
@@ -44,7 +45,7 @@ describe('LifecycleService', () => {
 
   describe('onApplicationShutdown', () => {
     it('should shutdown otelSDK successfully', async () => {
-      (shutdownOtel as jest.Mock).mockResolvedValue(undefined);
+      (shutdownOtel as Mock).mockResolvedValue(undefined);
 
       await service.onApplicationShutdown('SIGTERM');
 
@@ -60,7 +61,7 @@ describe('LifecycleService', () => {
 
     it('should log error when otelSDK shutdown fails', async () => {
       const error = new Error('Shutdown failed');
-      (shutdownOtel as jest.Mock).mockRejectedValue(error);
+      (shutdownOtel as Mock).mockRejectedValue(error);
 
       await service.onApplicationShutdown();
 
@@ -72,14 +73,14 @@ describe('LifecycleService', () => {
     });
 
     it('stops waiting for the SDK after 5 s', async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       try {
-        (shutdownOtel as jest.Mock).mockReturnValue(new Promise(() => {}));
+        (shutdownOtel as Mock).mockReturnValue(new Promise(() => {}));
 
         const shutdown = service.onApplicationShutdown('SIGTERM');
-        await jest.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(4999);
         expect(loggerWarnSpy).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         await shutdown;
 
         expect(loggerWarnSpy).toHaveBeenCalledWith(
@@ -90,12 +91,12 @@ describe('LifecycleService', () => {
           'OpenTelemetry SDK shut down successfully',
         );
       } finally {
-        jest.useRealTimers();
+        vi.useRealTimers();
       }
     });
 
     it('should skip signal logging if not provided', async () => {
-      (shutdownOtel as jest.Mock).mockResolvedValue(undefined);
+      (shutdownOtel as Mock).mockResolvedValue(undefined);
 
       await service.onApplicationShutdown();
 

@@ -18,29 +18,27 @@ export class E2EHelper {
       // Overriding GCP services with mocks to avoid real connections in E2E
       .overrideProvider(MemoryHealthIndicator)
       .useValue({
-        checkHeap: jest
-          .fn()
-          .mockResolvedValue({ memory_heap: { status: 'up' } }),
-        checkRSS: jest.fn().mockResolvedValue({ memory_rss: { status: 'up' } }),
+        checkHeap: vi.fn().mockResolvedValue({ memory_heap: { status: 'up' } }),
+        checkRSS: vi.fn().mockResolvedValue({ memory_rss: { status: 'up' } }),
       })
       .overrideProvider(BigQueryService)
       .useValue({
-        query: jest.fn().mockResolvedValue([]),
-        createDataset: jest.fn().mockResolvedValue({}),
-        insertRows: jest.fn().mockResolvedValue({}),
+        query: vi.fn().mockResolvedValue([]),
+        createDataset: vi.fn().mockResolvedValue({}),
+        insertRows: vi.fn().mockResolvedValue({}),
       })
       .overrideProvider(PubSubService)
       .useValue({
-        publishMessage: jest.fn().mockResolvedValue('msg-id'),
-        createTopic: jest.fn().mockResolvedValue({}),
-        listenForMessages: jest.fn().mockResolvedValue({}),
+        publishMessage: vi.fn().mockResolvedValue('msg-id'),
+        createTopic: vi.fn().mockResolvedValue({}),
+        listenForMessages: vi.fn().mockResolvedValue({}),
       })
       .overrideProvider(StorageService)
       .useValue({
-        listBuckets: jest.fn().mockResolvedValue([]),
-        uploadFile: jest.fn().mockResolvedValue({}),
-        downloadFile: jest.fn().mockResolvedValue(Buffer.from('')),
-        deleteFile: jest.fn().mockResolvedValue({}),
+        listBuckets: vi.fn().mockResolvedValue([]),
+        uploadFile: vi.fn().mockResolvedValue({}),
+        downloadFile: vi.fn().mockResolvedValue(Buffer.from('')),
+        deleteFile: vi.fn().mockResolvedValue({}),
       })
 
       .compile();

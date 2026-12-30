@@ -44,11 +44,12 @@ coverage:
   uses: ./.github/workflows/_tests.yml
 ```
 
-### Otimização com `--onlyChanged`
-Em Pull Requests gigantes, você pode configurar o Jest para testar apenas o que mudou:
+### Otimização com `--changed`
+Em Pull Requests gigantes, você pode fazer o Vitest rodar só os testes afetados pelo que mudou:
 ```bash
-jest --onlyChanged
+npx vitest run --changed origin/develop
 ```
+O hook de pre-commit já faz isso com os arquivos em stage, via `vitest related --run`.
 
 ### Matriz de Node.js
 Para garantir estabilidade futura em várias versões do Node:

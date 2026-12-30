@@ -16,8 +16,8 @@ import { ZodValidationPipe } from '@/core/pipes/zod-validation.pipe';
 
 describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
   let app: INestApplication;
-  const refreshTokenExecute = jest.fn();
-  const logoutExecute = jest.fn();
+  const refreshTokenExecute = vi.fn();
+  const logoutExecute = vi.fn();
   const config: Record<string, unknown> = {};
 
   beforeAll(async () => {
@@ -25,22 +25,22 @@ describe('Auth Cookie-Only Refresh & Logout (E2E)', () => {
       controllers: [AuthController],
       providers: [
         { provide: APP_PIPE, useClass: ZodValidationPipe },
-        { provide: LoginUseCase, useValue: { execute: jest.fn() } },
+        { provide: LoginUseCase, useValue: { execute: vi.fn() } },
         {
           provide: RefreshTokenUseCase,
           useValue: { execute: refreshTokenExecute },
         },
         { provide: LogoutUseCase, useValue: { execute: logoutExecute } },
-        { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
-        { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
-        { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
+        { provide: GetSessionsUseCase, useValue: { execute: vi.fn() } },
+        { provide: RevokeSessionUseCase, useValue: { execute: vi.fn() } },
+        { provide: LogoutAllUseCase, useValue: { execute: vi.fn() } },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn((key: string) => config[key]) },
+          useValue: { get: vi.fn((key: string) => config[key]) },
         },
         {
           provide: getLoggerToken(AuthController.name),
-          useValue: { error: jest.fn() },
+          useValue: { error: vi.fn() },
         },
       ],
     }).compile();

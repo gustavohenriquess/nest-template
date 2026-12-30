@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { JwtService } from '@nestjs/jwt';
 import type { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
@@ -11,11 +12,13 @@ import { JwtAuthGuard } from '@/auth/interface/guards/jwt-auth.guard';
 describe('JwtAccessTokenVerifier', () => {
   const secret = 'test-secret';
   const jwtService = new JwtService({ secret });
-  let isRevoked: jest.Mock<Promise<boolean>, [string]>;
+  let isRevoked: Mock<(...args: [string]) => Promise<boolean>>;
   let verifier: JwtAccessTokenVerifier;
 
   beforeEach(() => {
-    isRevoked = jest.fn<Promise<boolean>, [string]>().mockResolvedValue(false);
+    isRevoked = vi
+      .fn<(...args: [string]) => Promise<boolean>>()
+      .mockResolvedValue(false);
     const configService = {
       getOrThrow: () => secret,
       get: (key: string) =>

@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 /* eslint-disable @typescript-eslint/unbound-method */
@@ -6,17 +7,17 @@ import { GetPermissionsUseCase } from './get-permissions.use-case';
 
 describe('GetPermissionsUseCase', () => {
   let useCase: GetPermissionsUseCase;
-  let permissionRepository: jest.Mocked<PermissionRepository>;
+  let permissionRepository: Mocked<PermissionRepository>;
 
   beforeEach(() => {
     permissionRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
-      findByIds: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn(),
+      create: vi.fn(),
+      findById: vi.fn(),
+      findByName: vi.fn(),
+      findByIds: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      deleteIfUnused: vi.fn(),
     };
     useCase = new GetPermissionsUseCase(permissionRepository);
   });

@@ -54,7 +54,7 @@ export function workerDatabaseName(template: URL, workerId: string): string {
   return `${template.pathname.slice(1)}_r${runId}_w${workerId}`;
 }
 
-/** Same server and credentials, with the database name for one Jest worker. */
+/** Same server and credentials, with the database name for one Vitest worker. */
 export function workerDatabaseUrl(workerId: string): string {
   const url = templateDatabaseUrl();
   url.pathname = `/${workerDatabaseName(url, workerId)}`;

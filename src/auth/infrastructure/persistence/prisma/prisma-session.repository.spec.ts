@@ -8,12 +8,12 @@ import { PrismaSessionRepository } from './prisma-session.repository';
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => ({
   session: {
-    create: jest.fn(),
-    findUnique: jest.fn(),
-    findMany: jest.fn(),
-    update: jest.fn(),
-    updateMany: jest.fn(),
-    deleteMany: jest.fn(),
+    create: vi.fn(),
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
   },
 });
 

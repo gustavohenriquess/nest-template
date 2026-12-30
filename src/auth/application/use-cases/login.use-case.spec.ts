@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 import {
@@ -65,15 +66,15 @@ const testUser = ({
 
 describe('LoginUseCase', () => {
   let useCase: LoginUseCase;
-  let userReader: jest.Mocked<UserAuthReader>;
-  let passwordHasher: jest.Mocked<PasswordHasher>;
-  let refreshTokenRepository: jest.Mocked<RefreshTokenRepository>;
-  let sessionRepository: jest.Mocked<SessionRepository>;
-  let blacklistRepository: jest.Mocked<BlacklistRepository>;
-  let jwtService: jest.Mocked<JwtService>;
-  let configService: jest.Mocked<ConfigService>;
-  let eventPublisher: jest.Mocked<EventPublisher>;
-  let logger: jest.Mocked<PinoLogger>;
+  let userReader: Mocked<UserAuthReader>;
+  let passwordHasher: Mocked<PasswordHasher>;
+  let refreshTokenRepository: Mocked<RefreshTokenRepository>;
+  let sessionRepository: Mocked<SessionRepository>;
+  let blacklistRepository: Mocked<BlacklistRepository>;
+  let jwtService: Mocked<JwtService>;
+  let configService: Mocked<ConfigService>;
+  let eventPublisher: Mocked<EventPublisher>;
+  let logger: Mocked<PinoLogger>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -90,74 +91,74 @@ describe('LoginUseCase', () => {
         {
           provide: USER_AUTH_READER,
           useValue: {
-            findForLogin: jest.fn(),
-            findForRefresh: jest.fn(),
+            findForLogin: vi.fn(),
+            findForRefresh: vi.fn(),
           },
         },
         {
           provide: PASSWORD_HASHER,
-          useValue: { hash: jest.fn(), verify: jest.fn() },
+          useValue: { hash: vi.fn(), verify: vi.fn() },
         },
         {
           provide: REFRESH_TOKEN_REPOSITORY,
           useValue: {
-            create: jest.fn(),
-            findByToken: jest.fn(),
-            rotate: jest.fn(),
-            revoke: jest.fn(),
-            revokeByJti: jest.fn(),
-            revokeBySessionId: jest.fn(),
-            revokeBySessionIds: jest.fn(),
-            revokeAllForUser: jest.fn(),
+            create: vi.fn(),
+            findByToken: vi.fn(),
+            rotate: vi.fn(),
+            revoke: vi.fn(),
+            revokeByJti: vi.fn(),
+            revokeBySessionId: vi.fn(),
+            revokeBySessionIds: vi.fn(),
+            revokeAllForUser: vi.fn(),
           },
         },
         {
           provide: SESSION_REPOSITORY,
           useValue: {
-            create: jest.fn(),
-            findById: jest.fn(),
-            findActiveByUserId: jest.fn(),
-            updateActivity: jest.fn(),
-            revoke: jest.fn(),
-            revokeByCurrentJti: jest.fn(),
-            revokeMany: jest.fn(),
-            revokeAllForUser: jest.fn(),
+            create: vi.fn(),
+            findById: vi.fn(),
+            findActiveByUserId: vi.fn(),
+            updateActivity: vi.fn(),
+            revoke: vi.fn(),
+            revokeByCurrentJti: vi.fn(),
+            revokeMany: vi.fn(),
+            revokeAllForUser: vi.fn(),
           },
         },
         {
           provide: BLACKLIST_REPOSITORY,
           useValue: {
-            isRevoked: jest.fn(),
-            revoke: jest.fn(),
-            revokeMany: jest.fn(),
+            isRevoked: vi.fn(),
+            revoke: vi.fn(),
+            revokeMany: vi.fn(),
           },
         },
         {
           provide: JwtService,
           useValue: {
-            sign: jest.fn(),
-            decode: jest.fn(),
+            sign: vi.fn(),
+            decode: vi.fn(),
           },
         },
         {
           provide: ConfigService,
           useValue: {
-            get: jest.fn(),
+            get: vi.fn(),
           },
         },
         {
           provide: EVENT_PUBLISHER,
           useValue: {
-            publish: jest.fn().mockResolvedValue(undefined),
+            publish: vi.fn().mockResolvedValue(undefined),
           },
         },
         {
           provide: getLoggerToken(LoginUseCase.name),
           useValue: {
-            info: jest.fn(),
-            error: jest.fn(),
-            warn: jest.fn(),
-            debug: jest.fn(),
+            info: vi.fn(),
+            error: vi.fn(),
+            warn: vi.fn(),
+            debug: vi.fn(),
           },
         },
       ],
@@ -202,7 +203,7 @@ describe('LoginUseCase', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const mockUserData = {

@@ -1,3 +1,4 @@
+import type { Mocked } from 'vitest';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import type { RoleRepository } from '@/roles/domain/repositories/role.repository';
@@ -6,16 +7,16 @@ import { NotFoundError } from '@/core/errors/domain.error';
 
 describe('GetRoleUseCase', () => {
   let useCase: GetRoleUseCase;
-  let roleRepository: jest.Mocked<RoleRepository>;
+  let roleRepository: Mocked<RoleRepository>;
 
   beforeEach(() => {
     roleRepository = {
-      create: jest.fn(),
-      findById: jest.fn(),
-      findByName: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      deleteIfUnused: jest.fn(),
+      create: vi.fn(),
+      findById: vi.fn(),
+      findByName: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      deleteIfUnused: vi.fn(),
     };
     useCase = new GetRoleUseCase(roleRepository);
   });

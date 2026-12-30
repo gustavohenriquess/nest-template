@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheInterceptor } from './cache.interceptor';
 import { Reflector } from '@nestjs/core';
@@ -19,19 +20,19 @@ describe('CacheInterceptor', () => {
 
   beforeEach(async () => {
     mockReflector = {
-      get: jest.fn(),
+      get: vi.fn(),
     };
 
     mockCacheService = {
-      get: jest.fn(),
-      set: jest.fn().mockResolvedValue(undefined),
-      del: jest.fn(),
-      getNamespaceVersion: jest.fn().mockResolvedValue(1),
-      incrementNamespaceVersion: jest.fn().mockResolvedValue(undefined),
+      get: vi.fn(),
+      set: vi.fn().mockResolvedValue(undefined),
+      del: vi.fn(),
+      getNamespaceVersion: vi.fn().mockResolvedValue(1),
+      incrementNamespaceVersion: vi.fn().mockResolvedValue(undefined),
     };
 
     mockConfigService = {
-      get: jest.fn().mockImplementation((key: string) => {
+      get: vi.fn().mockImplementation((key: string) => {
         if (key === 'CACHE_ENABLED') return true;
         if (key === 'CACHE_DEFAULT_TTL') return 60;
         return null;
@@ -39,11 +40,11 @@ describe('CacheInterceptor', () => {
     };
 
     mockExecutionContext = {
-      getHandler: jest.fn().mockReturnValue(function testHandler() {}),
-      getClass: jest.fn().mockReturnValue(class TestController {}),
-      getType: jest.fn().mockReturnValue('http'),
-      switchToHttp: jest.fn().mockReturnValue({
-        getRequest: jest.fn().mockReturnValue({
+      getHandler: vi.fn().mockReturnValue(function testHandler() {}),
+      getClass: vi.fn().mockReturnValue(class TestController {}),
+      getType: vi.fn().mockReturnValue('http'),
+      switchToHttp: vi.fn().mockReturnValue({
+        getRequest: vi.fn().mockReturnValue({
           method: 'GET',
           path: '/api/v1/users/123',
           query: { q: 'search' },
@@ -52,7 +53,7 @@ describe('CacheInterceptor', () => {
     };
 
     mockCallHandler = {
-      handle: jest.fn().mockReturnValue(of('new_response')),
+      handle: vi.fn().mockReturnValue(of('new_response')),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -68,7 +69,7 @@ describe('CacheInterceptor', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should be defined and constructable', () => {
@@ -83,7 +84,7 @@ describe('CacheInterceptor', () => {
   });
 
   it('should bypass cache if CACHE_ENABLED is false', async () => {
-    (mockConfigService.get as jest.Mock).mockReturnValue(false);
+    (mockConfigService.get as Mock).mockReturnValue(false);
 
     const result = await interceptor.intercept(
       mockExecutionContext as ExecutionContext,
@@ -96,7 +97,7 @@ describe('CacheInterceptor', () => {
   });
 
   it('should bypass cache if CACHE_ENABLED is undefined', async () => {
-    (mockConfigService.get as jest.Mock).mockImplementation((key: string) => {
+    (mockConfigService.get as Mock).mockImplementation((key: string) => {
       if (key === 'CACHE_ENABLED') return undefined;
       return null;
     });
@@ -112,7 +113,7 @@ describe('CacheInterceptor', () => {
   });
 
   it('should bypass cache if no metadata is present', async () => {
-    (mockReflector.get as jest.Mock).mockReturnValue(undefined);
+    (mockReflector.get as Mock).mockReturnValue(undefined);
 
     const result = await interceptor.intercept(
       mockExecutionContext as ExecutionContext,
@@ -126,14 +127,12 @@ describe('CacheInterceptor', () => {
 
   describe('InvalidateCache', () => {
     it('should invalidate specific key', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) => {
-          if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
-            return { keys: ['custom_key', 'other_key'] };
-          }
-          return undefined;
-        },
-      );
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) => {
+        if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
+          return { keys: ['custom_key', 'other_key'] };
+        }
+        return undefined;
+      });
 
       const result = await interceptor.intercept(
         mockExecutionContext as ExecutionContext,
@@ -151,14 +150,12 @@ describe('CacheInterceptor', () => {
     });
 
     it('should invalidate auto key', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) => {
-          if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
-            return { keys: [] }; // no explicit key
-          }
-          return undefined;
-        },
-      );
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) => {
+        if (metadataKey === INVALIDATE_CACHE_METADATA_KEY) {
+          return { keys: [] }; // no explicit key
+        }
+        return undefined;
+      });
 
       const result = await interceptor.intercept(
         mockExecutionContext as ExecutionContext,
@@ -173,12 +170,11 @@ describe('CacheInterceptor', () => {
     });
 
     it('should only respond after the invalidation finishes', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) =>
-          metadataKey === INVALIDATE_CACHE_METADATA_KEY ? {} : undefined,
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
+        metadataKey === INVALIDATE_CACHE_METADATA_KEY ? {} : undefined,
       );
       let finishInvalidation!: () => void;
-      (mockCacheService.incrementNamespaceVersion as jest.Mock).mockReturnValue(
+      (mockCacheService.incrementNamespaceVersion as Mock).mockReturnValue(
         new Promise<void>((resolve) => (finishInvalidation = resolve)),
       );
 
@@ -202,16 +198,14 @@ describe('CacheInterceptor', () => {
 
   describe('Cache', () => {
     it('should return cached response if hit', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) => {
-          if (metadataKey === CACHE_METADATA_KEY) {
-            return { key: 'my_cache_key', ttl: 120 };
-          }
-          return undefined;
-        },
-      );
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) => {
+        if (metadataKey === CACHE_METADATA_KEY) {
+          return { key: 'my_cache_key', ttl: 120 };
+        }
+        return undefined;
+      });
 
-      (mockCacheService.get as jest.Mock).mockResolvedValue('cached_response');
+      (mockCacheService.get as Mock).mockResolvedValue('cached_response');
 
       const result = await interceptor.intercept(
         mockExecutionContext as ExecutionContext,
@@ -227,16 +221,14 @@ describe('CacheInterceptor', () => {
     });
 
     it('should set cache if miss using auto key and default TTL', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) => {
-          if (metadataKey === CACHE_METADATA_KEY) {
-            return { keys: [] }; // no explicit key or ttl
-          }
-          return undefined;
-        },
-      );
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) => {
+        if (metadataKey === CACHE_METADATA_KEY) {
+          return { keys: [] }; // no explicit key or ttl
+        }
+        return undefined;
+      });
 
-      (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+      (mockCacheService.get as Mock).mockResolvedValue(null);
 
       const result = await interceptor.intercept(
         mockExecutionContext as ExecutionContext,
@@ -254,20 +246,18 @@ describe('CacheInterceptor', () => {
     });
 
     it('should set cache with 60 fallback TTL when CACHE_DEFAULT_TTL is undefined', async () => {
-      (mockConfigService.get as jest.Mock).mockImplementation((key: string) => {
+      (mockConfigService.get as Mock).mockImplementation((key: string) => {
         if (key === 'CACHE_ENABLED') return true;
         if (key === 'CACHE_DEFAULT_TTL') return undefined; // trigger ?? 60
         return null;
       });
 
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) => {
-          if (metadataKey === CACHE_METADATA_KEY) return {};
-          return undefined;
-        },
-      );
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) => {
+        if (metadataKey === CACHE_METADATA_KEY) return {};
+        return undefined;
+      });
 
-      (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+      (mockCacheService.get as Mock).mockResolvedValue(null);
 
       const result = await interceptor.intercept(
         mockExecutionContext as ExecutionContext,
@@ -283,13 +273,12 @@ describe('CacheInterceptor', () => {
     });
 
     it('should respond without waiting for the cache write', async () => {
-      (mockReflector.get as jest.Mock).mockImplementation(
-        (metadataKey: string) =>
-          metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+      (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
+        metadataKey === CACHE_METADATA_KEY ? {} : undefined,
       );
-      (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+      (mockCacheService.get as Mock).mockResolvedValue(null);
       // A write that never finishes
-      (mockCacheService.set as jest.Mock).mockReturnValue(
+      (mockCacheService.set as Mock).mockReturnValue(
         new Promise<void>(() => undefined),
       );
 
@@ -303,7 +292,7 @@ describe('CacheInterceptor', () => {
 
     describe('key and scope', () => {
       const request = (parts: Record<string, unknown>) =>
-        (mockExecutionContext.switchToHttp as jest.Mock).mockReturnValue({
+        (mockExecutionContext.switchToHttp as Mock).mockReturnValue({
           getRequest: () => ({
             method: 'GET',
             path: '/api/v1/users',
@@ -313,11 +302,10 @@ describe('CacheInterceptor', () => {
         });
 
       beforeEach(() => {
-        (mockReflector.get as jest.Mock).mockImplementation(
-          (metadataKey: string) =>
-            metadataKey === CACHE_METADATA_KEY ? {} : undefined,
+        (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
+          metadataKey === CACHE_METADATA_KEY ? {} : undefined,
         );
-        (mockCacheService.get as jest.Mock).mockResolvedValue(null);
+        (mockCacheService.get as Mock).mockResolvedValue(null);
       });
 
       const run = async (): Promise<unknown> =>
@@ -335,8 +323,8 @@ describe('CacheInterceptor', () => {
         await run();
 
         const [first, second] = (
-          mockCacheService.get as jest.Mock
-        ).mock.calls.map(([key]: [string]) => key);
+          mockCacheService.get as Mock<(key: string) => unknown>
+        ).mock.calls.map(([key]) => key);
         expect(first).toBe(second);
         expect(first).toBe(
           'TestController:v1:GET /api/v1/users:[["limit","10"],["page","1"]]',
@@ -349,9 +337,9 @@ describe('CacheInterceptor', () => {
         request({ user: { sub: 'user-2' } });
         await run();
 
-        const keys = (mockCacheService.get as jest.Mock).mock.calls.map(
-          ([key]: [string]) => key,
-        );
+        const keys = (
+          mockCacheService.get as Mock<(key: string) => unknown>
+        ).mock.calls.map(([key]) => key);
         expect(keys[0]).toBe(keys[1]);
         expect(keys[0]).not.toContain('user-');
       });
@@ -365,7 +353,7 @@ describe('CacheInterceptor', () => {
       });
 
       it('should not cache outside HTTP', async () => {
-        (mockExecutionContext.getType as jest.Mock).mockReturnValue('rpc');
+        (mockExecutionContext.getType as Mock).mockReturnValue('rpc');
 
         await expect(run()).resolves.toBe('new_response');
         expect(mockExecutionContext.switchToHttp).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@ import type { PermissionRepository } from '@/permissions/domain/repositories/per
 import { PermissionReaderService } from './permission-reader.service';
 
 describe('PermissionReaderService', () => {
-  const findByIds = jest.fn();
+  const findByIds = vi.fn();
   const reader = new PermissionReaderService({
     findByIds,
   } as unknown as PermissionRepository);

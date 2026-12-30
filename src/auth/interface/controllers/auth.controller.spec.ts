@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import type { Mocked } from 'vitest';
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -15,12 +16,12 @@ import type { UserSession } from '@/core/auth/interfaces/user-session.interface'
 
 describe('AuthController', () => {
   let controller: AuthController;
-  let loginUseCase: jest.Mocked<LoginUseCase>;
-  let refreshTokenUseCase: jest.Mocked<RefreshTokenUseCase>;
-  let logoutUseCase: jest.Mocked<LogoutUseCase>;
-  let getSessionsUseCase: jest.Mocked<GetSessionsUseCase>;
-  let revokeSessionUseCase: jest.Mocked<RevokeSessionUseCase>;
-  let logoutAllUseCase: jest.Mocked<LogoutAllUseCase>;
+  let loginUseCase: Mocked<LoginUseCase>;
+  let refreshTokenUseCase: Mocked<RefreshTokenUseCase>;
+  let logoutUseCase: Mocked<LogoutUseCase>;
+  let getSessionsUseCase: Mocked<GetSessionsUseCase>;
+  let revokeSessionUseCase: Mocked<RevokeSessionUseCase>;
+  let logoutAllUseCase: Mocked<LogoutAllUseCase>;
 
   const userSession: UserSession = {
     sub: 'user-123',
@@ -39,15 +40,15 @@ describe('AuthController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
-        { provide: LoginUseCase, useValue: { execute: jest.fn() } },
-        { provide: RefreshTokenUseCase, useValue: { execute: jest.fn() } },
-        { provide: LogoutUseCase, useValue: { execute: jest.fn() } },
-        { provide: GetSessionsUseCase, useValue: { execute: jest.fn() } },
-        { provide: RevokeSessionUseCase, useValue: { execute: jest.fn() } },
-        { provide: LogoutAllUseCase, useValue: { execute: jest.fn() } },
+        { provide: LoginUseCase, useValue: { execute: vi.fn() } },
+        { provide: RefreshTokenUseCase, useValue: { execute: vi.fn() } },
+        { provide: LogoutUseCase, useValue: { execute: vi.fn() } },
+        { provide: GetSessionsUseCase, useValue: { execute: vi.fn() } },
+        { provide: RevokeSessionUseCase, useValue: { execute: vi.fn() } },
+        { provide: LogoutAllUseCase, useValue: { execute: vi.fn() } },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn((key: string) => config[key]) },
+          useValue: { get: vi.fn((key: string) => config[key]) },
         },
       ],
     }).compile();
@@ -90,8 +91,8 @@ describe('AuthController', () => {
       },
     } as unknown as Request;
     const mockResponse = {
-      cookie: jest.fn(),
-      clearCookie: jest.fn(),
+      cookie: vi.fn(),
+      clearCookie: vi.fn(),
     } as unknown as Response;
 
     const result = await controller.login(loginDto, mockRequest, mockResponse);
@@ -137,8 +138,8 @@ describe('AuthController', () => {
       refreshTokenExpiresAt: new Date(),
     });
     const mockResponse = {
-      cookie: jest.fn(),
-      clearCookie: jest.fn(),
+      cookie: vi.fn(),
+      clearCookie: vi.fn(),
     } as unknown as Response;
 
     const result = await controller.login(
@@ -173,8 +174,8 @@ describe('AuthController', () => {
 
     const mockRequest = { headers: {} } as unknown as Request;
     const mockResponse = {
-      cookie: jest.fn(),
-      clearCookie: jest.fn(),
+      cookie: vi.fn(),
+      clearCookie: vi.fn(),
     } as unknown as Response;
 
     await controller.login(loginDto, mockRequest, mockResponse);
@@ -202,8 +203,8 @@ describe('AuthController', () => {
         cookies: {},
       } as unknown as Request;
       const mockResponse = {
-        cookie: jest.fn(),
-        clearCookie: jest.fn(),
+        cookie: vi.fn(),
+        clearCookie: vi.fn(),
       } as unknown as Response;
 
       const result = await controller.refresh(
@@ -233,8 +234,8 @@ describe('AuthController', () => {
         cookies: { refreshToken: 'cookie-refresh-token' },
       } as unknown as Request;
       const mockResponse = {
-        cookie: jest.fn(),
-        clearCookie: jest.fn(),
+        cookie: vi.fn(),
+        clearCookie: vi.fn(),
       } as unknown as Response;
 
       const result = await controller.refresh(
@@ -252,8 +253,8 @@ describe('AuthController', () => {
 
     it('should reject a body-only refreshToken when AUTH_REFRESH_TOKEN_IN_BODY is off', async () => {
       const mockResponse = {
-        cookie: jest.fn(),
-        clearCookie: jest.fn(),
+        cookie: vi.fn(),
+        clearCookie: vi.fn(),
       } as unknown as Response;
 
       await expect(
@@ -278,8 +279,8 @@ describe('AuthController', () => {
         cookies: { refreshToken: 'cookie-refresh-token' },
       } as unknown as Request;
       const mockResponse = {
-        cookie: jest.fn(),
-        clearCookie: jest.fn(),
+        cookie: vi.fn(),
+        clearCookie: vi.fn(),
       } as unknown as Response;
 
       await controller.refresh({}, mockRequest, mockResponse);
@@ -293,8 +294,8 @@ describe('AuthController', () => {
     it('should throw UnauthorizedException when neither body nor cookie has refreshToken', async () => {
       const mockRequest = { cookies: {} } as unknown as Request;
       const mockResponse = {
-        cookie: jest.fn(),
-        clearCookie: jest.fn(),
+        cookie: vi.fn(),
+        clearCookie: vi.fn(),
       } as unknown as Response;
 
       await expect(
@@ -312,7 +313,7 @@ describe('AuthController', () => {
         cookies: {},
         headers: { authorization: 'Bearer raw-jwt' },
       } as unknown as Request;
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logout(
         { refreshToken: 'body-refresh' },
@@ -341,7 +342,7 @@ describe('AuthController', () => {
         cookies: { refreshToken: 'cookie-refresh' },
         headers: {},
       } as unknown as Request;
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logout(
         { refreshToken: 'body-refresh' },
@@ -364,7 +365,7 @@ describe('AuthController', () => {
         },
         headers: {},
       } as unknown as Request;
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logout({}, mockRequest, mockResponse);
 
@@ -377,7 +378,7 @@ describe('AuthController', () => {
     it('should pass undefined tokens when neither headers nor cookies contain them', async () => {
       logoutUseCase.execute.mockResolvedValue(undefined);
       const mockRequest = { cookies: {}, headers: {} } as unknown as Request;
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logout({}, mockRequest, mockResponse);
 
@@ -415,7 +416,7 @@ describe('AuthController', () => {
 
     it('should revoke another session without clearing cookies', async () => {
       revokeSessionUseCase.execute.mockResolvedValue(undefined);
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.revokeSession(userSession, 'sess-other', mockResponse);
 
@@ -428,7 +429,7 @@ describe('AuthController', () => {
 
     it('should clear cookies when revoking the current session', async () => {
       revokeSessionUseCase.execute.mockResolvedValue(undefined);
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.revokeSession(userSession, 'sess-current', mockResponse);
 
@@ -437,7 +438,7 @@ describe('AuthController', () => {
 
     it('should clear cookies on logoutAll when exceptCurrent is false', async () => {
       logoutAllUseCase.execute.mockResolvedValue(undefined);
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logoutAll(
         userSession,
@@ -457,7 +458,7 @@ describe('AuthController', () => {
 
     it('should keep cookies on logoutAll when exceptCurrent is true', async () => {
       logoutAllUseCase.execute.mockResolvedValue(undefined);
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logoutAll(
         userSession,
@@ -477,7 +478,7 @@ describe('AuthController', () => {
 
     it('should treat a missing body on logoutAll as exceptCurrent false', async () => {
       logoutAllUseCase.execute.mockResolvedValue(undefined);
-      const mockResponse = { clearCookie: jest.fn() } as unknown as Response;
+      const mockResponse = { clearCookie: vi.fn() } as unknown as Response;
 
       await controller.logoutAll(
         userSession,

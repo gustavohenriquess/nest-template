@@ -5,7 +5,7 @@ import { PrismaLoginAuditRepository } from './prisma-login-audit.repository';
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => ({
   loginAudit: {
-    create: jest.fn(),
+    create: vi.fn(),
   },
 });
 

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 /* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+import type { Mocked } from 'vitest';
 import 'reflect-metadata';
 import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter';
 import { type PinoLogger } from 'nestjs-pino';
@@ -12,20 +13,18 @@ import { LoginAuditListener } from './login-audit.listener';
 
 describe('LoginAuditListener', () => {
   let listener: LoginAuditListener;
-  let loginAuditRepository: jest.Mocked<LoginAuditRepository>;
-  let logger: jest.Mocked<
-    Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>
-  >;
+  let loginAuditRepository: Mocked<LoginAuditRepository>;
+  let logger: Mocked<Pick<PinoLogger, 'info' | 'error' | 'warn' | 'debug'>>;
 
   beforeEach(() => {
     loginAuditRepository = {
-      logAttempt: jest.fn(),
+      logAttempt: vi.fn(),
     };
     logger = {
-      info: jest.fn(),
-      error: jest.fn(),
-      warn: jest.fn(),
-      debug: jest.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
+      warn: vi.fn(),
+      debug: vi.fn(),
     };
     listener = new LoginAuditListener(
       loginAuditRepository,
