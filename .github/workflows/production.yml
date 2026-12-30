@@ -7,8 +7,9 @@ on:
       - 'docs/**'
       - '**.md'
       - '.github/workflows/release-please.yml'
+  # PRs to develop run integration.yml only
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main ]
     paths-ignore:
       - 'docs/**'
       - '**.md'

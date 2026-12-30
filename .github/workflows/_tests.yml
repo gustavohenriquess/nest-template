@@ -25,12 +25,19 @@ jobs:
           node-version: 24
 
       - name: Restore Cache
+        id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             node_modules
             ~/.npm
           key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema/**/*.prisma') }}
+
+      # The setup job fills the cache; install here if it is gone (evicted or
+      # removed since then) instead of failing with "module not found"
+      - name: Install dependencies (cache miss)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: npm ci && npx prisma generate
 
       - name: Run Tests & Coverage
         run: npm run test:cov
