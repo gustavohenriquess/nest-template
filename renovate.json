@@ -8,6 +8,7 @@
     ":prHourlyLimitNone",
     ":prConcurrentLimitNone"
   ],
+  "baseBranchPatterns": ["develop", "feat/ai"],
   "labels": [
     "dependencies",
     "security"
