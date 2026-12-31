@@ -1,10 +1,14 @@
 import type { Mock } from 'vitest';
 import { context, propagation, trace } from '@opentelemetry/api';
 import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
+import type { IncomingMessage } from 'node:http';
+import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BaggageSpanProcessor,
+  createInstrumentations,
   createOtelLifecycle,
+  createOtelSDK,
   DEFAULT_OTLP_ENDPOINT,
   QueryRedactionSpanProcessor,
 } from './otel-sdk';
@@ -76,6 +80,20 @@ describe('QueryRedactionSpanProcessor', () => {
     await processor.shutdown();
 
     expect(span.setAttribute).not.toHaveBeenCalled();
+  });
+});
+
+describe('createInstrumentations', () => {
+  // Debt 152: the probe and everything under it is not traced
+  it('ignores incoming health probes only', () => {
+    const http = createInstrumentations().find(
+      (instrumentation) => instrumentation instanceof HttpInstrumentation,
+    );
+    const ignore = http?.getConfig().ignoreIncomingRequestHook;
+    const isIgnored = (url: string) => ignore?.({ url } as IncomingMessage);
+
+    expect(isIgnored('/api/v1/health')).toBe(true);
+    expect(isIgnored('/api/v1/health/integrations')).toBe(false);
   });
 });
 
@@ -154,6 +172,27 @@ describe('createOtelSDK', () => {
     propagation.disable();
     context.disable();
   });
+
+  // Debt 150: no sampler in code, so OTEL_TRACES_SAMPLER (documented in
+  // .env.example and the observability guide) decides what is exported
+  it.each([
+    { sampler: 'always_off', arg: undefined, sampled: false },
+    { sampler: 'parentbased_traceidratio', arg: '0', sampled: false },
+    { sampler: 'parentbased_traceidratio', arg: '1', sampled: true },
+  ])(
+    'records spans as OTEL_TRACES_SAMPLER=$sampler (arg $arg) says',
+    async ({ sampler, arg, sampled }) => {
+      process.env.OTEL_TRACES_SAMPLER = sampler;
+      if (arg !== undefined) process.env.OTEL_TRACES_SAMPLER_ARG = arg;
+      const sdk = createOtelSDK('http://127.0.0.1:1');
+      sdk.start();
+
+      const span = trace.getTracer('otel-sdk-spec').startSpan('sampled?');
+
+      expect(span.isRecording()).toBe(sampled);
+      await sdk.shutdown();
+    },
+  );
 
   // What an incoming request carries on to the outgoing calls it makes
   const forwardedHeaders = () => {

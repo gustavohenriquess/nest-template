@@ -6,6 +6,7 @@ import {
   isSafeQueryKey,
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
+import { isHealthProbe } from '@/core/infrastructure/telemetry/health-probe';
 import { isOtelEnabled } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
@@ -35,6 +36,8 @@ export const loggerConfig: Params = {
   pinoHttp: {
     // Same value as the x-correlation-id header and the envelope
     genReqId: (req) => getCorrelationId(req as Request),
+    // No access log per liveness or readiness probe
+    autoLogging: { ignore: (req) => isHealthProbe(req.url) },
     mixin: () => ({
       correlationId: RequestContext.correlationId,
     }),

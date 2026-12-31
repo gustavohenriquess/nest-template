@@ -7,7 +7,10 @@ import {
 } from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
-import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
+import {
+  ExpressInstrumentation,
+  ExpressLayerType,
+} from '@opentelemetry/instrumentation-express';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
@@ -19,6 +22,7 @@ import {
   redactQueryValues,
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
+import { isHealthProbe } from './health-probe';
 
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 
@@ -63,8 +67,16 @@ export class QueryRedactionSpanProcessor implements SpanProcessor {
 }
 
 export const createInstrumentations = () => [
-  new HttpInstrumentation(),
-  new ExpressInstrumentation(),
+  // An ignored request also suppresses the Express, Nest and Prisma spans
+  // under it: a health probe made 14 spans
+  new HttpInstrumentation({
+    ignoreIncomingRequestHook: (req) => isHealthProbe(req.url),
+  }),
+  // One span per middleware (cors, compression, parsers...) was more than half
+  // of all spans; the request handler spans keep http.route
+  new ExpressInstrumentation({
+    ignoreLayersType: [ExpressLayerType.MIDDLEWARE],
+  }),
   new NestInstrumentation(),
   new PrismaInstrumentation(),
 ];

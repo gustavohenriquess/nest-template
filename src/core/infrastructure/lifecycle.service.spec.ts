@@ -43,6 +43,34 @@ describe('LifecycleService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('onApplicationBootstrap', () => {
+    afterEach(() => {
+      delete process.env.OTEL_TRACES_SAMPLER;
+    });
+
+    it('warns about an unknown OTEL_TRACES_SAMPLER and keeps booting', () => {
+      process.env.OTEL_TRACES_SAMPLER = 'parentbased_traceid_ratio';
+
+      expect(() => service.onApplicationBootstrap()).not.toThrow();
+
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
+        { OTEL_TRACES_SAMPLER: 'parentbased_traceid_ratio' },
+        expect.stringContaining('Unknown OTEL_TRACES_SAMPLER'),
+      );
+    });
+
+    it.each([undefined, 'parentbased_traceidratio'])(
+      'stays quiet when OTEL_TRACES_SAMPLER is %p',
+      (sampler) => {
+        if (sampler) process.env.OTEL_TRACES_SAMPLER = sampler;
+
+        service.onApplicationBootstrap();
+
+        expect(loggerWarnSpy).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('onApplicationShutdown', () => {
     it('should shutdown otelSDK successfully', async () => {
       (shutdownOtel as Mock).mockResolvedValue(undefined);

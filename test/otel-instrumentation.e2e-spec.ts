@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import * as argon2 from 'argon2';
+import { SpanKind } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   InMemorySpanExporter,
@@ -64,8 +65,9 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
 
   it('records express and Nest spans with http.route', async () => {
     await request(app.getHttpServer() as never)
-      .get('/api/v1/health')
-      .expect(200);
+      .post('/api/v1/auth/login')
+      .send({})
+      .expect(400);
 
     const spans = exporter.getFinishedSpans();
     const routeOf = (scope: string) =>
@@ -73,8 +75,10 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
         .filter((span) => span.instrumentationScope.name.endsWith(scope))
         .map((span) => span.attributes['http.route']);
 
-    expect(routeOf('instrumentation-express')).toContain('/api/v1/health');
-    expect(routeOf('instrumentation-nestjs-core')).toContain('/api/v1/health');
+    expect(routeOf('instrumentation-express')).toContain('/api/v1/auth/login');
+    expect(routeOf('instrumentation-nestjs-core')).toContain(
+      '/api/v1/auth/login',
+    );
   });
 
   // Debt 140: the login response sets both JWTs as cookies
@@ -112,11 +116,11 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
   // Debt 141: a search by e-mail went to url.query of the SERVER span
   it('keeps the query values out of the spans', async () => {
     await request(app.getHttpServer() as never)
-      .get('/api/v1/health?search=admin%40admin.com')
-      .expect(200);
+      .get('/api/v1/users?search=admin%40admin.com')
+      .expect(401);
 
     const spans = exporter.getFinishedSpans();
-    const server = spans.find((span) => span.name === 'GET /api/v1/health');
+    const server = spans.find((span) => span.name === 'GET /api/v1/users');
     expect(server?.attributes['url.query']).toBe('search=REDACTED');
     expect(exported(spans)).not.toMatch(/admin(@|%40)admin\.com/);
   });
@@ -159,5 +163,50 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
       expect(message).not.toMatch(/invocation in|\.js:\d+|\.ts:\d+|→/);
     }
     logError.mockRestore();
+  });
+
+  // Debt 151: cors, compression, cookieParser, the body parsers and Nest's
+  // own middleware each made a span, 8 of the 13 to 14 per request
+  it('records no span per Express middleware', async () => {
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({})
+      .expect(400);
+
+    const express = exporter
+      .getFinishedSpans()
+      .filter((span) =>
+        span.instrumentationScope.name.endsWith('instrumentation-express'),
+      );
+
+    expect(express.map((span) => span.attributes['express.type'])).toEqual([
+      'request_handler',
+      'request_handler',
+      'request_handler',
+    ]);
+    expect(express.map((span) => span.attributes['http.route'])).toContain(
+      '/api/v1/auth/login',
+    );
+  });
+
+  // Debt 152: each liveness or readiness probe made 14 spans
+  it('traces /health/integrations but not the health probe', async () => {
+    const server = app.getHttpServer() as never;
+    await request(server).get('/api/v1/health').expect(200);
+    await request(server).get('/api/v1/health/?probe=1').expect(200);
+    // supertest runs in this process, so its CLIENT spans are recorded too
+    const appSpans = () =>
+      exporter
+        .getFinishedSpans()
+        .filter((span) => span.kind !== SpanKind.CLIENT)
+        .map((span) => span.name);
+    expect(appSpans()).toEqual([]);
+
+    await request(server)
+      .get('/api/v1/health/integrations')
+      .set('x-api-key', process.env.HEALTH_API_KEY as string)
+      .expect(200);
+
+    expect(appSpans()).toContain('GET /api/v1/health/integrations');
   });
 });
