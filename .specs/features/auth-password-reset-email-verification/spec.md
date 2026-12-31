@@ -99,7 +99,8 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 2. **VERIFY-02** WHEN `POST /api/v1/auth/verify-email` recebe token válido THEN o sistema SHALL gravar `emailVerifiedAt`, mudar `PENDING` para `ACTIVE` (`INACTIVE` continua), marcar o token como usado e responder `204`.
 3. **VERIFY-03** WHEN o token é inválido, expirado, usado ou de outro tipo THEN o sistema SHALL responder `400`.
 4. **VERIFY-04** WHEN `POST /api/v1/auth/verify-email/resend` recebe um e-mail THEN o sistema SHALL responder `202` com o mesmo corpo; IF o usuário existe, não foi removido e não está verificado THEN SHALL emitir novo token (invalidando os anteriores) e enviar o link.
-5. **VERIFY-05** WHEN o e-mail do usuário muda (PATCH) THEN o sistema SHALL zerar `emailVerifiedAt`.
+5. **VERIFY-05** WHEN o e-mail do usuário muda (PATCH) THEN o sistema SHALL zerar `emailVerifiedAt` e apagar, na mesma transação, os tokens de reset e verificação não usados; um token gerado durante a troca SHALL não ser enviado ao e-mail antigo.
+6. **VERIFY-06** WHEN o admin cria um usuário THEN a resposta SHALL não esperar o envio do e-mail de verificação.
 
 ### P1: Login exige e-mail verificado (flag)
 
@@ -108,7 +109,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 
 ### P1: Rate limit
 
-1. **RL-01** WHEN o mesmo IP passa de 5 chamadas em 15 min em `forgot-password`, `reset-password` ou `verify-email/resend` THEN o sistema SHALL responder `429` com `Retry-After`.
+1. **RL-01** WHEN o mesmo IP passa de 5 chamadas em 15 min em `forgot-password`, `reset-password`, `verify-email` ou `verify-email/resend` THEN o sistema SHALL responder `429` com `Retry-After`.
 
 ---
 
@@ -116,6 +117,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 
 - WHEN o `MailerPort` falha THEN `forgot-password` e `resend` SHALL responder `202` mesmo assim e logar o erro (sem token nem e-mail); a criação do usuário SHALL não falhar.
 - WHEN dois `reset-password` usam o mesmo token ao mesmo tempo THEN só um SHALL responder `204`.
+- WHEN dois pedidos geram token para o mesmo usuário ao mesmo tempo THEN só o último SHALL continuar válido (lock por usuário).
 - WHEN o usuário é removido (soft delete) depois de emitido o token THEN o token SHALL ser recusado com `400`; na remoção física ele é apagado em cascata.
 - WHEN a resposta de `forgot-password` é para um e-mail cadastrado ou não THEN o corpo e o status SHALL ser idênticos.
 
@@ -127,7 +129,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 | --- | --- | --- |
 | MAIL-01..04 | P1: Porta de e-mail | Verified |
 | RESET-01..06 | P1: Reset | Verified |
-| VERIFY-01..05 | P1: Verificação | Verified |
+| VERIFY-01..06 | P1: Verificação | Verified |
 | LOGIN-01..02 | P1: Flag de login | Verified |
 | RL-01 | P1: Rate limit | Verified |
 

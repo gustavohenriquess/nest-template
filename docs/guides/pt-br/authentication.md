@@ -142,9 +142,9 @@ Rotas públicas em `AccountController` (`src/auth/interface/controllers`). Os li
 | `POST /api/v1/auth/verify-email` `{ token }` | `204`, ou `400` | Grava `emailVerifiedAt` e ativa um usuário `PENDING`; um `INACTIVE` continua inativo |
 | `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, sempre a mesma mensagem | Se o usuário existe e não está verificado, envia o link de `AUTH_EMAIL_VERIFICATION_URL`, válido por `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (padrão `12h`) |
 
-- O `POST /api/v1/users` envia o e-mail de verificação ao novo usuário (`users.user.created` → `UserCreatedListener`).
-- Trocar o e-mail pelo `PATCH /api/v1/users/:id` zera `emailVerifiedAt`.
-- `forgot-password`, `reset-password` e `verify-email/resend` aceitam 5 chamadas a cada 15 min por IP (por usuário, se autenticado); depois, `429` com `Retry-After`.
+- O `POST /api/v1/users` envia o e-mail de verificação ao novo usuário (`users.user.created` → `UserCreatedListener`) sem esperar o envio.
+- Trocar o e-mail pelo `PATCH /api/v1/users/:id` zera `emailVerifiedAt` e, na mesma transação, apaga os tokens de reset e verificação ainda não usados: um link enviado ao endereço antigo deixa de valer. Um token sendo gerado durante a troca espera por ela (lock por usuário e `FOR SHARE`) e não é enviado ao e-mail antigo.
+- `forgot-password`, `reset-password`, `verify-email` e `verify-email/resend` aceitam 5 chamadas a cada 15 min por IP (por usuário, se autenticado); depois, `429` com `Retry-After`.
 - Para não revelar quais e-mails existem, `forgot-password` e o reenvio não esperam o envio, e uma falha no envio só vai para o log.
 - `AUTH_REQUIRE_VERIFIED_EMAIL=true` faz o login de um usuário sem `emailVerifiedAt` responder `403` `Email not verified`. Desligado por padrão.
 

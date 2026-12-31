@@ -34,8 +34,10 @@ flowchart TD
     Exists -- "Não" --> End(["Fim: void (controller responde 202)"])
     Exists -- "Sim" --> Send["AccountEmailService.send(PASSWORD_RESET) sem await"] --> End
     Send -.-> Token["generateOpaqueToken: token cru + SHA-256"]
-    Token -.-> Replace["AccountTokenRepository.replace: apaga os não usados do tipo e grava o hash com expiresAt = agora + AUTH_PASSWORD_RESET_TOKEN_TTL"]
-    Replace -.-> Mail["MAILER.send com AUTH_PASSWORD_RESET_URL?token="]
+    Token -.-> Replace["AccountTokenRepository.replace: lock por usuário, lê o e-mail FOR SHARE, apaga os não usados do tipo e grava o hash com expiresAt = agora + AUTH_PASSWORD_RESET_TOKEN_TTL"]
+    Replace -.-> Same{"E-mail do usuário ainda é o mesmo?"}
+    Same -- "Não" --> Skip["Não grava nem envia; log info"]
+    Same -- "Sim" --> Mail["MAILER.send com AUTH_PASSWORD_RESET_URL?token="]
     Mail -.-> Fail{"Falhou?"}
     Fail -- "Sim" --> Log["Log de erro com userId e tipo"]
 ```

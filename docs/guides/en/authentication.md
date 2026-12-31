@@ -142,9 +142,9 @@ Public routes in `AccountController` (`src/auth/interface/controllers`). The lin
 | `POST /api/v1/auth/verify-email` `{ token }` | `204`, or `400` | Sets `emailVerifiedAt` and activates a `PENDING` user; an `INACTIVE` one stays inactive |
 | `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, always the same message | If the user exists and is not verified, sends the `AUTH_EMAIL_VERIFICATION_URL` link, valid for `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (default `12h`) |
 
-- `POST /api/v1/users` sends the verification e-mail to the new user (`users.user.created` → `UserCreatedListener`).
-- Changing the e-mail through `PATCH /api/v1/users/:id` clears `emailVerifiedAt`.
-- `forgot-password`, `reset-password` and `verify-email/resend` accept 5 calls per 15 min per IP (per user when authenticated); then `429` with `Retry-After`.
+- `POST /api/v1/users` sends the verification e-mail to the new user (`users.user.created` → `UserCreatedListener`) without waiting for it.
+- Changing the e-mail through `PATCH /api/v1/users/:id` clears `emailVerifiedAt` and, in the same transaction, deletes the unused reset and verification tokens: a link sent to the old address stops working. A token being issued during the change waits for it (per-user lock and `FOR SHARE`) and is not sent to the old e-mail.
+- `forgot-password`, `reset-password`, `verify-email` and `verify-email/resend` accept 5 calls per 15 min per IP (per user when authenticated); then `429` with `Retry-After`.
 - So the answer does not reveal which e-mails exist, `forgot-password` and the resend do not wait for the e-mail, and a failed send only reaches the log.
 - `AUTH_REQUIRE_VERIFIED_EMAIL=true` makes the login of a user without `emailVerifiedAt` answer `403` `Email not verified`. Off by default.
 
