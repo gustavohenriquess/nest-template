@@ -6,6 +6,7 @@ import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
 import {
   BLACKLIST_REPOSITORY,
+  EXTERNAL_IDENTITY_REPOSITORY,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
   SESSION_REPOSITORY,
@@ -14,6 +15,7 @@ import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/pri
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
+import { PrismaExternalIdentityRepository } from '@/auth/infrastructure/persistence/prisma/prisma-external-identity.repository';
 import { JwtStrategy } from '@/auth/infrastructure/strategies/jwt.strategy';
 import { JwtAccessTokenVerifier } from '@/auth/infrastructure/strategies/jwt-access-token.verifier';
 import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verifier.interface';
@@ -21,6 +23,11 @@ import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.
 import { JwtAccessTokenCodec } from '@/auth/infrastructure/tokens/jwt-access-token.codec';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import { SessionOpenerService } from '@/auth/application/services/session-opener.service';
+import { OidcLoginUseCase } from '@/auth/application/use-cases/oidc-login.use-case';
+import { OidcClientService } from '@/auth/infrastructure/oidc/oidc-client.service';
+import { OidcTransactionCodec } from '@/auth/infrastructure/oidc/oidc-transaction.codec';
+import { OidcController } from '@/auth/interface/controllers/oidc.controller';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
 import { UserDeletedListener } from '@/auth/infrastructure/listeners/user-deleted.listener';
@@ -51,7 +58,7 @@ import {
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, AuthCleanupController],
+  controllers: [AuthController, AuthCleanupController, OidcController],
   providers: [
     // Global guards protect every route by default, so other modules do not
     // import AuthModule. They run in this order, after the AppModule throttler
@@ -63,7 +70,11 @@ import {
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
     { provide: ACCESS_TOKEN_CODEC, useClass: JwtAccessTokenCodec },
     TokenIssuerService,
+    SessionOpenerService,
     LoginUseCase,
+    OidcLoginUseCase,
+    OidcClientService,
+    OidcTransactionCodec,
     RefreshTokenUseCase,
     LogoutUseCase,
     GetSessionsUseCase,
@@ -87,6 +98,10 @@ import {
     {
       provide: SESSION_REPOSITORY,
       useExisting: PrismaSessionRepository,
+    },
+    {
+      provide: EXTERNAL_IDENTITY_REPOSITORY,
+      useClass: PrismaExternalIdentityRepository,
     },
     {
       provide: LOGIN_AUDIT_REPOSITORY,
