@@ -27,19 +27,22 @@ This is a heavy endpoint designed for load balancer readiness probes. It activel
 If you add a new external integration (e.g., Redis), you should create a custom indicator.
 
 1. Create `redis.health-indicator.ts` in `src/health/infrastructure/indicators/`.
-2. Extend `HealthIndicator`.
+2. Inject `HealthIndicatorService` (Terminus 12 removed `HealthIndicator` and `HealthCheckError`) and return `up()` or `down()`; a `down` result makes the check answer 503.
 3. Add it to `health-integrations.service.ts`.
 
 ```typescript
-import { HealthIndicator, HealthIndicatorResult, HealthCheckError } from '@nestjs/terminus';
+import { Injectable } from '@nestjs/common';
+import { HealthIndicatorService, type HealthIndicatorResult } from '@nestjs/terminus';
 
-export class RedisHealthIndicator extends HealthIndicator {
+@Injectable()
+export class RedisHealthIndicator {
+  constructor(private readonly healthIndicatorService: HealthIndicatorService) {}
+
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
+    const indicator = this.healthIndicatorService.check(key);
     const isUp = await pingRedis();
-    const result = this.getStatus(key, isUp);
 
-    if (isUp) return result;
-    throw new HealthCheckError('Redis failed', result);
+    return isUp ? indicator.up() : indicator.down({ message: 'Redis failed' });
   }
 }
 ```

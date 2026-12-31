@@ -74,6 +74,14 @@ describe('HTTP pipeline (e2e)', () => {
     expect(JSON.stringify(res.body).length).toBeGreaterThan(1024);
   });
 
+  it('should keep the /api prefix in meta.path of an unknown route', async () => {
+    const res = await server().get('/api/v1/does-not-exist').expect(404);
+
+    expect((res.body as { meta: { path: string } }).meta.path).toBe(
+      '/api/v1/does-not-exist',
+    );
+  });
+
   it('should listen to SIGTERM and exit after the shutdown hooks', async () => {
     expect(signalListeners).toHaveLength(1);
     const exit = vi

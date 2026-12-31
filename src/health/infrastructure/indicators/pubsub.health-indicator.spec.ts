@@ -6,7 +6,7 @@ import {
   PUBSUB_HEALTH_TIMEOUT_MS,
   PubSubHealthIndicator,
 } from './pubsub.health-indicator';
-import { HealthCheckError } from '@nestjs/terminus';
+import { HealthIndicatorService } from '@nestjs/terminus';
 import { ConfigService } from '@nestjs/config';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 
@@ -29,6 +29,7 @@ describe('PubSubHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PubSubHealthIndicator,
+        HealthIndicatorService,
         {
           provide: getLoggerToken(PubSubHealthIndicator.name),
           useValue: logger,
@@ -57,11 +58,11 @@ describe('PubSubHealthIndicator', () => {
     );
   });
 
-  it('should throw HealthCheckError if listing topics fails', async () => {
+  it('should report down if listing topics fails', async () => {
     pubSubMock.checkConnection.mockRejectedValue(new Error('Auth failed'));
-    await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('pubsub')).resolves.toMatchObject({
+      pubsub: { status: 'down' },
+    });
     expect(logger.error).toHaveBeenCalledWith(
       { err: expect.any(Error) as unknown },
       expect.any(String),
@@ -73,12 +74,10 @@ describe('PubSubHealthIndicator', () => {
     try {
       pubSubMock.checkConnection.mockReturnValue(new Promise(() => {}));
       const check = indicator.isHealthy('pubsub');
-      const assertion = expect(check).rejects.toMatchObject({
-        causes: {
-          pubsub: {
-            status: 'down',
-            message: `PubSub did not answer within ${PUBSUB_HEALTH_TIMEOUT_MS} ms`,
-          },
+      const assertion = expect(check).resolves.toEqual({
+        pubsub: {
+          status: 'down',
+          message: `PubSub did not answer within ${PUBSUB_HEALTH_TIMEOUT_MS} ms`,
         },
       });
       await vi.advanceTimersByTimeAsync(PUBSUB_HEALTH_TIMEOUT_MS);
@@ -90,9 +89,9 @@ describe('PubSubHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     pubSubMock.checkConnection.mockRejectedValue('String error');
-    await expect(indicator.isHealthy('pubsub')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('pubsub')).resolves.toMatchObject({
+      pubsub: { status: 'down' },
+    });
   });
 
   it('should report down when PubSub is disabled (service is null)', async () => {
@@ -100,9 +99,10 @@ describe('PubSubHealthIndicator', () => {
       null,
       logger as unknown as PinoLogger,
       configService,
+      new HealthIndicatorService(),
     );
-    await expect(disabled.isHealthy('pubsub')).rejects.toMatchObject({
-      causes: { pubsub: { status: 'down', message: 'PubSub is disabled' } },
+    await expect(disabled.isHealthy('pubsub')).resolves.toEqual({
+      pubsub: { status: 'down', message: 'PubSub is disabled' },
     });
   });
 });

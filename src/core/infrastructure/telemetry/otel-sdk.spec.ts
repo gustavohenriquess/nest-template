@@ -46,7 +46,11 @@ describe('createOtelLifecycle', () => {
     };
     return {
       sdk,
-      deps: { buildSdk: vi.fn(() => sdk), startHostMetrics: vi.fn() },
+      deps: {
+        registerEsmHooks: vi.fn(),
+        buildSdk: vi.fn(() => sdk),
+        startHostMetrics: vi.fn(),
+      },
     };
   };
 
@@ -57,6 +61,7 @@ describe('createOtelLifecycle', () => {
     otel.start();
     await otel.shutdown();
 
+    expect(deps.registerEsmHooks).not.toHaveBeenCalled();
     expect(deps.buildSdk).not.toHaveBeenCalled();
     expect(deps.startHostMetrics).not.toHaveBeenCalled();
   });
@@ -65,7 +70,9 @@ describe('createOtelLifecycle', () => {
     const { sdk, deps } = fakeDeps();
 
     const otel = createOtelLifecycle(true, 'http://collector:4318', deps);
-    // Built before start, so the instrumentations patch modules loaded later
+    // Hooks registered and SDK built before start, so the instrumentations
+    // patch modules loaded later
+    expect(deps.registerEsmHooks).toHaveBeenCalledTimes(1);
     expect(deps.buildSdk).toHaveBeenCalledWith('http://collector:4318');
     expect(sdk.start).not.toHaveBeenCalled();
 

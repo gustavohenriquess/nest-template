@@ -1,4 +1,9 @@
-import { HttpException, HttpStatus, type ArgumentsHost } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  type ArgumentsHost,
+} from '@nestjs/common';
 import { type Request, type Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { type PinoLogger } from 'nestjs-pino';
@@ -41,6 +46,7 @@ describe('GlobalExceptionFilter', () => {
     mockRequest = {
       method: 'GET',
       url: '/test',
+      originalUrl: '/test',
     };
     mockArgumentsHost = {
       switchToHttp: () => ({
@@ -382,6 +388,30 @@ describe('GlobalExceptionFilter', () => {
           filters: { foo: 'bar' },
         }) as unknown,
       }) as unknown,
+    );
+  });
+
+  it('should report the original URL, not the one a mounted router rewrote', () => {
+    const logWarn = vi.spyOn(mockLogger, 'warn');
+    // A router mounted on a prefix strips it from request.url
+    mockRequest = {
+      method: 'GET',
+      url: '/v1/nope',
+      originalUrl: '/api/v1/nope',
+    };
+
+    filter.catch(
+      new NotFoundException('Cannot GET /api/v1/nope'),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ path: '/api/v1/nope' }) as unknown,
+      }) as unknown,
+    );
+    expect(logWarn).toHaveBeenCalledWith(
+      'GET /api/v1/nope 404 - Cannot GET /api/v1/nope',
     );
   });
 });

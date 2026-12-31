@@ -815,7 +815,7 @@ describe('AuthController (e2e)', () => {
         .spyOn(configService, 'get')
         .mockImplementation((key: string) => {
           if (key === 'AUTH_MAX_ACTIVE_SESSIONS') return 2;
-          return originalGet(key);
+          return originalGet<unknown>(key);
         });
 
       try {

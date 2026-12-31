@@ -15,6 +15,7 @@ We replaced the default NestJS logger with **Pino**.
 Tracing allows us to see the entire lifecycle of a request as it travels through controllers, services, and databases.
 - The `src/tracing.ts` file initializes the **NodeSDK**.
 - It automatically tracks HTTP requests (Express) and Database queries (Prisma).
+- NestJS 12 ships `@nestjs/core` and `@nestjs/platform-express` as ESM, which the Express and Nest instrumentations only patch through the `import-in-the-middle` loader hooks. `src/tracing.ts` registers them (synchronous `module.registerHooks`, which also covers `require()` of ESM) before Nest loads, so it must stay the first import after `./load-env` in `main.ts`. `test/otel-instrumentation.e2e-spec.ts` fails if the Express or Nest spans lose `http.route`.
 - **Correlation IDs**: Every incoming request gets a unique trace ID. This ID is automatically injected into the JSON Logs. If an error occurs, you can take the ID from the log and search for it in **Jaeger** to see the exact execution path that failed.
 
 ### 3. Application & Host Metrics (Prometheus + Grafana)

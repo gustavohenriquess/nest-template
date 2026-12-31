@@ -1,5 +1,5 @@
 # Stage 1: Development
-FROM node:24-alpine AS development
+FROM node:26-alpine AS development
 
 WORKDIR /app
 
@@ -14,7 +14,7 @@ RUN npm ci
 COPY . .
 
 # Stage 2: Builder
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 COPY --from=development /app ./
@@ -34,7 +34,7 @@ RUN npm prune --omit=dev
 # rolling out a new production image; see docs/guides/en/prisma-database.md
 # Only the prisma CLI and dotenv (read by prisma.config.ts), at the versions in
 # package-lock.json and with the same overrides, instead of every dependency
-FROM node:24-alpine AS migrate-deps
+FROM node:26-alpine AS migrate-deps
 
 WORKDIR /deps
 
@@ -48,7 +48,7 @@ RUN node -e "const lock = require('./package-lock.json').packages; \
   && rm package-lock.json \
   && npm install --omit=dev --no-audit --no-fund
 
-FROM node:24-alpine AS migrate
+FROM node:26-alpine AS migrate
 
 ENV NODE_ENV=production
 
@@ -63,7 +63,7 @@ USER node
 CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 
 # Stage 4: Production (default target: keep it the last stage)
-FROM node:24-alpine AS production
+FROM node:26-alpine AS production
 
 # Setar modo de produção 
 ENV NODE_ENV=production

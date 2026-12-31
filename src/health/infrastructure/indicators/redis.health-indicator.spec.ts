@@ -1,7 +1,7 @@
 import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
-import { HealthCheckError } from '@nestjs/terminus';
+import { HealthIndicatorService } from '@nestjs/terminus';
 import { RedisHealthIndicator } from './redis.health-indicator';
 import { CacheService } from '@/core/cache/cache.service';
 
@@ -25,6 +25,7 @@ describe('RedisHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RedisHealthIndicator,
+        HealthIndicatorService,
         {
           provide: getLoggerToken(RedisHealthIndicator.name),
           useValue: logger,
@@ -36,12 +37,12 @@ describe('RedisHealthIndicator', () => {
     indicator = module.get<RedisHealthIndicator>(RedisHealthIndicator);
   });
 
-  it('should throw HealthCheckError if client is undefined', async () => {
+  it('should report down if client is undefined', async () => {
     (mockCacheService.getClient as Mock).mockReturnValue(undefined);
 
-    await expect(indicator.isHealthy('redis')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('redis')).resolves.toMatchObject({
+      redis: { status: 'down' },
+    });
   });
 
   it('should return healthy if ping returns PONG', async () => {
@@ -51,20 +52,20 @@ describe('RedisHealthIndicator', () => {
     expect(result).toEqual({ redis: { status: 'up' } });
   });
 
-  it('should throw HealthCheckError if ping returns something else', async () => {
+  it('should report down if ping returns something else', async () => {
     mockClient.ping.mockResolvedValue('PONG_FAIL');
 
-    await expect(indicator.isHealthy('redis')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('redis')).resolves.toMatchObject({
+      redis: { status: 'down' },
+    });
   });
 
-  it('should throw HealthCheckError if ping rejects', async () => {
+  it('should report down if ping rejects', async () => {
     const cause = new Error('Connection lost');
     mockClient.ping.mockRejectedValue(cause);
 
-    await expect(indicator.isHealthy('redis')).rejects.toMatchObject({
-      causes: { redis: { status: 'down', message: 'Connection lost' } },
+    await expect(indicator.isHealthy('redis')).resolves.toEqual({
+      redis: { status: 'down', message: 'Connection lost' },
     });
     expect(logger.error).toHaveBeenCalledWith(
       { err: cause },
@@ -75,8 +76,8 @@ describe('RedisHealthIndicator', () => {
   it('should handle non-error rejections', async () => {
     mockClient.ping.mockRejectedValue('String error');
 
-    await expect(indicator.isHealthy('redis')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('redis')).resolves.toMatchObject({
+      redis: { status: 'down' },
+    });
   });
 });

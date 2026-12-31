@@ -12,6 +12,7 @@ import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
+import { register as registerEsmHooks } from 'import-in-the-middle/register-hooks.mjs';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
@@ -31,6 +32,13 @@ export class BaggageSpanProcessor implements SpanProcessor {
   async shutdown(): Promise<void> {}
   async forceFlush(): Promise<void> {}
 }
+
+export const createInstrumentations = () => [
+  new HttpInstrumentation(),
+  new ExpressInstrumentation(),
+  new NestInstrumentation(),
+  new PrismaInstrumentation(),
+];
 
 export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
   const traceExporter = new OTLPTraceExporter({
@@ -52,12 +60,7 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
       new BaggageSpanProcessor(),
     ],
     metricReaders: [metricReader],
-    instrumentations: [
-      new HttpInstrumentation(),
-      new ExpressInstrumentation(),
-      new NestInstrumentation(),
-      new PrismaInstrumentation(),
-    ],
+    instrumentations: createInstrumentations(),
   });
 };
 
@@ -72,6 +75,7 @@ export interface OtelLifecycle {
 }
 
 interface OtelDeps {
+  registerEsmHooks: () => void;
   buildSdk: (otlpEndpoint: string) => Pick<NodeSDK, 'start' | 'shutdown'>;
   startHostMetrics: () => void;
 }
@@ -84,8 +88,18 @@ interface OtelDeps {
 export function createOtelLifecycle(
   enabled: boolean,
   otlpEndpoint: string | undefined,
-  deps: OtelDeps = { buildSdk: createOtelSDK, startHostMetrics },
+  deps: OtelDeps = {
+    registerEsmHooks,
+    buildSdk: createOtelSDK,
+    startHostMetrics,
+  },
 ): OtelLifecycle {
+  // @nestjs/core, @nestjs/platform-express (ESM since NestJS 12) and the
+  // express they import are not loaded through require(), so the express and
+  // Nest instrumentations only see them through the import-in-the-middle
+  // loader hooks. Synchronous hooks (module.registerHooks) also cover the
+  // require(esm) of this CommonJS build, and must be in place before Nest loads.
+  if (enabled) deps.registerEsmHooks();
   const sdk = enabled
     ? deps.buildSdk(otlpEndpoint || DEFAULT_OTLP_ENDPOINT)
     : undefined;

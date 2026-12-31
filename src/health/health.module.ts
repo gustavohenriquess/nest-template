@@ -5,6 +5,7 @@ import { PrismaHealthIndicator } from './infrastructure/indicators/prisma.health
 import { PubSubHealthIndicator } from './infrastructure/indicators/pubsub.health-indicator';
 import { BigQueryHealthIndicator } from './infrastructure/indicators/bigquery.health-indicator';
 import { StorageHealthIndicator } from './infrastructure/indicators/storage.health-indicator';
+import { MemoryHealthIndicator } from './infrastructure/indicators/memory.health-indicator';
 import { RedisHealthIndicator } from './infrastructure/indicators/redis.health-indicator';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
@@ -17,6 +18,7 @@ import { gcpServiceProvider } from './infrastructure/providers/gcp-service.provi
   imports: [TerminusModule],
   controllers: [HealthController],
   providers: [
+    MemoryHealthIndicator,
     PrismaHealthIndicator,
     PubSubHealthIndicator,
     BigQueryHealthIndicator,

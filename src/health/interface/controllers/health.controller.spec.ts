@@ -1,13 +1,15 @@
 import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
-  MemoryHealthIndicator,
   type HealthCheckResult,
+  type HealthIndicatorFunction,
 } from '@nestjs/terminus';
+import { MemoryHealthIndicator } from '@/health/infrastructure/indicators/memory.health-indicator';
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
@@ -17,6 +19,7 @@ describe('HealthController', () => {
   let controller: HealthController;
   let health: Mocked<HealthCheckService>;
   let integrations: Mocked<HealthIntegrations>;
+  let moduleRef: TestingModule;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -38,6 +41,7 @@ describe('HealthController', () => {
       ],
     }).compile();
 
+    moduleRef = module;
     controller = module.get(HealthController);
     health = module.get(HealthCheckService);
     integrations = module.get(HEALTH_INTEGRATIONS);
@@ -50,10 +54,12 @@ describe('HealthController', () => {
   describe('checkHealth', () => {
     it('should call health.check with memory indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
-      health.check.mockImplementation(async (fns: Array<() => unknown>) => {
-        for (const fn of fns) await fn();
-        return mockResult;
-      });
+      health.check.mockImplementation(
+        async (fns: HealthIndicatorFunction[]) => {
+          for (const fn of fns) await (fn as () => unknown)();
+          return mockResult;
+        },
+      );
 
       const result = await controller.checkHealth();
 
@@ -74,10 +80,12 @@ describe('HealthController', () => {
         integrations,
         config,
       );
-      health.check.mockImplementation(async (fns: Array<() => unknown>) => {
-        for (const fn of fns) await fn();
-        return { status: 'ok', details: {} } as HealthCheckResult;
-      });
+      health.check.mockImplementation(
+        async (fns: HealthIndicatorFunction[]) => {
+          for (const fn of fns) await (fn as () => unknown)();
+          return { status: 'ok', details: {} } as HealthCheckResult;
+        },
+      );
 
       await configured.checkHealth();
 
@@ -112,6 +120,41 @@ describe('HealthController', () => {
 
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(health.check).toHaveBeenCalledWith(mockIndicators);
+    });
+  });
+
+  describe('OpenAPI', () => {
+    // @HealthCheck() would document the bare Terminus result, but the
+    // response goes out in the { meta, data } / { meta, error } envelope
+    it('documents the response envelope, not the Terminus result', async () => {
+      const app = moduleRef.createNestApplication({ logger: false });
+      await app.init();
+      const document = SwaggerModule.createDocument(
+        app,
+        new DocumentBuilder().build(),
+      );
+      await app.close();
+
+      for (const path of ['/health', '/health/integrations']) {
+        const { responses } = document.paths[path].get!;
+        expect(responses['200']).toMatchObject({
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/BaseResponseDto' },
+            },
+          },
+        });
+        expect(responses['503']).toMatchObject({
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ErrorResponseDto' },
+            },
+          },
+        });
+      }
+      expect(Object.keys(document.components!.schemas!)).not.toContain(
+        'TerminusHealthCheckResult',
+      );
     });
   });
 });

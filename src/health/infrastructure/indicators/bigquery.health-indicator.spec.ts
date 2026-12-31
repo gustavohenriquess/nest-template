@@ -2,7 +2,7 @@ import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { BigQueryHealthIndicator } from './bigquery.health-indicator';
-import { HealthCheckError } from '@nestjs/terminus';
+import { HealthIndicatorService } from '@nestjs/terminus';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 
 describe('BigQueryHealthIndicator', () => {
@@ -19,6 +19,7 @@ describe('BigQueryHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BigQueryHealthIndicator,
+        HealthIndicatorService,
         {
           provide: getLoggerToken(BigQueryHealthIndicator.name),
           useValue: logger,
@@ -36,11 +37,11 @@ describe('BigQueryHealthIndicator', () => {
     expect(result).toEqual({ bigquery: { status: 'up' } });
   });
 
-  it('should throw HealthCheckError if query fails', async () => {
+  it('should report down if query fails', async () => {
     bqMock.query.mockRejectedValue(new Error('Query failed'));
-    await expect(indicator.isHealthy('bigquery')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('bigquery')).resolves.toMatchObject({
+      bigquery: { status: 'down' },
+    });
     expect(logger.error).toHaveBeenCalledWith(
       { err: expect.any(Error) as unknown },
       expect.any(String),
@@ -49,18 +50,19 @@ describe('BigQueryHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     bqMock.query.mockRejectedValue('String error');
-    await expect(indicator.isHealthy('bigquery')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('bigquery')).resolves.toMatchObject({
+      bigquery: { status: 'down' },
+    });
   });
 
   it('should report down when BigQuery is disabled (service is null)', async () => {
     const disabled = new BigQueryHealthIndicator(
       null,
       logger as unknown as PinoLogger,
+      new HealthIndicatorService(),
     );
-    await expect(disabled.isHealthy('bigquery')).rejects.toMatchObject({
-      causes: { bigquery: { status: 'down', message: 'BigQuery is disabled' } },
+    await expect(disabled.isHealthy('bigquery')).resolves.toEqual({
+      bigquery: { status: 'down', message: 'BigQuery is disabled' },
     });
   });
 });
