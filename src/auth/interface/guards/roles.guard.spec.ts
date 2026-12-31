@@ -92,6 +92,21 @@ describe('RolesGuard', () => {
     expect(() => guard.canActivate(mockContext)).toThrow(ForbiddenException);
   });
 
+  // D-02: a user created by a social login has no roles
+  it('should deny a user with an empty role list', () => {
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+
+    const mockContext = {
+      getHandler: vi.fn(),
+      getClass: vi.fn(),
+      switchToHttp: () => ({
+        getRequest: () => ({ user: { sub: '123', roles: [] } }),
+      }),
+    } as unknown as ExecutionContext;
+
+    expect(() => guard.canActivate(mockContext)).toThrow(ForbiddenException);
+  });
+
   it('should allow access if user has the required role', () => {
     vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue([
       'ADMIN',

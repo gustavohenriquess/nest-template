@@ -94,6 +94,14 @@ describe('PermissionsGuard', () => {
       );
     });
 
+    // D-02: a user created by a social login has no permissions
+    it('should deny a user with an empty permission list', () => {
+      reflector.getAllAndOverride.mockReturnValue(['users:read']);
+      mockRequest.user = { sub: '123', roles: [], permissions: [] };
+
+      expect(() => guard.canActivate(mockContext)).toThrow(ForbiddenException);
+    });
+
     it('should return true if user has all required permissions', () => {
       reflector.getAllAndOverride.mockReturnValue(['read:data', 'write:data']);
       mockRequest.user = {

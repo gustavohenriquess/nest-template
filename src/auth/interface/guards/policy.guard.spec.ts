@@ -58,6 +58,28 @@ describe('PolicyGuard', () => {
       expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
     });
 
+    // D-02: a user created by a social login has no roles or permissions
+    it.each([
+      ['empty lists', { roles: [], permissions: [] }],
+      ['null lists', { roles: null, permissions: null }],
+    ])('should deny a user with %s', (_case, user) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) =>
+        key === ROLES_KEY ? ['ADMIN'] : ['users:read'],
+      );
+
+      expect(() => guard.canActivate(mockRequest(user))).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should let a user without roles through a route that only needs authentication', () => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
+
+      expect(
+        guard.canActivate(mockRequest({ roles: [], permissions: [] })),
+      ).toBe(true);
+    });
+
     it('should allow access if user has required role (OR logic)', () => {
       vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
         if (key === ROLES_KEY) return ['ADMIN'];
