@@ -6,6 +6,16 @@ export const OIDC_PROVIDERS = [
 ] as const;
 export type OidcProviderKey = (typeof OIDC_PROVIDERS)[number];
 
+/**
+ * Providers that vouch for the e-mail (email_verified). An account whose only
+ * identities come from the others (Entra ID) never proved its e-mail.
+ */
+export const EMAIL_VOUCHING_PROVIDERS: readonly string[] = [
+  'google',
+  'google-workspace',
+  'apple',
+];
+
 /** Every login method, in the order GET /auth/providers lists them. */
 export const LOGIN_METHODS = ['password', ...OIDC_PROVIDERS] as const;
 export type LoginMethod = (typeof LOGIN_METHODS)[number];

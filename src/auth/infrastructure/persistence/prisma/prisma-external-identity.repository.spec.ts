@@ -5,7 +5,11 @@ import { PrismaExternalIdentityRepository } from './prisma-external-identity.rep
 
 describe('PrismaExternalIdentityRepository', () => {
   const prisma = {
-    externalIdentity: { findFirst: vi.fn(), create: vi.fn() },
+    externalIdentity: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+    },
   };
   const repository = new PrismaExternalIdentityRepository(
     prisma as unknown as PrismaService,
@@ -41,6 +45,22 @@ describe('PrismaExternalIdentityRepository', () => {
     prisma.externalIdentity.findFirst.mockResolvedValueOnce(null);
 
     await expect(repository.findUserId('google', 'x')).resolves.toBeNull();
+  });
+
+  it('should list the providers of a user', async () => {
+    prisma.externalIdentity.findMany.mockResolvedValueOnce([
+      { provider: 'google' },
+      { provider: 'microsoft' },
+    ]);
+
+    await expect(repository.findProviders('user-1')).resolves.toEqual([
+      'google',
+      'microsoft',
+    ]);
+    expect(prisma.externalIdentity.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+      select: { provider: true },
+    });
   });
 
   it('should link an identity to a user', async () => {

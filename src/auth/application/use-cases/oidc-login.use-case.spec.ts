@@ -14,9 +14,9 @@ import {
 } from '@/auth/domain/oidc';
 import { OidcLoginUseCase } from './oidc-login.use-case';
 
-const user = (id: string, status = UserStatus.ACTIVE) =>
+const user = (id: string, status = UserStatus.ACTIVE, password?: string) =>
   User.create(
-    { name: 'Ana', email: 'ana@example.com', status },
+    { name: 'Ana', email: 'ana@example.com', status, password },
     new UniqueEntityId(id),
   );
 
@@ -61,7 +61,11 @@ describe('OidcLoginUseCase', () => {
     );
 
   beforeEach(() => {
-    identities = { findUserId: vi.fn(), link: vi.fn() };
+    identities = {
+      findUserId: vi.fn(),
+      findProviders: vi.fn().mockResolvedValue([]),
+      link: vi.fn(),
+    };
     userReader = { findForLogin: vi.fn(), findForRefresh: vi.fn() };
     provisioner = { createWithExternalIdentity: vi.fn() };
     sessionOpener = { open: vi.fn().mockResolvedValue(tokens) };
@@ -93,7 +97,7 @@ describe('OidcLoginUseCase', () => {
   });
 
   it('should link a first login to the user with the same verified e-mail', async () => {
-    const existing = user('user-2');
+    const existing = user('user-2', UserStatus.ACTIVE, 'hash');
     identities.findUserId.mockResolvedValue(null);
     userReader.findForLogin.mockResolvedValue(existing);
 
@@ -102,6 +106,40 @@ describe('OidcLoginUseCase', () => {
     expect(userReader.findForLogin).toHaveBeenCalledWith('ana@example.com');
     expect(identities.link).toHaveBeenCalledWith('user-2', identityData);
     expect(sessionOpener.open).toHaveBeenCalledWith(existing, undefined);
+  });
+
+  it('should link to an account without password that a vouching provider created', async () => {
+    identities.findUserId.mockResolvedValue(null);
+    userReader.findForLogin.mockResolvedValue(user('user-10'));
+    identities.findProviders.mockResolvedValue(['microsoft', 'apple']);
+
+    await useCase.execute(identity());
+
+    expect(identities.findProviders).toHaveBeenCalledWith('user-10');
+    expect(identities.link).toHaveBeenCalledWith('user-10', identityData);
+  });
+
+  it('should link to an account without password nor identities, as one an admin created', async () => {
+    identities.findUserId.mockResolvedValue(null);
+    userReader.findForLogin.mockResolvedValue(user('user-12'));
+
+    await useCase.execute(identity());
+
+    expect(identities.link).toHaveBeenCalledWith('user-12', identityData);
+  });
+
+  // Pre-account takeover through Entra ID, whose e-mail is never verified
+  it('should not hand the verified login to an account only Entra ID created', async () => {
+    identities.findUserId.mockResolvedValue(null);
+    userReader.findForLogin.mockResolvedValue(user('user-11'));
+    identities.findProviders.mockResolvedValue(['microsoft']);
+
+    expect(await reasonOf(useCase.execute(identity()))).toEqual([
+      'account_not_found',
+      null,
+    ]);
+    expect(identities.link).not.toHaveBeenCalled();
+    expect(sessionOpener.open).not.toHaveBeenCalled();
   });
 
   it('should treat an identity whose user is gone as unknown', async () => {
@@ -189,7 +227,9 @@ describe('OidcLoginUseCase', () => {
 
   it('should refuse with account_not_found when the e-mail or provider is taken by an account it may not join', async () => {
     identities.findUserId.mockResolvedValue(null);
-    userReader.findForLogin.mockResolvedValue(user('user-7'));
+    userReader.findForLogin.mockResolvedValue(
+      user('user-7', UserStatus.ACTIVE, 'hash'),
+    );
     identities.link.mockRejectedValue(new ConflictError('taken'));
 
     expect(await reasonOf(useCase.execute(identity()))).toEqual([

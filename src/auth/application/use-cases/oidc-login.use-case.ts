@@ -10,6 +10,7 @@ import {
   type ExternalIdentityRepository,
 } from '@/auth/domain/repositories';
 import {
+  EMAIL_VOUCHING_PROVIDERS,
   OidcLoginError,
   type VerifiedExternalIdentity,
 } from '@/auth/domain/oidc';
@@ -81,6 +82,7 @@ export class OidcLoginUseCase {
       ) {
         const existing = await this.userReader.findForLogin(email);
         if (existing) {
+          await this.assertEmailProven(existing);
           await this.identities.link(existing.id.toString(), data);
           return existing;
         }
@@ -97,6 +99,22 @@ export class OidcLoginUseCase {
       const winner = await this.findByIdentity(identity);
       if (winner) return winner;
       throw new OidcLoginError('account_not_found');
+    }
+  }
+
+  // Pre-account takeover: an account created by Entra ID (no password, the
+  // e-mail never verified) must not receive the verified login of the real
+  // owner of that e-mail. Not joinable: no password and only identities of
+  // providers that do not vouch for the e-mail. One created another way (an
+  // admin, a seed) has no identity and stays joinable
+  private async assertEmailProven(user: User): Promise<void> {
+    if (user.password) return;
+    const providers = await this.identities.findProviders(user.id.toString());
+    if (
+      providers.length > 0 &&
+      !providers.some((p) => EMAIL_VOUCHING_PROVIDERS.includes(p))
+    ) {
+      throw new ConflictError('The account never proved its e-mail');
     }
   }
 
