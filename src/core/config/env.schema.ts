@@ -95,9 +95,8 @@ const envObjectSchema = z.object({
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
-  // Password policy (NIST SP 800-63B): length counted in code points. 15 is
-  // the minimum for a password used as the only factor; 8 only with MFA
-  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(15),
+  // Password policy (NIST SP 800-63B): length counted in code points
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
   PASSWORD_MAX_LENGTH: z.coerce.number().int().min(8).max(1024).default(64),
   // Refuse passwords found in Have I Been Pwned (only the first 5 hex chars
   // of the SHA-1 leave the process). FAIL_OPEN accepts the password when the

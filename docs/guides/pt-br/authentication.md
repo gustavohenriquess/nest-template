@@ -131,7 +131,7 @@ Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para ro
 
 Toda definição de senha passa pela mesma `PasswordPolicy` (`src/users/application/services/password-policy.ts`): criação de usuário (`POST /api/v1/users`), troca de senha (`PATCH /api/v1/users/:id` com `password`) e qualquer fluxo novo que defina senha (o reset injeta a `PasswordPolicy`, exportada pelo `UsersModule`, e chama `assertAcceptable(senha, { email, name })` antes do hash). As regras seguem o NIST SP 800-63B:
 
-- tamanho entre `PASSWORD_MIN_LENGTH` (padrão `15`, o mínimo para senha como fator único; `8` só com MFA) e `PASSWORD_MAX_LENGTH` (padrão `64`), contado em code points Unicode (um emoji vale 1);
+- tamanho entre `PASSWORD_MIN_LENGTH` (padrão `8`; o NIST rev. 4 pede `15` quando a senha é o único fator, ajuste se for o caso) e `PASSWORD_MAX_LENGTH` (padrão `64`), contado em code points Unicode (um emoji vale 1);
 - sem regra de composição (maiúscula, dígito, símbolo); espaços valem;
 - não pode ser igual, sem diferenciar maiúsculas e ignorando espaços nas pontas, ao e-mail, à parte antes do `@` ou ao nome; na troca vale o nome/e-mail que o usuário terá depois do `PATCH`;
 - não pode aparecer no Have I Been Pwned (Pwned Passwords).
@@ -140,13 +140,13 @@ A consulta ao HIBP usa k-anonymity: o SHA-1 da senha é calculado localmente, s�
 
 | Variável | Padrão | Efeito |
 |---|---|---|
-| `PASSWORD_MIN_LENGTH` | `15` | 8 a 64 |
+| `PASSWORD_MIN_LENGTH` | `8` | 8 a 64 |
 | `PASSWORD_MAX_LENGTH` | `64` | até 1024; não pode ser menor que o mínimo |
 | `PASSWORD_BREACH_CHECK_ENABLED` | `true` | `false` não faz nenhuma chamada de rede |
 | `PASSWORD_BREACH_CHECK_TIMEOUT_MS` | `1500` | prazo da chamada ao HIBP |
 | `PASSWORD_BREACH_CHECK_FAIL_OPEN` | `true` | HIBP fora, lento ou com resposta não-2xx: `true` aceita a senha e loga `warn` (sem senha, hash nem prefixo); `false` responde `503` |
 
-Erros: `400` com `APP-300` e uma mensagem por regra (`Password must be at least 15 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; a contagem de vazamentos nunca é revelada). Com fail-closed, `503` `APP-004` (`Password breach check unavailable; try again later`). A política vale só quando uma senha é definida: senhas antigas continuam entrando no login. O seed (`prisma/seed.ts`) não passa por ela. Os testes nunca chamam o HIBP real (`test/.env.e2e` e `vitest.setup.ts` desligam a checagem; `test/password-policy.e2e-spec.ts` substitui o `fetch`).
+Erros: `400` com `APP-300` e uma mensagem por regra (`Password must be at least 8 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; a contagem de vazamentos nunca é revelada). Com fail-closed, `503` `APP-004` (`Password breach check unavailable; try again later`). A política vale só quando uma senha é definida: senhas antigas continuam entrando no login. O seed (`prisma/seed.ts`) não passa por ela. Os testes nunca chamam o HIBP real (`test/.env.e2e` e `vitest.setup.ts` desligam a checagem; `test/password-policy.e2e-spec.ts` substitui o `fetch`).
 
 ## Revogação de Sessões ao Trocar Credenciais
 

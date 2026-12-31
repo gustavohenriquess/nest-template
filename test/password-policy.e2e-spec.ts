@@ -93,11 +93,7 @@ describe('Password policy (e2e)', () => {
   });
 
   it.each([
-    [
-      'shorter than 15',
-      'a'.repeat(14),
-      'Password must be at least 15 characters',
-    ],
+    ['shorter than 8', 'a'.repeat(7), 'Password must be at least 8 characters'],
     [
       'longer than 64',
       'a'.repeat(65),

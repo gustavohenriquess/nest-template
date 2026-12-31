@@ -66,7 +66,7 @@ describe('envSchema', () => {
 
   it('should default the password policy to NIST lengths and the breach check on, failing open', () => {
     expect(validate(validConfig)).toMatchObject({
-      PASSWORD_MIN_LENGTH: 15,
+      PASSWORD_MIN_LENGTH: 8,
       PASSWORD_MAX_LENGTH: 64,
       PASSWORD_BREACH_CHECK_ENABLED: true,
       PASSWORD_BREACH_CHECK_FAIL_OPEN: true,
@@ -75,14 +75,14 @@ describe('envSchema', () => {
     expect(
       validate({
         ...validConfig,
-        PASSWORD_MIN_LENGTH: '8',
+        PASSWORD_MIN_LENGTH: '15',
         PASSWORD_MAX_LENGTH: '128',
         PASSWORD_BREACH_CHECK_ENABLED: 'false',
         PASSWORD_BREACH_CHECK_FAIL_OPEN: 'false',
         PASSWORD_BREACH_CHECK_TIMEOUT_MS: '500',
       }),
     ).toMatchObject({
-      PASSWORD_MIN_LENGTH: 8,
+      PASSWORD_MIN_LENGTH: 15,
       PASSWORD_MAX_LENGTH: 128,
       PASSWORD_BREACH_CHECK_ENABLED: false,
       PASSWORD_BREACH_CHECK_FAIL_OPEN: false,

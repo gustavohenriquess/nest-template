@@ -36,7 +36,7 @@ export class CreateUserDto {
 
   @ApiProperty({
     description:
-      'Password: 15 to 64 characters by default (PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH), no composition rules, not your email or name, not found in a known data breach',
+      'Password: 8 to 64 characters by default (PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH), no composition rules, not your email or name, not found in a known data breach',
     example: 'correct horse battery staple',
   })
   password!: string;

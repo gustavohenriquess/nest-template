@@ -69,7 +69,7 @@ describe('UsersController (e2e)', () => {
       .send({
         name: 'John Doe',
         email: 'john@example.com',
-        password: 'Password123-long!',
+        password: 'Password123!',
       })
       .expect(201);
 
@@ -108,7 +108,7 @@ describe('UsersController (e2e)', () => {
       .send({
         name: 'Jane Doe',
         email: 'jane@example.com',
-        password: 'Password123-long!',
+        password: 'Password123!',
         avatarUrl: 'https://example.com/jane.png',
         status: 'ACTIVE',
       })
@@ -253,7 +253,7 @@ describe('UsersController (e2e)', () => {
       .send({
         name: 'John Doe',
         email: 'john@example.com',
-        password: 'Password123-long!',
+        password: 'Password123!',
       })
       .expect(409);
   });
@@ -266,7 +266,7 @@ describe('UsersController (e2e)', () => {
         .send({
           name: 'Race',
           email: 'race@example.com',
-          password: 'Password123-long!',
+          password: 'Password123!',
         });
 
     const responses = await Promise.all([create(), create(), create()]);
@@ -284,7 +284,7 @@ describe('UsersController (e2e)', () => {
   });
 
   it('/api/v1/users/:id (DELETE) - should revoke sessions, refresh tokens and access tokens', async () => {
-    const password = 'Password123-long!';
+    const password = 'Password123!';
     const user = await prismaService.user.create({
       data: {
         name: 'John Doe',
@@ -333,7 +333,7 @@ describe('UsersController (e2e)', () => {
   });
 
   it('/api/v1/users (GET) - should return 403 for a user without the ADMIN role', async () => {
-    const password = 'Password123-long!';
+    const password = 'Password123!';
     await prismaService.user.create({
       data: {
         name: 'Basic User',

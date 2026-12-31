@@ -52,9 +52,9 @@ Enviadas ao coordenador antes de codar; ele encerrou sem responder, então valem
 
 | # | Decisão | Padrão proposto | Motivo |
 | --- | --- | --- | --- |
-| D1 | Mínimo | 15 | NIST 800-63B rev. 4: senha como fator único SHALL ter ≥ 15; 8 só com MFA, e o projeto não tem MFA |
+| D1 | Mínimo | 8 (decidido pelo usuário; proposta era 15) | O NIST rev. 4 pede 15 quando a senha é o único fator; ajustável por env |
 | D2 | Máximo | 64 | NIST pede permitir ≥ 64; limita custo do argon2 |
-| D3 | Min/max configuráveis por env? | Sim: `PASSWORD_MIN_LENGTH` (8–64, padrão 15), `PASSWORD_MAX_LENGTH` (≥ min, ≤ 1024, padrão 64) | Quem tiver MFA pode descer para 8 |
+| D3 | Min/max configuráveis por env? | Sim: `PASSWORD_MIN_LENGTH` (8–64, padrão 8), `PASSWORD_MAX_LENGTH` (≥ min, ≤ 1024, padrão 64) | Quem não tiver MFA pode subir para 15 |
 | D4 | HIBP liga/desliga | `PASSWORD_BREACH_CHECK_ENABLED`, padrão `true`; `.env.example`, testes e compose de teste com `false` | Seguro por padrão |
 | D5 | HIBP fora | `PASSWORD_BREACH_CHECK_FAIL_OPEN`, padrão `true` (aceita e loga `warn`) | Cadastro e reset não param por terceiro fora; o resto da política continua valendo |
 | D6 | Timeout | `PASSWORD_BREACH_CHECK_TIMEOUT_MS`, padrão `1500` | Curto, dentro da latência de um cadastro |
