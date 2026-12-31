@@ -209,4 +209,28 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
 
     expect(appSpans()).toContain('GET /api/v1/health/integrations');
   });
+
+  // Debt 143: trace search lists root spans, so the root must carry the id.
+  // Not /health, which is kept out of traces (debt 152)
+  it.each([
+    ['the trace id', {}, '0af7651916cd43dd8448eb211c80319c'],
+    ['the client id', { 'x-correlation-id': 'support-143' }, 'support-143'],
+  ])(
+    'tags the root (SERVER) span with %s as correlation.id',
+    async (_, headers: Record<string, string>, correlationId) => {
+      const traceId = '0af7651916cd43dd8448eb211c80319c';
+
+      await request(app.getHttpServer() as never)
+        .get('/api/v1/auth/sessions')
+        .set({ traceparent: `00-${traceId}-b7ad6b7169203331-01`, ...headers })
+        .expect(401);
+
+      const root = exporter
+        .getFinishedSpans()
+        .filter((span) => span.kind === SpanKind.SERVER);
+      expect(root).toHaveLength(1);
+      expect(root[0].spanContext().traceId).toBe(traceId);
+      expect(root[0].attributes['correlation.id']).toBe(correlationId);
+    },
+  );
 });

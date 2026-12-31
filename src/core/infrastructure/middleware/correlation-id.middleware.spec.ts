@@ -5,6 +5,7 @@ import {
 } from './correlation-id.middleware';
 import { type Request, type Response, type NextFunction } from 'express';
 import { trace } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 vi.mock('@opentelemetry/api', () => ({
@@ -15,6 +16,10 @@ vi.mock('@opentelemetry/api', () => ({
   context: {
     active: vi.fn(),
   },
+}));
+
+vi.mock('@opentelemetry/core', () => ({
+  getRPCMetadata: vi.fn(),
 }));
 
 vi.mock('@/core/infrastructure/context/request-context', () => ({
@@ -108,6 +113,20 @@ describe('CorrelationIdMiddleware', () => {
     middleware.use(req as Request, res as Response, next);
 
     expect(mockSpan.setAttribute).toHaveBeenCalledWith(
+      'correlation.id',
+      'otel-id',
+    );
+  });
+
+  // Debt 143: trace search lists the root span, not the middleware's
+  it('should set correlation.id attribute on the root (SERVER) span', () => {
+    const rootSpan = { setAttribute: vi.fn() };
+    (trace.getSpanContext as Mock).mockReturnValue({ traceId: 'otel-id' });
+    (getRPCMetadata as Mock).mockReturnValue({ span: rootSpan });
+
+    middleware.use(req as Request, res as Response, next);
+
+    expect(rootSpan.setAttribute).toHaveBeenCalledWith(
       'correlation.id',
       'otel-id',
     );
