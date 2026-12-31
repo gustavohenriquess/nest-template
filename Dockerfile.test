@@ -1,6 +1,6 @@
 # Test image for `make test-docker` (docker-compose.test.yml). Holds the tests
 # the production .dockerignore leaves out; Dockerfile.test.dockerignore applies
-FROM node:24-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
