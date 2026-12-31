@@ -11,6 +11,7 @@ import {
 } from '@opentelemetry/sdk-trace';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { otelResourceAttributes } from './otel.config';
 
 interface PinoTransportTarget {
   target: string;
@@ -368,7 +369,7 @@ describe('loggerConfig', () => {
           'OTEL_EXPORTER_OTLP_ENDPOINT',
           'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
           'OTEL_LOG_EXPORT_TIMEOUT_MS',
-          'npm_package_version',
+          'OTEL_RESOURCE_ATTRIBUTES',
         ]) {
           delete process.env[key];
         }
@@ -437,7 +438,14 @@ describe('loggerConfig', () => {
           expect(options?.resourceAttributes['service.name']).toBe(
             'nest-template',
           );
-          expect(options?.resourceAttributes['service.version']).toBe('0.0.1');
+          // Debt 154: package.json, not npm_package_version (unset under
+          // node dist/main), and the same values as the spans
+          expect(options?.resourceAttributes).toMatchObject(
+            otelResourceAttributes(),
+          );
+          expect(
+            options?.resourceAttributes['deployment.environment.name'],
+          ).toBe('development');
           expect(
             options?.logRecordProcessorOptions.exporterOptions
               .httpExporterOptions,
@@ -452,7 +460,7 @@ describe('loggerConfig', () => {
             await loadTargets({
               OTEL_ENABLED: 'true',
               OTEL_SERVICE_NAME: 'custom-service',
-              npm_package_version: '1.2.3',
+              OTEL_RESOURCE_ATTRIBUTES: 'service.version=1.2.3',
               OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
             }),
           )?.options;
@@ -460,7 +468,10 @@ describe('loggerConfig', () => {
           expect(options?.resourceAttributes['service.name']).toBe(
             'custom-service',
           );
-          expect(options?.resourceAttributes['service.version']).toBe('1.2.3');
+          // Left to the transport's env detector, as in the spans
+          expect(options?.resourceAttributes).not.toHaveProperty(
+            'service.version',
+          );
           expect(
             options?.logRecordProcessorOptions.exporterOptions
               .httpExporterOptions,

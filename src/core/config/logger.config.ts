@@ -8,7 +8,7 @@ import {
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
 import { isHealthProbe } from '@/core/infrastructure/telemetry/health-probe';
-import { isOtelEnabled } from './otel.config';
+import { isOtelEnabled, otelResourceAttributes } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
 export const DEFAULT_LOG_EXPORT_TIMEOUT_MS = 2000;
@@ -124,8 +124,7 @@ export const loggerConfig: Params = {
                   resourceAttributes: {
                     'service.name':
                       process.env.OTEL_SERVICE_NAME || 'nest-template',
-                    'service.version':
-                      process.env.npm_package_version || '0.0.1',
+                    ...otelResourceAttributes(),
                   },
                   logRecordProcessorOptions: {
                     recordProcessorType: 'batch',
