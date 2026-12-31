@@ -50,6 +50,14 @@
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-007
+- **Decision**: Lockout de login por conta no Redis (`LoginLockout` / `RedisLoginLockout`), chave `auth:lockout:<sha256 do e-mail>`, backoff dobrando de `AUTH_LOCKOUT_BASE_DURATION` até `AUTH_LOCKOUT_MAX_DURATION`; durante o bloqueio o login responde o mesmo `401` sem ler o usuário nem o hash e grava `LoginAuditStatus.LOCKED`; fail-open sem Redis.
+- **Reason**: O throttler por IP não impede brute force distribuído numa conta. Pular banco e argon2 no bloqueio poupa recursos sob ataque e não revela se a conta existe, pois e-mails inexistentes também são bloqueados.
+- **Trade-off**: Sem Redis o lockout fica desligado (fallback no Postgres descartado: `login_audits` não guarda e-mails inexistentes e é assíncrono). Qualquer um que saiba o e-mail consegue bloquear a conta por até `AUTH_LOCKOUT_MAX_DURATION`.
+- **Scope**: `src/auth/application/use-cases/login.use-case.ts`, `src/auth/infrastructure/cache/`, `prisma/schema/auth.prisma`, `src/core/config/env.schema.ts`
+- **Date**: 2026-12-31
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`

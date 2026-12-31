@@ -29,11 +29,13 @@ Este arquivo documenta o fluxo lógico executado durante a tentativa de login de
 
 ```mermaid
 flowchart TD
-    Start(["Início: LoginUseCase.execute(input, metadata)"]) --> FindUser["UserRepository.findWithRolesAndPermissions por e-mail"]
+    Start(["Início: LoginUseCase.execute(input, metadata)"]) --> IsLocked{"LoginLockout.isLocked(e-mail)? (Redis; sem Redis ou com erro: não)"}
+    IsLocked -- "Sim" --> AuditLocked["Emite LoginAttemptedEvent LOCKED (sem userId)"] --> ErrLocked["Throw UnauthorizedError (mesma mensagem da senha errada), sem ler o usuário nem o hash"]
+    IsLocked -- "Não" --> FindUser["UserRepository.findWithRolesAndPermissions por e-mail"]
     FindUser --> Verify["PasswordHasher.verify (usa hash dummy se não houver usuário ou senha)"]
 
     Verify --> CheckCredentials{"Usuário existe e senha confere?"}
-    CheckCredentials -- "Não" --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
+    CheckCredentials -- "Não" --> CountFailure["LoginLockout.registerFailure: conta a falha; no limite bloqueia (backoff dobrando até o máximo) e loga warn"] --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
     CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
 
     CheckStatus -- "Não" --> Audit2["Emite LoginAttemptedEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
@@ -45,7 +47,7 @@ flowchart TD
     CheckLimit -- "Não" --> CreateSession["Cria Session (7 dias) e faz commit, liberando o lock"]
 
     CreateSession --> Issue["TokenIssuerService.issue: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
-    Issue --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]
+    Issue --> Reset["LoginLockout.reset: zera o contador da conta"] --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]
     Audit3 --> End(["Fim: Retorna { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt }"])
 ```
 

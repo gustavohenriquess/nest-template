@@ -66,4 +66,4 @@ Respondidas pelo dono em 2026-12-31.
 
 | ID | Story | Status |
 | --- | --- | --- |
-| LOCK-01..07 | P1 Lockout | Pending |
+| LOCK-01..07 | P1 Lockout | Verified |

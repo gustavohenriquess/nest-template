@@ -32,6 +32,11 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Optional: return and accept the refresh token in the body (see below)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Optional: per-account lockout (needs CACHE_ENABLED=true, see below)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -148,6 +153,17 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
+
+## Per-Account Lockout
+
+On top of the IP throttler, login counts failures per account (the e-mail, whether it exists or not) in Redis, so many IPs cannot try passwords on one account without limit:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (default `5`) failures (unknown e-mail or wrong password) within `AUTH_LOCKOUT_WINDOW` (default `15m`, counted from the first failure) lock the account for `AUTH_LOCKOUT_BASE_DURATION` (default `1m`).
+- Each failure after a lock doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
+- While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without reading the user or verifying the hash, and is not counted. Unknown e-mails are locked too, so the answer does not reveal whether the account exists.
+- A successful login resets the counter. An inactive user with the right password (`403`) is not counted.
+- Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` (no `userId`, the user is not read); the failure that starts a lock logs a `warn` with the `userId` and the duration, without the e-mail.
+- The counter lives in `auth:lockout:<sha256 of the e-mail>`, with the e-mail hashed. Without Redis (`CACHE_ENABLED=false`) or while it fails, the lockout is off (fail-open, `warn` log) and only the IP throttler limits login.
 
 ## Login Audit Retention
 

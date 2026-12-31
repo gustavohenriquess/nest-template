@@ -32,6 +32,11 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Opcional: devolve e aceita o refresh token no body (veja abaixo)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Opcional: bloqueio por conta (precisa de CACHE_ENABLED=true, veja abaixo)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -148,6 +153,17 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
+
+## Bloqueio por Conta (Lockout)
+
+Além do throttler por IP, o login conta as falhas por conta (o e-mail, exista ou não) no Redis, então muitos IPs não conseguem testar senhas de uma mesma conta sem limite:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (padrão `5`) falhas (e-mail desconhecido ou senha errada) dentro de `AUTH_LOCKOUT_WINDOW` (padrão `15m`, contado da primeira falha) bloqueiam a conta por `AUTH_LOCKOUT_BASE_DURATION` (padrão `1m`).
+- Cada falha depois de um bloqueio dobra a duração (1m, 2m, 4m...), até `AUTH_LOCKOUT_MAX_DURATION` (padrão `15m`, nunca menor que a base).
+- Durante o bloqueio, qualquer login (inclusive com a senha certa) recebe o mesmo `401 Incorrect email or password` da senha errada, sem consultar o usuário nem verificar o hash, e não conta como falha. Como e-mails inexistentes também são bloqueados, a resposta não revela se a conta existe.
+- O login com sucesso zera o contador. Usuário inativo com a senha certa (`403`) não conta.
+- Tentativas recusadas pelo bloqueio vão para `auth.login_audits` com status `LOCKED` (sem `userId`, pois o usuário não é lido); a falha que inicia um bloqueio gera um log `warn` com o `userId` e a duração, sem o e-mail.
+- O contador fica em `auth:lockout:<sha256 do e-mail>`, com o e-mail em hash. Sem Redis (`CACHE_ENABLED=false`) ou com ele falhando, o lockout fica desligado (fail-open, log `warn`) e só o throttler por IP limita o login.
 
 ## Retenção da Auditoria de Login
 
