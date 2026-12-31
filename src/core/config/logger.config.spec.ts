@@ -191,6 +191,20 @@ describe('loggerConfig', () => {
       });
     });
 
+    // Debt 147: the client baggage went to the log as is
+    it('should not log the baggage request header', async () => {
+      const lines = await captureAccessLog('/api/v1/health', {
+        headers: { baggage: 'tenant=acme,userId=42' },
+      });
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain('acme');
+      const logged = JSON.parse(lines[0]) as {
+        req: { headers: Record<string, unknown> };
+      };
+      expect(logged.req.headers.baggage).toBe('[REDACTED]');
+    });
+
     describe('query string', () => {
       const path = '/api/v1/users?page=1&search=admin%40admin.com';
 

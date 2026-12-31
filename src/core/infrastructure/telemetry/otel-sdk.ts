@@ -69,6 +69,12 @@ export const createInstrumentations = () => [
 ];
 
 export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
+  // Only the W3C trace context crosses process boundaries. The SDK default
+  // also propagates baggage, which forwarded whatever a client sent in the
+  // baggage header to every outgoing call (Google APIs included); the app
+  // sets no baggage of its own. OTEL_PROPAGATORS still overrides this
+  process.env.OTEL_PROPAGATORS ||= 'tracecontext';
+
   const traceExporter = new OTLPTraceExporter({
     url: `${otlpEndpoint}/v1/traces`,
   });

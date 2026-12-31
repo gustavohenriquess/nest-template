@@ -44,6 +44,8 @@ export const loggerConfig: Params = {
         'res.headers["set-cookie"]',
         // Raw client value, up to ~16 KB; the sanitized id is req.id
         'req.headers["x-correlation-id"]',
+        // Free-form key=value pairs from the client
+        'req.headers.baggage',
         ...redactPaths,
       ],
       censor: '[REDACTED]',

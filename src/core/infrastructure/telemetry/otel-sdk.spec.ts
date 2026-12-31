@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import { trace } from '@opentelemetry/api';
+import { context, propagation, trace } from '@opentelemetry/api';
 import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
@@ -138,21 +138,57 @@ describe('createOtelLifecycle', () => {
 });
 
 describe('createOtelSDK', () => {
-  const originalTimeout = process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    delete process.env.OTEL_PROPAGATORS;
+    // Shutdown exports metrics to a closed port; a short timeout stops the
+    // exporter retrying for seconds
+    process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '100';
+  });
 
   afterEach(() => {
-    if (originalTimeout === undefined) {
-      delete process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
-    } else {
-      process.env.OTEL_EXPORTER_OTLP_TIMEOUT = originalTimeout;
-    }
+    process.env = { ...originalEnv };
+    // Each test starts its own SDK, which registers the API globals again
+    trace.disable();
+    propagation.disable();
+    context.disable();
+  });
+
+  // What an incoming request carries on to the outgoing calls it makes
+  const forwardedHeaders = () => {
+    const incoming = propagation.extract(context.active(), {
+      traceparent: '00-0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a-0b0b0b0b0b0b0b0b-01',
+      baggage: 'tenant=acme,userId=42',
+    });
+    const outgoing: Record<string, string> = {};
+    propagation.inject(incoming, outgoing);
+    return outgoing;
+  };
+
+  // Debt 147: the client baggage went on to the Google APIs
+  it('forwards the trace context but not the client baggage', async () => {
+    const otel = createOtelLifecycle(true, 'http://127.0.0.1:1');
+    otel.start();
+
+    const outgoing = forwardedHeaders();
+
+    expect(outgoing.traceparent).toMatch(/^00-0a0a0a0a/);
+    expect(outgoing).not.toHaveProperty('baggage');
+    await otel.shutdown();
+  });
+
+  it('keeps OTEL_PROPAGATORS as an override', async () => {
+    process.env.OTEL_PROPAGATORS = 'tracecontext,baggage';
+    const otel = createOtelLifecycle(true, 'http://127.0.0.1:1');
+    otel.start();
+
+    expect(forwardedHeaders().baggage).toBe('tenant=acme,userId=42');
+    await otel.shutdown();
   });
 
   // Checks the live SDK without ending (and so exporting) a span
   it('registers a tracer provider that tags spans with the correlation id and hides query values', async () => {
-    // Shutdown exports metrics to a closed port; a short timeout stops the
-    // exporter retrying for seconds
-    process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '100';
     // Default deps: the real SDK and host metrics
     const otel = createOtelLifecycle(true, 'http://127.0.0.1:1');
     otel.start();
