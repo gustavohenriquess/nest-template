@@ -40,7 +40,10 @@ export class PrismaService
     });
     const adapter = new PrismaPg(pool);
 
-    super({ adapter });
+    // The default format puts the calling source lines, absolute paths and
+    // (on validation errors) the query arguments in error.message, which
+    // reaches the logs and the span exception events
+    super({ adapter, errorFormat: 'minimal' });
 
     this.pool = pool;
     this.logger.setContext(PrismaService.name);

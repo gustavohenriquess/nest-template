@@ -414,4 +414,43 @@ describe('GlobalExceptionFilter', () => {
       'GET /api/v1/nope 404 - Cannot GET /api/v1/nope',
     );
   });
+
+  // Debt 141: a search by e-mail went to the warn and error messages
+  it.each([
+    ['warn', new NotFoundException('Not found'), 404],
+    ['error', new Error('boom'), 500],
+  ] as const)(
+    'should hide the query values in the %s message',
+    (level, exception, status) => {
+      const log = vi.spyOn(mockLogger, level);
+      mockRequest = {
+        method: 'GET',
+        url: '/api/v1/users?search=admin%40admin.com',
+        originalUrl: '/api/v1/users?search=admin%40admin.com',
+        query: { search: 'admin@admin.com' },
+      };
+
+      filter.catch(exception, mockArgumentsHost);
+
+      const message = log.mock.lastCall?.at(-1) as string;
+      expect(message).toMatch(
+        new RegExp(`^GET /api/v1/users\\?search=REDACTED ${status} - `),
+      );
+      expect(JSON.stringify(log.mock.lastCall)).not.toContain('admin');
+    },
+  );
+
+  // Review of debt 141: the router 404 message repeats the raw URL
+  it('should hide the query values in the router 404 message', () => {
+    const logWarn = vi.spyOn(mockLogger, 'warn');
+    const url = '/api/v1/nope/123?email=nfcanary%40example.com';
+    mockRequest = { method: 'GET', url, originalUrl: url };
+
+    filter.catch(new NotFoundException(`Cannot GET ${url}`), mockArgumentsHost);
+
+    expect(logWarn).toHaveBeenLastCalledWith(
+      'GET /api/v1/nope/123?email=REDACTED 404 - Cannot GET /api/v1/nope/123?email=REDACTED',
+    );
+    expect(JSON.stringify(logWarn.mock.lastCall)).not.toContain('nfcanary');
+  });
 });

@@ -1,3 +1,4 @@
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   BatchSpanProcessor,
@@ -14,6 +15,10 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
 import { register as registerEsmHooks } from 'import-in-the-middle/register-hooks.mjs';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
+import {
+  redactQueryValues,
+  redactUrlQuery,
+} from '@/core/utils/redact-query.helper';
 
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 
@@ -26,6 +31,30 @@ export class BaggageSpanProcessor implements SpanProcessor {
     const correlationId = RequestContext.correlationId;
     if (correlationId) {
       span.setAttribute('correlation.id', correlationId);
+    }
+  }
+  onEnd(): void {}
+  async shutdown(): Promise<void> {}
+  async forceFlush(): Promise<void> {}
+}
+
+// url.query on the SERVER span, url.full on the Nest handler and CLIENT spans
+const URL_ATTRIBUTES = ['url.query', 'url.full'];
+
+/**
+ * Hides every query value before the span is exported: a search can carry an
+ * e-mail, and the instrumentations only redact a fixed list of signature
+ * params. Instrumentations set these attributes when they start the span.
+ */
+export class QueryRedactionSpanProcessor implements SpanProcessor {
+  onStart(span: Span): void {
+    for (const key of URL_ATTRIBUTES) {
+      const value = span.attributes[key];
+      if (typeof value !== 'string') continue;
+      span.setAttribute(
+        key,
+        key === 'url.query' ? redactQueryValues(value) : redactUrlQuery(value),
+      );
     }
   }
   onEnd(): void {}
@@ -58,9 +87,18 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
     spanProcessors: [
       new BatchSpanProcessor({ exporter: traceExporter }),
       new BaggageSpanProcessor(),
+      new QueryRedactionSpanProcessor(),
     ],
     metricReaders: [metricReader],
     instrumentations: createInstrumentations(),
+    // Only the W3C trace context crosses process boundaries. The SDK default
+    // also propagates baggage, which forwarded whatever a client sent in the
+    // baggage header to every outgoing call (Google APIs included); the app
+    // sets no baggage of its own. Without a propagator the SDK reads
+    // OTEL_PROPAGATORS, which stays an override
+    textMapPropagator: process.env.OTEL_PROPAGATORS
+      ? undefined
+      : new W3CTraceContextPropagator(),
   });
 };
 

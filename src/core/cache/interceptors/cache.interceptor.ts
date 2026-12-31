@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CallHandler,
   ExecutionContext,
@@ -102,7 +103,10 @@ export class CacheInterceptor implements NestInterceptor {
           .sort()
           .map((name) => [name, req.query[name]]),
       );
-      const key = `${namespace}:v${version}:GET ${req.path}:${query}`;
+      // Hashed like the throttler keys: the raw query (a search by e-mail)
+      // would show in MONITOR, SLOWLOG, SCAN and the ioredis spans
+      const queryHash = createHash('sha256').update(query).digest('hex');
+      const key = `${namespace}:v${version}:GET ${req.path}:${queryHash}`;
 
       const defaultTtl =
         this.configService.get<number>('CACHE_DEFAULT_TTL') ?? 60;

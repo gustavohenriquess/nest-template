@@ -1,5 +1,8 @@
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import pino from 'pino';
+import pinoHttp, { type Options as PinoHttpLibOptions } from 'pino-http';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
@@ -33,6 +36,59 @@ interface PinoHttpOptions {
     censor: string;
   };
 }
+
+/**
+ * Serves one request through pino-http with this config (stdout and OTLP get
+ * the same record) and returns the access log lines.
+ */
+const captureAccessLog = async (
+  path: string,
+  {
+    headers = {},
+    respond = (res) => res.end(),
+    parseQuery = false,
+  }: {
+    headers?: Record<string, string>;
+    respond?: (res: ServerResponse) => void;
+    // Express parses req.query; plain node:http leaves it undefined
+    parseQuery?: boolean;
+  } = {},
+): Promise<string[]> => {
+  const lines: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { transport, ...options } = loggerConfig.pinoHttp as PinoHttpLibOptions;
+  const logger = pinoHttp(
+    options,
+    new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        lines.push(chunk.toString());
+        done();
+      },
+    }),
+  );
+  const server = createServer((req, res) => {
+    if (parseQuery) {
+      Object.assign(req, {
+        query: Object.fromEntries(
+          new URL(req.url ?? '/', 'http://localhost').searchParams,
+        ),
+      });
+    }
+    logger(req, res);
+    respond(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+      headers,
+    });
+    await response.text();
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  return lines;
+};
 
 describe('loggerConfig', () => {
   const mockReq = {
@@ -95,6 +151,97 @@ describe('loggerConfig', () => {
         };
         expect(logged.req.headers['x-correlation-id']).toBe('[REDACTED]');
         expect(logged.req.id).toBe('safe-id');
+      });
+    });
+
+    describe('access log', () => {
+      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.c2lnbmF0dXJl';
+
+      // Debt 140: login and refresh logged both JWTs from Set-Cookie
+      it('should not log the JWTs of the Set-Cookie response header', async () => {
+        const lines = await captureAccessLog('/api/v1/auth/login', {
+          respond: (res) => {
+            res.setHeader('Set-Cookie', [
+              `accessToken=${jwt}; Path=/; HttpOnly`,
+              `refreshToken=${'f'.repeat(64)}; Path=/api/v1/auth; HttpOnly`,
+            ]);
+            res.end();
+          },
+        });
+
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toContain('eyJ');
+        expect(lines[0]).not.toContain('f'.repeat(64));
+        const logged = JSON.parse(lines[0]) as {
+          res: { headers: Record<string, unknown> };
+        };
+        expect(logged.res.headers['set-cookie']).toBe('[REDACTED]');
+      });
+
+      it('should not log the Authorization and Cookie request headers', async () => {
+        const lines = await captureAccessLog('/api/v1/users', {
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            cookie: `accessToken=${jwt}`,
+          },
+        });
+
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toContain('eyJ');
+      });
+    });
+
+    // Debt 147: the client baggage went to the log as is
+    it('should not log the baggage request header', async () => {
+      const lines = await captureAccessLog('/api/v1/health', {
+        headers: { baggage: 'tenant=acme,userId=42' },
+      });
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain('acme');
+      const logged = JSON.parse(lines[0]) as {
+        req: { headers: Record<string, unknown> };
+      };
+      expect(logged.req.headers.baggage).toBe('[REDACTED]');
+    });
+
+    describe('query string', () => {
+      const path = '/api/v1/users?page=1&search=admin%40admin.com';
+
+      // Debt 141: a search by e-mail went to the message, req.url and req.query
+      it.each([
+        ['with req.query (Express)', true],
+        ['without req.query', false],
+      ])(
+        'should keep the e-mail of the query out of the log %s',
+        async (_label, parseQuery) => {
+          const lines = await captureAccessLog(path, { parseQuery });
+
+          expect(lines).toHaveLength(1);
+          expect(lines[0]).not.toMatch(/admin(@|%40)admin\.com/);
+          const logged = JSON.parse(lines[0]) as {
+            msg: string;
+            req: { url: string; query: unknown };
+          };
+          expect(logged.msg).toMatch(
+            /^GET \/api\/v1\/users\?page=1&search=REDACTED 200 \+\d+ms$/,
+          );
+          expect(logged.req.url).toBe('/api/v1/users?page=1&search=REDACTED');
+          expect(logged.req.query).toEqual(
+            parseQuery ? { page: '1', search: '[REDACTED]' } : undefined,
+          );
+        },
+      );
+
+      it('should hide the query values in the error message', () => {
+        const message = pinoHttp.customErrorMessage!(
+          { ...mockReq, url: path },
+          { statusCode: 500 },
+          new Error('boom'),
+        );
+        expect(message).toBe(
+          'GET /api/v1/users?page=1&search=REDACTED 500 - boom',
+        );
       });
     });
 

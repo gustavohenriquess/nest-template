@@ -89,6 +89,31 @@ describe('Cache single-flight (e2e)', () => {
     expect(new Set(bodies).size).toBe(1);
   });
 
+  // Debt 157: the raw query (a search by e-mail) was part of the Redis key,
+  // visible in MONITOR, SLOWLOG, SCAN and the ioredis spans
+  it('should keep the query values out of the Redis keys', async () => {
+    const res = await request(apps[0].getHttpServer() as never)
+      .get('/api/v1/roles?search=cache-canary%40example.com&page=1')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(res.body.meta.cached).toBe(false);
+
+    const keys = await redisOf(apps[0]).keys('*');
+    const roleKeys = keys.filter((key) => key.startsWith('roles:v'));
+    expect(roleKeys.length).toBeGreaterThan(0);
+    expect(roleKeys.join('\n')).toMatch(
+      /^roles:v\d+:GET \/api\/v1\/roles:[a-f0-9]{64}$/m,
+    );
+    expect(keys.join('\n')).not.toContain('canary');
+
+    // Same query, same hashed key: the next call is a hit
+    const again = await request(apps[1].getHttpServer() as never)
+      .get('/api/v1/roles?page=1&search=cache-canary%40example.com')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(again.body.meta.cached).toBe(true);
+  });
+
   it('should answer from the database in under 1s when Redis is down', async () => {
     const app = apps[1];
     redisOf(app).disconnect();

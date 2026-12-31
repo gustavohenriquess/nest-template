@@ -94,12 +94,12 @@ Diferente de métodos tradicionais de invalidação baseados em varredura do ban
 1. **Estrutura da Chave de Cache**:
    A chave de cache é montada dinamicamente no `CacheInterceptor`:
    ```
-   {namespace}:v{version}:GET {path}:{sortedQuery}
+   {namespace}:v{version}:GET {path}:{sha256(sortedQuery)}
    ```
    * `namespace`: Nome do controller ou chave customizada (ex: `UsersController`).
    * `version`: Um contador guardado no Redis (`version:{namespace}`) que inicia em `0`.
    * `path`: Caminho da requisição, com os parâmetros de rota (ex: `/api/v1/users/123`).
-   * `sortedQuery`: Query params ordenados pelo nome, então `?a=1&b=2` e `?b=2&a=1` usam a mesma entrada.
+   * `sortedQuery`: Query params ordenados pelo nome, então `?a=1&b=2` e `?b=2&a=1` usam a mesma entrada. Só o SHA-256 dela entra na chave, como nas chaves do throttler: uma busca por e-mail apareceria no `MONITOR`, no `SLOWLOG`, no `SCAN` e nos spans do Redis.
 
 2. **Funcionamento da Invalidação**:
    Quando `@InvalidateCache('namespace')` é acionado:

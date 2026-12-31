@@ -94,12 +94,12 @@ Unlike traditional cache invalidation methods that scan Redis using expensive co
 1. **Cache Key Structure**:
    Cache keys are generated dynamically in the `CacheInterceptor`:
    ```
-   {namespace}:v{version}:GET {path}:{sortedQuery}
+   {namespace}:v{version}:GET {path}:{sha256(sortedQuery)}
    ```
    * `namespace`: The cache key or controller name (e.g., `UsersController`).
    * `version`: A counter retrieved from Redis (`version:{namespace}`) defaulting to `0`.
    * `path`: The request path, route params included (e.g., `/api/v1/users/123`).
-   * `sortedQuery`: The query parameters sorted by name, so `?a=1&b=2` and `?b=2&a=1` share an entry.
+   * `sortedQuery`: The query parameters sorted by name, so `?a=1&b=2` and `?b=2&a=1` share an entry. Only its SHA-256 goes in the key, like the throttler keys: a search by e-mail would otherwise show in `MONITOR`, `SLOWLOG`, `SCAN` and the Redis spans.
 
 2. **How Invalidation Works**:
    When `@InvalidateCache('namespace')` is triggered:

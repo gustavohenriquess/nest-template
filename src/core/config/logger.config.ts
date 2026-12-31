@@ -2,6 +2,10 @@ import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
+import {
+  isSafeQueryKey,
+  redactUrlQuery,
+} from '@/core/utils/redact-query.helper';
 import { isOtelEnabled } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
@@ -39,16 +43,36 @@ export const loggerConfig: Params = {
         'req.headers.authorization',
         'req.headers.cookie',
         'req.headers["x-api-key"]',
+        // Login and refresh set the access and refresh JWTs as cookies
+        'res.headers["set-cookie"]',
         // Raw client value, up to ~16 KB; the sanitized id is req.id
         'req.headers["x-correlation-id"]',
+        // Free-form key=value pairs from the client
+        'req.headers.baggage',
         ...redactPaths,
       ],
       censor: '[REDACTED]',
     },
+    serializers: {
+      // A search can carry an e-mail: keep the query keys, hide the values
+      // outside the pagination and sorting allowlist
+      req: (req: { url: string; query?: Record<string, unknown> }) => {
+        req.url = redactUrlQuery(req.url);
+        if (req.query) {
+          req.query = Object.fromEntries(
+            Object.entries(req.query).map(([key, value]) => [
+              key,
+              isSafeQueryKey(key) ? value : '[REDACTED]',
+            ]),
+          );
+        }
+        return req;
+      },
+    },
     customSuccessMessage: (req, res, time) =>
-      `${req.method} ${req.url} ${res.statusCode} +${time}ms`,
+      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} +${time}ms`,
     customErrorMessage: (req, res, err) =>
-      `${req.method} ${req.url} ${res.statusCode} - ${err.message}`,
+      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} - ${err.message}`,
     transport: {
       targets: [
         // Dev: pretty, readable logs in the terminal
