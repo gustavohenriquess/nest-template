@@ -1,4 +1,5 @@
 import { type PinoLogger } from 'nestjs-pino';
+import { context, trace } from '@opentelemetry/api';
 import { PubSub, type Topic, type Message } from '@google-cloud/pubsub';
 
 export class PubSubService {
@@ -10,7 +11,9 @@ export class PubSubService {
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(PubSubService.name);
-    this.pubsub = new PubSub({ projectId });
+    // Publish, receive and ack spans (gRPC has no instrumentation), with the
+    // trace context in the googclient_traceparent message attribute
+    this.pubsub = new PubSub({ projectId, enableOpenTelemetryTracing: true });
     this.logger.info(`PubSubService initialized for project: ${projectId}`);
   }
 
@@ -66,7 +69,13 @@ export class PubSubService {
 
       subscription.on('message', (message: Message) => {
         this.logger.info(`Received message ${message.id}:`);
-        messageHandler(message);
+        // The client's receive span, a child of the publisher's trace: work
+        // done by the handler joins that trace instead of starting a new one
+        const parent = message.parentSpan;
+        context.with(
+          parent ? trace.setSpan(context.active(), parent) : context.active(),
+          () => messageHandler(message),
+        );
       });
 
       subscription.on('error', (error) => {
