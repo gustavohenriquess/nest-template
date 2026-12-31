@@ -11,6 +11,8 @@ import type { PasswordHasher } from '@/users/domain/password-hasher';
 import { UserStatus } from '@/users/domain/entities/user.entity';
 import { CreateUserUseCase } from './create-user.use-case';
 import { ConflictError } from '@/core/errors/domain.error';
+import type { EventPublisher } from '@/core/events/event-publisher.port';
+import { UserCreatedEvent } from '@/users/domain/events/user-created.event';
 
 // A User with defaults for the fields a test does not care about
 const testUser = ({
@@ -31,6 +33,7 @@ describe('CreateUserUseCase', () => {
   let useCase: CreateUserUseCase;
   let userRepository: Mocked<UserRepository>;
   let passwordHasher: Mocked<PasswordHasher>;
+  let eventPublisher: Mocked<EventPublisher>;
 
   beforeEach(() => {
     userRepository = {
@@ -40,6 +43,7 @@ describe('CreateUserUseCase', () => {
       findWithRolesAndPermissions: vi.fn(),
       findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
+      markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
     };
@@ -47,7 +51,12 @@ describe('CreateUserUseCase', () => {
       hash: vi.fn().mockResolvedValue('hashed_password'),
       verify: vi.fn(),
     };
-    useCase = new CreateUserUseCase(userRepository, passwordHasher);
+    eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
+    useCase = new CreateUserUseCase(
+      userRepository,
+      passwordHasher,
+      eventPublisher,
+    );
   });
 
   it('should throw ConflictError if email is already in use', async () => {
@@ -61,6 +70,7 @@ describe('CreateUserUseCase', () => {
       }),
     ).rejects.toThrow(ConflictError);
     expect(userRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).not.toHaveBeenCalled();
   });
 
   it('should successfully create a user', async () => {
@@ -87,6 +97,9 @@ describe('CreateUserUseCase', () => {
     expect(passwordHasher.hash).toHaveBeenCalledWith('password');
     expect(userRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ avatarUrl: null, status: 'PENDING' }),
+    );
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      new UserCreatedEvent('1', 'test@test.com'),
     );
   });
 

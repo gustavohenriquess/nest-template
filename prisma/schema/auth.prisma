@@ -14,19 +14,21 @@ enum LoginAuditStatus {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  name          String
-  email         String         @unique
-  password      String
-  avatarUrl     String?
-  status        UserStatus     @default(PENDING)
-  roles         Role[]
-  permissions   Permission[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  deletedAt     DateTime?
-  refreshTokens RefreshToken[]
-  sessions      Session[]
+  id              String         @id @default(uuid())
+  name            String
+  email           String         @unique
+  password        String
+  avatarUrl       String?
+  status          UserStatus     @default(PENDING)
+  roles           Role[]
+  permissions     Permission[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+  refreshTokens   RefreshToken[]
+  sessions        Session[]
+  emailVerifiedAt DateTime?
+  accountTokens   AccountToken[]
 
   @@index([deletedAt, createdAt])
   @@map("users")

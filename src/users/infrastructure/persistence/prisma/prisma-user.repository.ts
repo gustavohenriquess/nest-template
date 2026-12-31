@@ -133,11 +133,25 @@ export class PrismaUserRepository implements UserRepository {
           password: user.password,
           avatarUrl: user.avatarUrl,
           status: user.status,
+          emailVerifiedAt: user.emailVerifiedAt,
         },
         omit: { password: true },
       })
       .catch(rethrowNotFound('User not found'));
     return this.mapToDomain(updated);
+  }
+
+  async markEmailVerified(id: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { id, deletedAt: null, emailVerifiedAt: null },
+        data: { emailVerifiedAt: new Date() },
+      }),
+      this.prisma.user.updateMany({
+        where: { id, deletedAt: null, status: 'PENDING' },
+        data: { status: 'ACTIVE' },
+      }),
+    ]);
   }
 
   async delete(id: string): Promise<void> {
@@ -161,6 +175,7 @@ export class PrismaUserRepository implements UserRepository {
         password: prismaUser.password,
         avatarUrl: prismaUser.avatarUrl,
         status: prismaUser.status as UserStatus,
+        emailVerifiedAt: prismaUser.emailVerifiedAt,
         roles: prismaUser.roles?.map((role) =>
           Role.create(
             { ...role, permissions: role.permissions?.map(toPermission) },

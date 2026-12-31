@@ -11,6 +11,8 @@ import { UpdateUserUseCase } from './application/use-cases/update-user.use-case'
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
 import { USER_AUTH_READER } from './application/ports/user-auth-reader.port';
 import { UserAuthReaderService } from './application/ports/user-auth-reader.service';
+import { USER_ACCOUNT_WRITER } from './application/ports/user-account-writer.port';
+import { UserAccountWriterService } from './application/ports/user-account-writer.service';
 import { DefaultAdminPasswordCheck } from './application/services/default-admin-password.check';
 
 @Module({
@@ -30,9 +32,11 @@ import { DefaultAdminPasswordCheck } from './application/services/default-admin-
     UpdateUserUseCase,
     DeleteUserUseCase,
     { provide: USER_AUTH_READER, useClass: UserAuthReaderService },
+    { provide: USER_ACCOUNT_WRITER, useClass: UserAccountWriterService },
     DefaultAdminPasswordCheck,
   ],
-  // Auth reads users only through USER_AUTH_READER
-  exports: [USER_AUTH_READER, PASSWORD_HASHER],
+  // Auth reads users only through USER_AUTH_READER and changes them only
+  // through USER_ACCOUNT_WRITER
+  exports: [USER_AUTH_READER, USER_ACCOUNT_WRITER, PASSWORD_HASHER],
 })
 export class UsersModule {}

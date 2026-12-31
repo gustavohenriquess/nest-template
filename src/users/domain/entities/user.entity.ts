@@ -16,6 +16,7 @@ export interface UserProps {
   password?: string;
   avatarUrl?: string | null;
   status: UserStatus;
+  emailVerifiedAt?: Date | null;
   // Same Role and Permission as their modules (Users -> Roles -> Permissions)
   roles?: Role[];
   permissions?: Permission[];
@@ -45,6 +46,7 @@ export class User extends Entity<UserProps> {
       password,
       avatarUrl,
       status,
+      emailVerifiedAt,
       roles,
       permissions,
       createdAt,
@@ -61,6 +63,7 @@ export class User extends Entity<UserProps> {
         password,
         avatarUrl,
         status,
+        emailVerifiedAt,
         roles,
         permissions,
         createdAt,
@@ -90,6 +93,10 @@ export class User extends Entity<UserProps> {
 
   get status(): UserStatus {
     return this.props.status;
+  }
+
+  get emailVerifiedAt(): Date | null | undefined {
+    return this.props.emailVerifiedAt;
   }
 
   get roles(): Role[] | undefined {

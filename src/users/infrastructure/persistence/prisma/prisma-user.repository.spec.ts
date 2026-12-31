@@ -22,7 +22,9 @@ const createPrismaMock = () => ({
     findMany: vi.fn(),
     count: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
+  $transaction: vi.fn(),
 });
 
 // A User with defaults for the fields a test does not care about
@@ -309,5 +311,26 @@ describe('PrismaUserRepository', () => {
     await expect(repository.update('1', { name: 'New' })).rejects.toThrow(
       'db down',
     );
+  });
+
+  it('should set emailVerifiedAt once and activate a PENDING user in one transaction', async () => {
+    prismaService.user.updateMany
+      .mockReturnValueOnce('verify-op')
+      .mockReturnValueOnce('activate-op');
+
+    await repository.markEmailVerified('1');
+
+    expect(prismaService.user.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: '1', deletedAt: null, emailVerifiedAt: null },
+      data: { emailVerifiedAt: expect.any(Date) },
+    });
+    expect(prismaService.user.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: '1', deletedAt: null, status: 'PENDING' },
+      data: { status: 'ACTIVE' },
+    });
+    expect(prismaService.$transaction).toHaveBeenCalledWith([
+      'verify-op',
+      'activate-op',
+    ]);
   });
 });

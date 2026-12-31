@@ -8,7 +8,10 @@ import {
 } from '@/users/domain/entities/user.entity';
 
 export type UpdateUserData = Partial<
-  Pick<CreateUserProps, 'name' | 'email' | 'password' | 'avatarUrl' | 'status'>
+  Pick<
+    CreateUserProps,
+    'name' | 'email' | 'password' | 'avatarUrl' | 'status' | 'emailVerifiedAt'
+  >
 >;
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
@@ -34,5 +37,10 @@ export interface UserRepository {
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
   update(id: string, data: UpdateUserData): Promise<User>;
+  /**
+   * Sets emailVerifiedAt to now if it is still unset and activates a PENDING
+   * user; an INACTIVE one stays inactive.
+   */
+  markEmailVerified(id: string): Promise<void>;
   delete(id: string): Promise<void>;
 }

@@ -73,6 +73,8 @@ export class UpdateUserUseCase {
       avatarUrl:
         input.avatarUrl !== undefined ? input.avatarUrl : user.avatarUrl,
       status: (input.status as UserStatus) ?? user.status,
+      // The new address has not been proven yet
+      ...(email && email !== user.email && { emailVerifiedAt: null }),
     });
 
     // After the update, so the old password can no longer open a session

@@ -48,6 +48,7 @@ describe('UpdateUserUseCase', () => {
       findWithRolesAndPermissions: vi.fn(),
       findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
+      markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
     };
@@ -287,6 +288,10 @@ describe('UpdateUserUseCase', () => {
 
     expect(result.email).toBe('new@test.com');
     expect(userRepository.existsByEmail).toHaveBeenCalledWith('new@test.com');
+    expect(userRepository.update).toHaveBeenCalledWith(
+      '1',
+      expect.objectContaining({ email: 'new@test.com', emailVerifiedAt: null }),
+    );
   });
 
   it('should not treat the same email in another case as a change', async () => {
@@ -300,6 +305,9 @@ describe('UpdateUserUseCase', () => {
     expect(userRepository.update).toHaveBeenCalledWith(
       '1',
       expect.objectContaining({ email: 'old@test.com' }),
+    );
+    expect(userRepository.update.mock.calls[0][1]).not.toHaveProperty(
+      'emailVerifiedAt',
     );
   });
 

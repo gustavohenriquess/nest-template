@@ -1,0 +1,23 @@
+enum AccountTokenType {
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+
+  @@schema("auth")
+}
+
+// One-time tokens sent by e-mail; only the SHA-256 of the token is stored
+model AccountToken {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      AccountTokenType
+  tokenHash String           @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("account_tokens")
+  @@schema("auth")
+}
