@@ -21,7 +21,7 @@ tags:
   - pagination
   - naming-conventions
 created_at: 2026-12-09
-updated_at: 2026-12-30
+updated_at: 2026-12-31
 related:
   - path: ../.agents/AGENTS.md
     label: Índice de Regras e Skills do Projeto
@@ -44,7 +44,7 @@ related:
 # Auditoria de Padrões e Dependências Técnicas (Technical Debt)
 
 > **Data da Auditoria:** 2026-12-09  
-> **Última atualização de status:** 2026-12-30 (149 de 150 resolvidos: #1 a #111, #113 a #144, #147, #150 a #152, #154 e #157; aberto: #112 (parcial); coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
+> **Última atualização de status:** 2026-12-31 (153 de 154 resolvidos: #1 a #111, #113 a #147, #150 a #155 e #157; aberto: #112 (parcial); coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
 > **Escopo:** Auditoria completa do repositório (`src/`, `prisma/`, `test/`, `docs/`, `.agents/`, `.specs/`, `.github/workflows/` e arquivos de configuração na raiz).
 
 ---
@@ -61,9 +61,9 @@ O projeto possui uma base sólida e moderna (NestJS 11, TypeScript, Prisma 7 com
 | :--- | :---: | :--- |
 | **Crítica (P0)** | **10** | RBAC ausente em `Roles`/`Permissions`; log de senha em texto puro; `GET /health/cleancache` público mutando estado; `ZodValidationPipe` descartando erros de campo; `issueAuthTokens` quebrando claim paths aninhados; race condition TOCTOU no refresh; `RefreshTokenSchema` rejeitando cookie-only sem body; `Entity.equals` comparando por referência; vazamento de erro interno 500. |
 | **Alta (P1)** | **38** | Paginação sem limite/validação em `Roles`/`Permissions`; ausência de Swagger em `Auth`/`Roles`/`Permissions` e falta de `addBearerAuth()` no `main.ts`; `:id` sem validação UUID; `HealthController` com `@Cache()` e sem `@SkipThrottle()`; `DomainError` com `PinoLogger` invertido e acoplado ao domínio; `application/` acoplada a `interface/dto`; inversão `core/auth` → `auth/infrastructure`; `postgres/` vs `prisma/`; `logger.config.ts` sem stdout em produção; `SimpleSpanProcessor` no OTel; `PostgresBlacklistRepository.revoke` não-idempotente; colisão de email em soft-delete; `db-helper.ts` quebrado no Prisma 7; falso positivo em E2E; CI/C4/`docs/flow/` quebrados ou desatualizados; cache stampede e Redis lento pendurando requisições. |
-| **Média (P2)** | **65** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
-| **Baixa (P3)** | **37** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
-| **Total** | **150** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
+| **Média (P2)** | **68** | Inconsistências de contratos CRUD e status HTTP (`200` vs `204`); `CacheInterceptor` fire-and-forget e sem `user.sub`/ordenação de query; `CustomThrottlerGuard` ignorando cookie; `PolicyGuard` bypass em array vazio; `avatarUrl` impossível de limpar para `null`; over-fetching de JOINs e hashes; imports relativos profundos; entidades anêmicas e código morto; `RequestContext` vs `TraceContext` duplicados; dependências fantasmas; lacunas de E2E/unitários; divergências em guias e ADRs. |
+| **Baixa (P3)** | **38** | Variáveis de 1 letra (`u`, `p`, `i`, `r`, `o`, `pid`); `EntityNotFoundError` inconsistente; `import type` e return types; `Create*Schema` vs `create*Schema`; índices redundantes no Prisma; TTLs hardcoded; `/* istanbul ignore next */` excessivo; links quebrados em `AGENTS.md`/`README.md`; `lint-staged` rodando no repo inteiro e `tsconfig` sem `strict: true`. |
+| **Total** | **154** | Todos os achados numerados e priorizados de **Crítica** a **Baixa** na [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas). |
 
 ---
 
