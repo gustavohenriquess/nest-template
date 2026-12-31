@@ -1,0 +1,271 @@
+# Login social via OIDC — Design
+
+**Spec**: `.specs/features/auth-oidc-social-login/spec.md`
+**Status**: Draft — aguardando aprovação do dono (decisões D-01…D-14 da spec).
+
+Decisões ativas respeitadas: AD-001/AD-002 (repositórios atrás de portas; limpeza via `CleanableRepository` quando houver), AD-003 (repositórios Prisma em `src/auth/infrastructure/persistence/prisma/prisma-*.repository.ts`), AD-005 (sessões multi-dispositivo com `createWithinLimit`, LRU, blacklist), AD-006 (tudo de auth em `src/auth/`, guards globais; `core/auth` só com decorators, `UserSession` e cookies). Nenhuma é substituída.
+
+---
+
+## Visão geral
+
+```mermaid
+sequenceDiagram
+    participant B as Navegador
+    participant API as OidcController
+    participant R as Redis (transação)
+    participant P as Provedor (Google/Apple/Entra)
+    participant UC as OidcLoginUseCase
+    participant DB as Postgres
+
+    B->>API: GET /api/v1/auth/oidc/:provider/authorize?redirect=/painel
+    API->>R: SET oidc:tx:<txId> {provider,state,nonce,verifier,redirect} EX 600
+    API-->>B: 302 provedor + Set-Cookie oidc_tx=<txId>
+    B->>P: login + consentimento
+    P-->>B: 302 (GET) ou form_post (POST, Apple)
+    B->>API: /api/v1/auth/oidc/:provider/callback?code&state (+ cookie oidc_tx)
+    API->>R: GETDEL oidc:tx:<txId>
+    API->>P: POST token (code + code_verifier [+ client_secret JWT Apple])
+    API->>API: valida id_token (JWKS, iss, aud, exp, nonce) + regra do provedor (hd / tid)
+    API->>UC: execute(claims, metadata)
+    UC->>DB: identidade? vínculo por e-mail? cria usuário? (transação)
+    UC->>DB: SessionRepository.createWithinLimit (AD-005)
+    UC-->>API: tokens (TokenIssuerService)
+    API-->>B: Set-Cookie accessToken/refreshToken + 302 OIDC_SUCCESS_REDIRECT_URL/painel
+```
+
+Ideia central: a parte OIDC termina em um objeto de claims já validado (`VerifiedExternalIdentity`). Daí para frente é o mesmo caminho do login por senha: abrir sessão, emitir tokens, auditar, gravar cookies.
+
+---
+
+## Biblioteca: `openid-client` (v6) em vez de Passport
+
+| Critério | `openid-client` 6.x | Passport |
+| --- | --- | --- |
+| Dependências novas | 1 (`openid-client`, que traz `oauth4webapi` + `jose`) | 3+ estratégias (`passport-google-oauth20`, `passport-apple` de terceiros, `passport-azure-ad` **deprecated**) ou `passport-openidconnect` + código próprio para Apple/Entra |
+| PKCE, `state`, `nonce` | Nativos (`randomPKCECodeVerifier`, `randomState`, `randomNonce`, `authorizationCodeGrant({ pkceCodeVerifier, expectedState, expectedNonce })`) | Variam por estratégia; várias guardam estado em `express-session`, que o projeto não usa |
+| Validação do ID token | Assinatura via JWKS com cache, `iss`, `aud`, `exp`, `nonce` | Depende da estratégia |
+| Entra multi-tenant | Suportado: ao descobrir em `login.microsoftonline.com` o cliente troca `{tenantid}` do issuer pelo `tid` do token (conferido em `openid-client@6.9.1/build/index.js`, `kEntraId`/`_expectedIssuer`) | `passport-azure-ad` deprecated |
+| Apple `client_secret` JWT | `ClientAuth` é uma função `(as, client, body, headers)`; uma função própria assina o JWT a cada troca | Estratégia de terceiro |
+| Encaixe no Nest | Serviço simples, sem guard Passport; o `PassportModule` atual segue só para JWT | Mais um guard/estratégia por provedor |
+
+**Escolha: `openid-client`.** É a menor mudança (uma dependência, mantida pelo autor do `jose`) e cobre os quatro provedores. O pacote é ESM; o projeto roda Node ≥ 26 com `module: nodenext`, onde `require(esm)` é estável — **verificar no T1 com `npm run build` e Vitest** (risco listado abaixo). O JWT ES256 da Apple usa o `JwtService` de `@nestjs/jwt` já instalado (`algorithm: 'ES256'`, `privateKey`, `keyid`), sem nova dependência.
+
+---
+
+## Reuso do código atual
+
+| Componente | Onde | Uso |
+| --- | --- | --- |
+| `SessionRepository.createWithinLimit` | `src/auth/domain/repositories/session.repository.ts` | Abre a sessão com limite e LRU. Hoje exige `verifiedPasswordHash`; vira opcional (ver abaixo). |
+| `TokenIssuerService.issue` | `src/auth/application/services/token-issuer.service.ts` | Emite access + refresh token iguais aos do login. |
+| `LoginAttemptedEvent` / `LoginAuditListener` | `src/auth/domain/events`, `src/auth/infrastructure/listeners` | Auditoria `SUCCESS`/`FAILED` do login social. |
+| Cookies do login | `AuthController.setAuthCookies` + `src/core/auth/auth-cookies.ts` | Extrair `setAuthCookies` para `auth-cookies.ts` e chamar dos dois controllers. |
+| `normalizeEmail` | `src/users/domain/value-objects/email.ts` | Comparação de e-mail no vínculo. |
+| `UserAuthReader` | `src/users/application/ports/user-auth-reader.port.ts` | Ganha `findForOidc(email)` (sem hash) para o vínculo. |
+| `CacheService` (ioredis) | `src/core/cache/cache.service.ts` | Guarda a transação OIDC com TTL e `GETDEL` (método novo, se faltar). Hoje o `CacheService` degrada para o banco quando o Redis cai; para a transação OIDC a falta de Redis vira `503`. |
+| `env.schema.ts` (zod + `superRefine`) | `src/core/config/` | Variáveis por provedor, obrigatórias só quando o provedor está ligado. |
+| `@Public()` | `src/core/auth/decorators/public.decorator.ts` | Rotas `providers`, `authorize`, `callback`. |
+
+### Pontos de integração
+
+| Sistema | Como |
+| --- | --- |
+| Postgres | Nova tabela `auth.external_identities` + `users.password` anulável, em **migration própria**. |
+| Redis | Chave `oidc:tx:<txId>`, TTL `OIDC_TRANSACTION_TTL`. |
+| Módulo `users` | Criação de usuário JIT por nova porta `UserProvisioner` exportada por `UsersModule` (Auth não escreve direto em `users`, como já é hoje). |
+
+---
+
+## Componentes
+
+### `OidcProviderRegistry`
+- **Propósito**: montar, a partir do env, a lista de provedores ligados e suas configurações `openid-client` (discovery preguiçoso e com cache em memória, para não depender de rede no boot — OIDC-13).
+- **Local**: `src/auth/infrastructure/oidc/oidc-provider.registry.ts`
+- **Interface**:
+  - `enabledKeys(): OidcProviderKey[]`
+  - `get(key): Promise<OidcProviderRuntime>` — `404` se desligado; `provider_unavailable` se o discovery falhar.
+- **Tipos**: `OidcProviderKey = 'google' | 'google-workspace' | 'apple' | 'microsoft'`.
+
+### `OidcProviderPolicy` (uma por provedor)
+- **Propósito**: o que muda entre provedores, isolado e testável sem rede.
+- **Local**: `src/auth/infrastructure/oidc/policies/*.policy.ts`
+- **Interface**:
+  - `authorizationParams(): Record<string,string>` — escopos, `response_mode=form_post` (Apple), `hd` (Workspace), `prompt=select_account` (Google).
+  - `clientAuth(): ClientAuth` — `ClientSecretPost` (Google/Entra) ou assinador ES256 (Apple).
+  - `verify(claims, rawCallback): VerifiedExternalIdentity` — regras próprias: `hd` (OIDC-32), `tid` (OIDC-50…52), subject `tid:oid` (OIDC-53), nome do form `user` (OIDC-43).
+  - `canLinkByEmail: boolean` — `true` em Google/Workspace/Apple, `false` em Entra (D-04).
+
+### `AppleClientSecretSigner`
+- **Local**: `src/auth/infrastructure/oidc/apple-client-secret.signer.ts`
+- **Interface**: `sign(): string` — JWT ES256, `iss=TEAM_ID`, `sub=CLIENT_ID`, `aud=https://appleid.apple.com`, `kid=KEY_ID`, `exp = agora + 5 min`.
+
+### `OidcTransactionStore`
+- **Local**: porta `src/auth/domain/repositories/oidc-transaction.repository.ts`; implementação `src/auth/infrastructure/persistence/redis/redis-oidc-transaction.repository.ts`.
+- **Interface**: `save(txId, tx, ttlMs): Promise<void>`; `take(txId): Promise<OidcTransaction | null>` (`GETDEL`, uso único).
+- Sem `CleanableRepository`: o TTL do Redis limpa (AD-002 permite).
+
+### `ExternalIdentityRepository`
+- **Local**: porta `src/auth/domain/repositories/external-identity.repository.ts`; `PrismaExternalIdentityRepository` em `src/auth/infrastructure/persistence/prisma/` (AD-003).
+- **Interface**:
+  - `findUserId(provider, subject): Promise<string | null>` — ignora usuário com `deletedAt` (OIDC-26).
+  - `link(input): Promise<void>` — `P2002` em (`provider`,`subject`) vira releitura (caso de borda de concorrência).
+
+### `UserProvisioner` (no módulo `users`)
+- **Local**: porta `src/users/application/ports/user-provisioner.port.ts`, serviço ao lado do `UserAuthReader`.
+- **Interface**: `createFromExternalIdentity({ name, email, roleName, identity }): Promise<User>` — cria usuário `ACTIVE`, `password = null`, role `OIDC_DEFAULT_ROLE` e a identidade **na mesma transação Prisma** (OIDC-22).
+
+### `OidcLoginUseCase`
+- **Local**: `src/auth/application/use-cases/oidc-login.use-case.ts`
+- **Interface**: `execute(identity: VerifiedExternalIdentity, metadata: LoginMetadata): Promise<IssuedTokens>`
+- **Passos**: resolve usuário (OIDC-20 → 21 → 22, ou recusa 23/24) → checa `isActive` (OIDC-25) → `createWithinLimit` sem hash → `tokenIssuer.issue` → audita.
+- **Reusa**: o mesmo trecho de `LoginUseCase` de sessão/tokens/auditoria, extraído para um `SessionOpener` (`src/auth/application/services/session-opener.service.ts`) usado pelos dois casos de uso. Única refatoração no login atual.
+
+### `OidcController`
+- **Local**: `src/auth/interface/controllers/oidc.controller.ts`
+- **Rotas** (todas `@Public()`, prefixo `api/v1/auth/oidc`):
+  - `GET providers` → `{ providers: ['google', ...] }`
+  - `GET :provider/authorize?redirect=` → `302`
+  - `GET :provider/callback` e `POST :provider/callback` (o `POST` só aceito para `apple`; outros → `405`)
+- Cookie `oidc_tx`: HttpOnly, `Secure` em produção, `Path=/api/v1/auth/oidc`, `Max-Age = OIDC_TRANSACTION_TTL`. **`SameSite=None` para a Apple** (form_post é POST entre sites e não leva cookie `Lax`); `Lax` para os demais. Em dev sem HTTPS a Apple não funciona — limitação da própria Apple.
+
+---
+
+## Modelo de dados
+
+Migration própria `prisma/schema/migrations/<timestamp>_auth_external_identities/`:
+
+```prisma
+model ExternalIdentity {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  String   // 'google' | 'google-workspace' | 'apple' | 'microsoft'
+  subject   String   // sub; no Entra: "<tid>:<oid>"
+  email     String?  // e-mail visto no último vínculo, só para suporte/auditoria
+  tenantId  String?  // tid (Entra) ou hd (Workspace)
+  createdAt DateTime @default(now())
+  lastLoginAt DateTime @default(now())
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("external_identities")
+  @@schema("auth")
+}
+
+model User {
+  // ...
+  password           String?            // era String (D-06)
+  externalIdentities ExternalIdentity[]
+}
+```
+
+- `provider` como `String` (e não enum) para adicionar provedor sem migration de enum; o valor é validado pelo `OidcProviderKey` na aplicação.
+- `users.password` anulável: `LoginUseCase` já passa `user?.password` ao `PasswordHasher.verify`, que trata hash ausente em tempo constante; o `verifiedPasswordHash` do `createWithinLimit` vira `string | null` e, quando `null`, a checagem de corrida passa a comparar só `status`/`deletedAt`.
+
+```ts
+interface VerifiedExternalIdentity {
+  provider: OidcProviderKey;
+  subject: string;
+  email: string | null;       // normalizado
+  emailVerified: boolean;     // email_verified === true || === 'true'
+  name: string | null;
+  tenantId: string | null;
+  canLinkByEmail: boolean;
+}
+
+interface OidcTransaction {
+  provider: OidcProviderKey;
+  state: string;
+  nonce: string;
+  codeVerifier: string;
+  redirectPath: string | null; // já validado como caminho relativo
+  createdAt: number;
+}
+```
+
+---
+
+## Variáveis de ambiente
+
+Tudo opcional quando o provedor está desligado; `superRefine` exige o resto quando `*_ENABLED=true` (OIDC-11).
+
+| Variável | Default | Notas |
+| --- | --- | --- |
+| `OIDC_CALLBACK_BASE_URL` | — | Obrigatória se algum provedor ligado. Ex.: `https://api.exemplo.com`; callback = `<base>/api/v1/auth/oidc/<provider>/callback`. |
+| `OIDC_SUCCESS_REDIRECT_URL` / `OIDC_ERROR_REDIRECT_URL` | — | Obrigatórias se algum provedor ligado; em produção precisam ter origem em `ALLOWED_ORIGINS`. |
+| `OIDC_TRANSACTION_TTL` | `10m` | `durationMsFromEnv`. |
+| `OIDC_HTTP_TIMEOUT_MS` | `5000` | Discovery, JWKS e troca. |
+| `OIDC_AUTO_CREATE_USERS` | `true` | D-01. |
+| `OIDC_LINK_BY_EMAIL` | `true` | D-04. |
+| `OIDC_DEFAULT_ROLE` | `BASIC` | D-02; não é checada no boot (exigiria banco); role inexistente no primeiro JIT gera erro claro e log `error`. |
+| `OIDC_GOOGLE_ENABLED`, `OIDC_GOOGLE_CLIENT_ID`, `OIDC_GOOGLE_CLIENT_SECRET` | `false` | |
+| `OIDC_GOOGLE_WORKSPACE_ENABLED`, `..._CLIENT_ID`, `..._CLIENT_SECRET`, `OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS` | `false` | Domínios CSV, minúsculos (OIDC-30). |
+| `OIDC_APPLE_ENABLED`, `OIDC_APPLE_CLIENT_ID` (Services ID), `OIDC_APPLE_TEAM_ID`, `OIDC_APPLE_KEY_ID`, `OIDC_APPLE_PRIVATE_KEY` | `false` | Chave PEM `.p8` com `\n` escapado; nunca logada. |
+| `OIDC_MICROSOFT_ENABLED`, `OIDC_MICROSOFT_CLIENT_ID`, `OIDC_MICROSOFT_CLIENT_SECRET`, `OIDC_MICROSOFT_TENANT` | `false` | `TENANT` = GUID (single) ou `organizations`/`common` (multi). `consumers` recusado no boot. |
+| `OIDC_MICROSOFT_ALLOWED_TENANT_IDS` | — | Obrigatória no multi-tenant (D-07); `*` libera todos. |
+
+`.env.example` e `test/.env.e2e` ganham as chaves com provedores desligados.
+
+---
+
+## Tratamento de erros
+
+Todo erro do callback vira `302 OIDC_ERROR_REDIRECT_URL?error=<código>` (o navegador está no meio de um redirect; JSON não serviria). `authorize` com provedor desligado responde `404` JSON normal.
+
+| Código | Quando | Auditoria |
+| --- | --- | --- |
+| `access_denied` | Provedor devolveu `error` (usuário cancelou) | `FAILED` |
+| `invalid_state` | Cookie/transação ausente, expirada, já usada ou `state` diferente | `FAILED` |
+| `invalid_token` | Troca falhou ou ID token inválido (assinatura, `iss`, `aud`, `exp`, `nonce`) | `FAILED` |
+| `domain_not_allowed` | `hd` ausente ou fora da lista (Workspace) | `FAILED` |
+| `tenant_not_allowed` | `tid` fora da lista ou tenant MSA (Entra) | `FAILED` |
+| `email_not_verified` | Sem identidade e e-mail não verificado | `FAILED` |
+| `account_not_found` | JIT desligado e sem identidade/vínculo | `FAILED` |
+| `inactive_user` | Usuário `INACTIVE`/`PENDING` | `FAILED` (com `userId`) |
+| `provider_unavailable` | Timeout/erro de rede no discovery, JWKS ou troca | `FAILED` + log `warn` |
+
+O motivo detalhado vai só para o log (`provider`, `reason`, `userId`), nunca `code`, tokens, `client_secret` ou chave Apple.
+
+---
+
+## Riscos e pontos de atenção
+
+| Ponto | Local | Impacto | Mitigação |
+| --- | --- | --- | --- |
+| `openid-client` é ESM-only | `package.json` / build CJS do Nest | Build ou Vitest podem falhar ao importar | T1 é um spike: instalar, importar no serviço, rodar `build`, `test`, `test:e2e`. Se falhar, `import()` dinâmico no registry. |
+| `createWithinLimit` acoplado à senha | `src/auth/infrastructure/persistence/prisma/prisma-session.repository.ts:52-66` | Login sem senha não abre sessão | `verifiedPasswordHash: string \| null`; teste de corrida mantém o caso com senha. |
+| `users.password NOT NULL` hoje | `prisma/schema/auth.prisma` (`User.password`) | JIT impossível sem senha falsa | Migration torna anulável (D-06); revisar `UserMapper` e DTOs que assumem `string`. |
+| Tomada de conta por e-mail não verificado (nOAuth no Entra) | Vínculo OIDC-21 | Invasor cria conta Entra com e-mail da vítima | Vínculo só com `email_verified` e `canLinkByEmail`; Entra fora (D-04). |
+| Login CSRF / troca de sessão | Callback | Invasor faz a vítima entrar na conta dele | `state` + cookie `oidc_tx` amarrado ao navegador + uso único. |
+| Open redirect | `redirect` do `authorize` | Phishing | Só caminho relativo (D-09). |
+| Cookie `SameSite=None` da Apple | `oidc_tx` | Cookie vai em POST entre sites | Só contém `txId` aleatório de uso único, TTL curto, path restrito; não autentica nada sozinho. |
+| Provedores reais no CI | e2e | CI dependeria de rede/credenciais | e2e com servidor OIDC fake local (`oidc-provider` como devDependency ou JWKS + endpoints mínimos com `jose`) — decidir no Tasks; sem credenciais reais no repo. |
+
+---
+
+## Decisões técnicas
+
+| Decisão | Escolha | Por quê |
+| --- | --- | --- |
+| Biblioteca | `openid-client` 6 | Menor número de dependências, PKCE/nonce/Entra nativos. |
+| Onde guardar a transação | Redis + cookie com `txId` | Redis já é obrigatório (throttler); cookie só amarra ao navegador. Alternativa (cookie cifrado com tudo) exigiria chave nova e cripto própria. |
+| Entrega dos tokens | Cookies do login + `302` | D-08; nenhum token em URL. |
+| Subject do Entra | `tid:oid` | `oid` é estável por tenant e recomendado pela Microsoft para identificar usuário; `tid` evita colisão entre tenants. |
+| Assinatura do segredo Apple | `JwtService` (ES256) | Já instalado. |
+
+Decisão de projeto candidata a `AD-007` (registrar no `STATE.md` só depois da aprovação): "Identidades de provedores externos ficam em `auth.external_identities` (`provider`,`subject` únicos) e todo login externo termina no mesmo `SessionOpener` do login por senha."
+
+---
+
+## Conflitos esperados com as ondas paralelas
+
+| Arquivo | Onda | Conflito |
+| --- | --- | --- |
+| `prisma/schema/auth.prisma` (`model User`) | L1 (lockout: contadores no `User`?), L2 (`emailVerifiedAt`, tokens de reset/verificação) | Todas mexem no `User`; resolver juntando campos. Migrations ficam em pastas separadas (sem conflito de arquivo, só de ordem). |
+| `src/auth/auth.module.ts` | L1, L2 | Novos providers/controllers na mesma lista. |
+| `src/core/config/env.schema.ts`, `.env.example`, `test/.env.e2e` | L1, L2 | Novas variáveis no mesmo bloco de auth. |
+| `src/auth/application/use-cases/login.use-case.ts` | L1 (lockout no login) | Extração do `SessionOpener` encosta no mesmo método. |
+| `docs/guides/*/authentication.md`, `docs/technical-debt.md` | L1, L2 | Seções novas. |
+
+Nesta onda (só spec) nenhum desses arquivos é alterado; os conflitos aparecem na implementação.

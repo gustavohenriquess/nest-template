@@ -1,0 +1,162 @@
+# Login social via OIDC — Especificação
+
+**Status**: Draft — aguardando aprovação do dono. Nenhum código nesta onda (L3).
+**Escopo**: Complex (domínio novo, auth, chamadas externas, estado persistido) → Specify completo + Design.
+
+## Problema
+
+Hoje o único jeito de entrar é e-mail + senha (`POST /api/v1/auth/login`). Quem usa o template precisa oferecer login com Google, Apple e Microsoft, e restringir o acesso corporativo a domínios Google Workspace ou tenants Entra ID, sem perder o que o login atual já garante: sessões multi-dispositivo (AD-005), rotação de refresh token, blacklist e auditoria.
+
+## Objetivos
+
+- [ ] Login com Google (contas pessoais), Apple, Microsoft Entra ID (single e multi-tenant) e Google Workspace (restrito por `hd`) usando authorization code + PKCE + `state` + `nonce`.
+- [ ] O login social termina emitindo **as mesmas** sessões e tokens do login por senha (cookies `accessToken`/`refreshToken`, `auth.sessions`, `auth.refresh_tokens`), sem novo formato de token.
+- [ ] Cada provedor é ligado/desligado por variável de ambiente; provedor desligado não expõe rota nem aparece na listagem.
+- [ ] Identidades externas ficam em tabela própria (`provider` + `subject`), e o vínculo com um usuário existente só acontece com e-mail verificado pelo provedor.
+
+## Fora de escopo
+
+| Item | Motivo |
+| --- | --- |
+| Logout federado (RP-initiated / back-channel logout) | Nosso logout já revoga sessão e tokens locais; logout no provedor é outra feature. |
+| Guardar/renovar access/refresh tokens do provedor | Só usamos o ID token para autenticar; não chamamos APIs do provedor depois do login. |
+| Tela de vincular/desvincular provedores na conta logada | Fica como P3 (story abaixo) e pode virar onda própria. |
+| Provisionamento SCIM / sincronização de grupos e roles do IdP | Fora do login; roles continuam geridas pelo módulo `roles`. |
+| Login social em clientes sem cookie (mobile nativo, `AUTH_REFRESH_TOKEN_IN_BODY=true`) | Depende da decisão D-08; MVP entrega via cookie + redirect. |
+| Outros provedores (GitHub, Facebook, Keycloak genérico) | O design permite adicionar depois, mas não entram nesta onda. |
+| Contas Microsoft pessoais (MSA, tenant `consumers`) | Pedido fala em Entra ID single/multi-tenant; MSA tem `iss`/`tid` fixos e regras de e-mail diferentes. |
+
+---
+
+## Decisões de produto em aberto
+
+Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto, usado no design até ser confirmado.
+
+| ID | Pergunta | Default proposto | Por quê | Confirmado? |
+| --- | --- | --- | --- | --- |
+| D-01 | Criar usuário automaticamente no primeiro login social (JIT)? | **Sim**, configurável por `OIDC_AUTO_CREATE_USERS` (default `true`). Com `false`, primeiro login sem identidade/vínculo → erro `account_not_found`. | Sem JIT o login social só serve para quem já tem conta, o que derrota o objetivo de Google/Apple. Ambientes B2B fechados podem desligar. | n |
+| D-02 | Qual role o usuário criado via OIDC recebe? | **`BASIC`** (a do seed), nome configurável por `OIDC_DEFAULT_ROLE`; nunca `ADMIN`. | Mesmo nível de quem é criado pelo admin hoje; evita escalada de privilégio por cadastro aberto. | n |
+| D-03 | Status do usuário criado via OIDC: `ACTIVE` ou `PENDING`? | **`ACTIVE`** quando o provedor afirma o e-mail como verificado; senão a criação é recusada. | `PENDING` bloqueia o login (`ForbiddenError`) e tornaria o JIT inútil sem fluxo de aprovação. | n |
+| D-04 | Vincular automaticamente a conta existente pelo e-mail? | **Sim**, só quando o provedor marca o e-mail como verificado **e** o provedor é confiável para isso (Google, Google Workspace, Apple). Entra ID **não** vincula por e-mail por padrão (`email` no Entra não é verificado). Configurável por `OIDC_LINK_BY_EMAIL` (default `true`). | É o pedido da onda; o risco de tomada de conta só existe com e-mail não verificado, e o Entra é o caso conhecido (nOAuth). | n |
+| D-05 | Vincular por e-mail a usuário `INACTIVE`/`PENDING`? | **Vincula, mas o login segue a regra atual**: `INACTIVE`/`PENDING` → `403 Inactive or pending user`. | Não deixa o login social contornar desativação feita pelo admin. | n |
+| D-06 | Usuário criado via OIDC fica sem senha? | **Sim**: `users.password` passa a aceitar `NULL`; login por senha desse usuário responde `401` igual a senha errada. Definir senha depois fica para o fluxo de reset (onda L2). | Senha aleatória escondida é segredo sem dono; `NULL` é explícito e o hasher já trata hash ausente em tempo constante. | n |
+| D-07 | Multi-tenant Entra: aceitar qualquer tenant ou só uma lista? | **Só lista**: `OIDC_MICROSOFT_ALLOWED_TENANT_IDS` obrigatória quando `OIDC_MICROSOFT_TENANT` é `organizations`/`common`; aceitar qualquer tenant exige `*` explícito. | Multi-tenant aberto permite que qualquer organização crie contas; deixar isso explícito evita surpresa. | n |
+| D-08 | Como entregar a sessão ao front depois do callback? | **Cookies + redirect 302** para `OIDC_SUCCESS_REDIRECT_URL` (mesmos cookies do login). Clientes sem cookie ficam para depois (ver Fora de escopo). | É o único formato que não expõe token em URL; reaproveita `setAuthCookies`. | n |
+| D-09 | Para onde o usuário volta depois do login? Aceitar `redirect` dinâmico? | **Sim, só caminhos relativos** (`/painel`) anexados a `OIDC_SUCCESS_REDIRECT_URL`; URL absoluta ou de outro host é ignorada. | Evita open redirect sem impedir deep link. | n |
+| D-10 | Google pessoal e Google Workspace são o mesmo provedor no banco? | **Não**: chaves distintas `google` e `google-workspace`, cada uma com suas credenciais. Mesmo `sub` pode aparecer nas duas linhas e apontar para o mesmo usuário. | Mantém ligar/desligar e regras (`hd`) independentes; o vínculo por e-mail/`sub` junta as contas. | n |
+| D-11 | Atualizar nome/avatar do usuário a cada login social? | **Não**: só preenche na criação. Apple só manda nome no primeiro login; sem nome, usa a parte local do e-mail. | Não sobrescreve dados que o usuário editou no nosso sistema. | n |
+| D-12 | O lockout por senha (onda L1) bloqueia o login social? | **Não**: lockout conta só falhas de senha; login social de usuário bloqueado por senha funciona. | O provedor já autenticou; bloquear puniria o usuário pelo ataque de terceiros à senha. Confirmar com L1. | n |
+| D-13 | E-mail do usuário criado via OIDC conta como verificado (onda L2)? | **Sim**: se L2 criar `emailVerifiedAt`, o JIT grava o instante do login. | O provedor acabou de afirmar `email_verified`. | n |
+| D-14 | E-mail relay da Apple (`@privaterelay.appleid.com`) pode vincular conta existente? | **Não vincula** (não vai bater com e-mail cadastrado), só cria/usa identidade. | Comportamento natural; registrado para não virar bug reportado. | n |
+
+**Perguntas abertas restantes**: nenhuma fora da tabela acima.
+
+---
+
+## User stories
+
+### P1: Login com Google (contas pessoais) ⭐ MVP
+
+**Como** usuário final, **quero** entrar com minha conta Google **para** não criar senha.
+
+**Critérios (EARS)**:
+
+1. **OIDC-01** WHEN o cliente chama `GET /api/v1/auth/oidc/google/authorize` com o provedor ligado THEN o sistema SHALL gerar `state`, `nonce` e `code_verifier` aleatórios (≥ 32 bytes), guardar a transação no Redis com TTL de `OIDC_TRANSACTION_TTL` (default 10 min), gravar o cookie HttpOnly `oidc_tx` e responder `302` para o endpoint de autorização do provedor com `response_type=code`, `scope=openid email profile`, `code_challenge_method=S256`, `state` e `nonce`.
+2. **OIDC-02** WHEN o provedor redireciona para `/api/v1/auth/oidc/google/callback` com `code` e `state` THEN o sistema SHALL buscar e apagar a transação (uso único), exigir que `state` e o cookie `oidc_tx` batam com ela e trocar o `code` enviando o `code_verifier`.
+3. **OIDC-03** WHEN o ID token é recebido THEN o sistema SHALL validar assinatura (JWKS do provedor), `iss`, `aud`, `exp`, `iat` e `nonce` igual ao da transação, e SHALL recusar algoritmo `none`/HS*.
+4. **OIDC-04** WHEN a validação passa THEN o sistema SHALL resolver o usuário (OIDC-20…24), abrir sessão pelo mesmo caminho do login por senha (limite `AUTH_MAX_ACTIVE_SESSIONS`, LRU, auditoria `SUCCESS`), gravar os cookies `accessToken` e `refreshToken` iguais aos do `POST /auth/login` e responder `302` para `OIDC_SUCCESS_REDIRECT_URL`.
+5. **OIDC-05** WHEN `state` ausente/diferente, transação expirada ou já usada, cookie `oidc_tx` ausente, `error` vindo do provedor ou falha na troca/validação THEN o sistema SHALL não criar sessão, registrar auditoria `FAILED` com o motivo no log (sem tokens) e responder `302` para `OIDC_ERROR_REDIRECT_URL?error=<código>` (códigos na tabela de erros do design).
+
+**Teste independente**: com um provedor fake (servidor OIDC de teste no e2e), `authorize` → `callback` termina com cookies válidos e `GET /api/v1/auth/sessions` lista a sessão.
+
+### P1: Provedores ligados/desligados por env ⭐ MVP
+
+1. **OIDC-10** WHEN `OIDC_<PROVIDER>_ENABLED` não é `true` THEN `authorize` e `callback` desse provedor SHALL responder `404` e o provedor SHALL não aparecer em `GET /api/v1/auth/oidc/providers`.
+2. **OIDC-11** WHEN um provedor está ligado e falta variável obrigatória dele THEN a aplicação SHALL falhar no boot com erro de validação do `env.schema.ts` apontando a variável.
+3. **OIDC-12** WHEN `GET /api/v1/auth/oidc/providers` é chamado THEN o sistema SHALL responder (rota pública) a lista de chaves ligadas, sem nenhum segredo.
+4. **OIDC-13** WHILE nenhum provedor está ligado THE sistema SHALL subir sem chamar discovery de nenhum provedor (o template continua funcionando sem rede externa).
+
+### P1: Identidade externa e vínculo seguro ⭐ MVP
+
+1. **OIDC-20** WHEN existe identidade com o mesmo (`provider`, `subject`) THEN o sistema SHALL usar o usuário dela, sem olhar o e-mail.
+2. **OIDC-21** WHEN não existe identidade, `OIDC_LINK_BY_EMAIL=true`, o provedor permite vínculo por e-mail (D-04), a claim `email_verified` é verdadeira (booleano `true` ou string `"true"`) e existe usuário não excluído com o mesmo e-mail normalizado THEN o sistema SHALL criar a identidade apontando para esse usuário.
+3. **OIDC-22** WHEN não existe identidade nem vínculo possível e `OIDC_AUTO_CREATE_USERS=true` e o e-mail é verificado THEN o sistema SHALL criar, em uma transação, usuário (`ACTIVE`, sem senha, role `OIDC_DEFAULT_ROLE`) e identidade.
+4. **OIDC-23** WHEN o e-mail não é verificado e não há identidade THEN o sistema SHALL recusar com `email_not_verified`, sem criar nem vincular nada.
+5. **OIDC-24** WHEN `OIDC_AUTO_CREATE_USERS=false` e não há identidade nem vínculo THEN o sistema SHALL recusar com `account_not_found`.
+6. **OIDC-25** WHEN o usuário resolvido está `INACTIVE`/`PENDING` THEN o sistema SHALL recusar com `inactive_user` e auditoria `FAILED` (mesma regra do login por senha).
+7. **OIDC-26** WHEN o usuário é excluído (soft delete) THEN as identidades dele SHALL deixar de autenticar (o login responde `account_not_found` ou cria outro usuário conforme D-01 apenas se o e-mail estiver livre).
+8. **OIDC-27** THE tabela `auth.external_identities` SHALL ter unicidade em (`provider`, `subject`) e, por usuário, no máximo uma identidade por provedor.
+
+### P1: Google Workspace restrito por domínio ⭐ MVP
+
+1. **OIDC-30** WHEN o provedor `google-workspace` está ligado THEN `OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS` (lista separada por vírgula, minúsculas) SHALL ser obrigatória.
+2. **OIDC-31** WHEN `authorize` é chamado THEN o sistema SHALL enviar `hd` (o domínio, ou `*` se houver mais de um) só como dica de UI.
+3. **OIDC-32** WHEN o ID token chega sem `hd` ou com `hd` fora da lista THEN o sistema SHALL recusar com `domain_not_allowed`, mesmo que o e-mail termine com um domínio permitido.
+
+### P2: Login com Apple
+
+1. **OIDC-40** WHEN `authorize` da Apple é chamado THEN o sistema SHALL pedir `scope=openid email name` com `response_mode=form_post`.
+2. **OIDC-41** WHEN o callback da Apple chega via `POST` (form) THEN o sistema SHALL aceitar o `POST` só nessa rota/provedor e aplicar OIDC-02/03.
+3. **OIDC-42** WHEN o sistema troca o `code` com a Apple THEN o `client_secret` SHALL ser um JWT ES256 assinado com `OIDC_APPLE_PRIVATE_KEY`, com `iss=OIDC_APPLE_TEAM_ID`, `sub=OIDC_APPLE_CLIENT_ID`, `aud=https://appleid.apple.com`, header `kid=OIDC_APPLE_KEY_ID`, validade ≤ 6 meses (usaremos 5 min, gerado por troca).
+4. **OIDC-43** WHEN o campo `user` do form traz nome (só no primeiro login) THEN o sistema SHALL usá-lo como nome do usuário criado; WHEN não traz THEN SHALL usar a parte local do e-mail. O campo `user` SHALL nunca ser usado para e-mail/identidade (não é assinado).
+
+### P2: Microsoft Entra ID single-tenant e multi-tenant
+
+1. **OIDC-50** WHEN `OIDC_MICROSOFT_TENANT` é um GUID THEN o sistema SHALL usar o discovery desse tenant e SHALL exigir `iss = https://login.microsoftonline.com/<tenant>/v2.0` e `tid = <tenant>`.
+2. **OIDC-51** WHEN `OIDC_MICROSOFT_TENANT` é `organizations` ou `common` THEN o sistema SHALL validar `iss` contra o modelo `https://login.microsoftonline.com/{tid}/v2.0` com o `tid` do próprio token, e SHALL exigir `tid` em `OIDC_MICROSOFT_ALLOWED_TENANT_IDS` (ou `*`, D-07).
+3. **OIDC-52** WHEN `tid` é o tenant de contas pessoais (`9188040d-6c67-4c5b-b112-36a304b66dad`) THEN o sistema SHALL recusar com `tenant_not_allowed`.
+4. **OIDC-53** THE identidade Entra SHALL usar `subject = <tid>:<oid>` e SHALL guardar `tenantId`.
+5. **OIDC-54** THE provedor Entra SHALL não vincular por e-mail (D-04), a menos que a decisão seja revista.
+
+### P3: Vincular/desvincular provedor na conta logada
+
+1. **OIDC-60** WHEN um usuário autenticado chama `GET /api/v1/auth/oidc/<provider>/link` THEN o sistema SHALL rodar o mesmo fluxo e, no callback, criar a identidade para o usuário da sessão (sem exigir e-mail igual).
+2. **OIDC-61** WHEN o usuário remove a única forma de login (sem senha e uma identidade) THEN o sistema SHALL recusar com `409`.
+
+---
+
+## Casos de borda
+
+- WHEN duas requisições de callback chegam com o mesmo `state` THEN só a primeira SHALL seguir (GETDEL no Redis); a segunda recebe `invalid_state`.
+- WHEN dois primeiros logins simultâneos do mesmo (`provider`, `subject`) tentam criar a identidade THEN a unicidade do banco SHALL fazer um falhar, e o sistema SHALL reler a identidade e seguir com ela (sem `500`).
+- WHEN o e-mail do provedor mudou desde o vínculo THEN o sistema SHALL continuar pela identidade (OIDC-20) e SHALL não alterar o e-mail do usuário.
+- WHEN o discovery/JWKS do provedor está fora do ar THEN o callback SHALL responder `provider_unavailable` em até `OIDC_HTTP_TIMEOUT_MS` (default 5 s) e SHALL não afetar os outros provedores nem o login por senha.
+- WHEN o Redis está fora THEN `authorize` SHALL responder `503` (não há onde guardar a transação).
+- WHEN o `redirect` pedido é URL absoluta, `//host`, ou contém `\` THEN o sistema SHALL ignorá-lo e usar `OIDC_SUCCESS_REDIRECT_URL`.
+- WHEN o ID token tem `email` com maiúsculas THEN a comparação SHALL usar `normalizeEmail` (mesma regra de `users_email_case_insensitive`).
+
+## Varredura de dimensões implícitas
+
+| Dimensão | Cobertura |
+| --- | --- |
+| Validação de entrada | `provider` ∈ chaves ligadas; `code`/`state` string ≤ 2048; `redirect` só relativo (D-09). |
+| Falha parcial | Usuário + identidade criados na mesma transação; sessão só depois do usuário resolvido. |
+| Idempotência / duplicidade | `state` uso único; unicidade (`provider`,`subject`) com releitura. |
+| Auth e rate limit | Rotas `@Public()`; throttler global já cobre; P3 exige JWT. |
+| Concorrência | Casos de borda acima. |
+| Ciclo de vida | Transação TTL 10 min no Redis; identidade apagada em cascata com o usuário (hard delete) e ignorada com soft delete. |
+| Observabilidade | Log `info`/`warn` com `provider`, `reason`, `userId`; nunca `code`, tokens ou `client_secret`; span OTel em discovery/troca. Auditoria reaproveita `LoginAttemptedEvent`. |
+| Dependência externa | Timeout, cache de discovery/JWKS do cliente OIDC, erro isolado por provedor. |
+| Transições de estado | Só leitura de status do usuário; sem nova transição. |
+
+## Rastreabilidade
+
+| ID | Story | Fase | Status |
+| --- | --- | --- | --- |
+| OIDC-01…05 | P1 Google | Design | Pending |
+| OIDC-10…13 | P1 Liga/desliga | Design | Pending |
+| OIDC-20…27 | P1 Identidade e vínculo | Design | Pending |
+| OIDC-30…32 | P1 Google Workspace | Design | Pending |
+| OIDC-40…43 | P2 Apple | Design | Pending |
+| OIDC-50…54 | P2 Entra ID | Design | Pending |
+| OIDC-60…61 | P3 Vincular/desvincular | - | Pending |
+
+**Cobertura**: 31 requisitos, 0 mapeados para tarefas (Tasks só depois da aprovação).
+
+## Critérios de sucesso
+
+- [ ] Os quatro provedores passam no e2e contra um servidor OIDC fake (sem rede externa no CI).
+- [ ] Zero vínculo de conta com e-mail não verificado (teste por provedor).
+- [ ] Token de outro tenant/domínio é recusado (`tenant_not_allowed`, `domain_not_allowed`).
+- [ ] Sessão aberta via OIDC é indistinguível da sessão por senha para refresh, logout e `GET /auth/sessions`.
+- [ ] Com todos os provedores desligados, o boot e a suíte atual não mudam.
