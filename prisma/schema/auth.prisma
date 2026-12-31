@@ -14,19 +14,21 @@ enum LoginAuditStatus {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  name          String
-  email         String         @unique
-  password      String
-  avatarUrl     String?
-  status        UserStatus     @default(PENDING)
-  roles         Role[]
-  permissions   Permission[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  deletedAt     DateTime?
-  refreshTokens RefreshToken[]
-  sessions      Session[]
+  id                 String             @id @default(uuid())
+  name               String
+  email              String             @unique
+  // Null for users created by a social login (OIDC) without a password
+  password           String?
+  avatarUrl          String?
+  status             UserStatus         @default(PENDING)
+  roles              Role[]
+  permissions        Permission[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+  refreshTokens      RefreshToken[]
+  sessions           Session[]
+  externalIdentities ExternalIdentity[]
 
   @@index([deletedAt, createdAt])
   @@map("users")
@@ -125,5 +127,25 @@ model LoginAudit {
   @@index([userId])
   @@index([createdAt])
   @@map("login_audits")
+  @@schema("auth")
+}
+
+// An account at an external OIDC provider (Google, Apple, Entra ID) linked to a user
+model ExternalIdentity {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 'google' | 'google-workspace' | 'apple' | 'microsoft'
+  provider  String
+  // The ID token sub; for Entra ID "<tid>:<oid>"
+  subject   String
+  email     String?
+  // tid (Entra ID) or hd (Google Workspace)
+  tenantId  String?
+  createdAt DateTime @default(now())
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("external_identities")
   @@schema("auth")
 }
