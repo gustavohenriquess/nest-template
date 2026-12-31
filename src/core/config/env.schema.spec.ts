@@ -148,6 +148,34 @@ describe('envSchema', () => {
     );
   });
 
+  it('should default the account e-mail settings', () => {
+    expect(validate(validConfig)).toMatchObject({
+      AUTH_PASSWORD_RESET_TOKEN_TTL: 30 * 60 * 1000,
+      AUTH_EMAIL_VERIFICATION_TOKEN_TTL: 12 * 60 * 60 * 1000,
+      AUTH_PASSWORD_RESET_URL: 'http://localhost:3000/reset-password',
+      AUTH_EMAIL_VERIFICATION_URL: 'http://localhost:3000/verify-email',
+      AUTH_REQUIRE_VERIFIED_EMAIL: false,
+      MAIL_DRIVER: 'log',
+      MAIL_FROM: 'no-reply@localhost',
+    });
+  });
+
+  it('should require RESEND_API_KEY only when MAIL_DRIVER=resend', () => {
+    expect(() => validate({ ...validConfig, MAIL_DRIVER: 'resend' })).toThrow(
+      'RESEND_API_KEY is required when MAIL_DRIVER=resend',
+    );
+    expect(
+      validate({
+        ...validConfig,
+        MAIL_DRIVER: 'resend',
+        RESEND_API_KEY: 're_test',
+      }).MAIL_DRIVER,
+    ).toBe('resend');
+    expect(() => validate({ ...validConfig, MAIL_DRIVER: 'smtp' })).toThrow(
+      'Invalid environment variables',
+    );
+  });
+
   it('should keep AUTH_REFRESH_TOKEN_IN_BODY off by default and for the string "false"', () => {
     expect(validate(validConfig).AUTH_REFRESH_TOKEN_IN_BODY).toBe(false);
     expect(
