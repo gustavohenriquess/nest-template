@@ -149,6 +149,61 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
+## Login Social (OIDC)
+
+Login com **Google** (contas pessoais), **Google Workspace** (restrito por domínio), **Apple** e **Microsoft Entra ID** (single e multi-tenant), via authorization code + PKCE (S256) + `state` + `nonce` com a biblioteca `openid-client`. O login social termina no mesmo `SessionOpenerService` do login por senha: abre a sessão dentro de `AUTH_MAX_ACTIVE_SESSIONS`, grava os mesmos cookies `accessToken`/`refreshToken`, registra a auditoria e funciona igual com refresh, logout e `GET /api/v1/auth/sessions`. Especificação completa em `.specs/features/auth-oidc-social-login/`.
+
+### Feature flags por tipo de login
+
+| Tipo | Flag | Padrão |
+|---|---|---|
+| Senha (`POST /api/v1/auth/login`) | `AUTH_PASSWORD_LOGIN_ENABLED` | `true` |
+| Google | `OIDC_GOOGLE_ENABLED` | `false` |
+| Google Workspace | `OIDC_GOOGLE_WORKSPACE_ENABLED` | `false` |
+| Apple | `OIDC_APPLE_ENABLED` | `false` |
+| Microsoft Entra ID | `OIDC_MICROSOFT_ENABLED` | `false` |
+
+Aceitam só `true` ou `false` (qualquer caixa); outro valor (`ture`) falha no boot em vez de desligar o login em silêncio, e desligar todos ao mesmo tempo também falha no boot. Um tipo desligado responde `404`, como uma rota que não existe, e some de `GET /api/v1/auth/providers` (rota pública que lista os tipos ligados, por exemplo `{ "providers": ["password", "google"] }`). As rotas de sessão (refresh, logout, sessions) continuam com a senha desligada, e desligar um tipo não derruba as sessões já abertas por ele.
+
+### Fluxo
+
+1. O front manda o navegador para `GET /api/v1/auth/oidc/<provider>/authorize?redirect=/painel` (`redirect` opcional, só caminho relativo; URL absoluta, `//host` ou `\` são ignorados).
+2. A API grava o cookie `oidc_tx` (`HttpOnly`, `Path=/api/v1/auth/oidc`, validade `OIDC_TRANSACTION_TTL`, padrão `10m`): um JWT com `state`, `nonce` e o `code_verifier`, assinado com uma chave derivada do `JWT_SECRET` (nunca vale como access token). Nada fica no Redis. Responde `302` para o provedor.
+3. O provedor volta para `GET /api/v1/auth/oidc/<provider>/callback` (a Apple usa `POST`, `form_post`). A API apaga o `oidc_tx`, confere `state`, troca o `code` com o `code_verifier` e valida o ID token (assinatura pelo JWKS, `iss`, `aud`, `exp`, `nonce`).
+4. Sucesso: cookies de sessão e `302` para `OIDC_SUCCESS_REDIRECT_URL` + `redirect`. Falha: `302` para `OIDC_ERROR_REDIRECT_URL?error=<código>`, com auditoria `FAILED` e log `warn` (sem tokens).
+
+Códigos de erro: `access_denied` (usuário cancelou), `invalid_state` (cookie ausente, expirado, de outro fluxo ou repetido), `invalid_token` (troca ou ID token inválido, inclusive `code` já usado), `domain_not_allowed`, `tenant_not_allowed`, `email_not_verified`, `account_not_found`, `inactive_user`, `provider_unavailable` (discovery/JWKS/troca fora do ar ou acima de `OIDC_HTTP_TIMEOUT_MS`).
+
+### Usuário e identidade
+
+- Identidades externas ficam em `auth.external_identities`, únicas por (`provider`, `subject`) e uma por provedor por usuário. Com a identidade já vinculada, o login usa o usuário dela, mesmo que o e-mail tenha mudado no provedor.
+- **Primeiro login**: com `OIDC_LINK_BY_EMAIL=true` (padrão), vincula ao usuário com o mesmo e-mail **só** quando o provedor afirma `email_verified` (Google, Workspace, Apple). Senão cria um usuário `ACTIVE`, **sem senha e sem nenhuma role ou permissão**: rotas com `@Roles`/`@Permissions` respondem `403` até um admin atribuir roles; rotas só autenticadas funcionam. Nome e avatar só são preenchidos na criação.
+- **Entra ID nunca vincula por e-mail** (a claim `email` do Entra não é verificada, ataque nOAuth): o usuário é identificado por `<tid>:<oid>`, e um e-mail já cadastrado responde `account_not_found`.
+- Usuário `INACTIVE`/`PENDING` ou excluído não entra (`inactive_user`), igual ao login por senha. Usuário criado via OIDC que tenta `POST /login` recebe `401`, como senha errada.
+
+### Configuração por provedor
+
+```bash
+OIDC_CALLBACK_BASE_URL=https://api.exemplo.com      # callback: <base>/api/v1/auth/oidc/<provider>/callback
+OIDC_SUCCESS_REDIRECT_URL=https://app.exemplo.com/
+OIDC_ERROR_REDIRECT_URL=https://app.exemplo.com/login
+OIDC_GOOGLE_ENABLED=true
+OIDC_GOOGLE_CLIENT_ID=...
+OIDC_GOOGLE_CLIENT_SECRET=...
+OIDC_GOOGLE_WORKSPACE_ENABLED=true                 # credenciais próprias
+OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS=acme.com     # confere a claim hd; o e-mail sozinho não basta
+OIDC_APPLE_ENABLED=true
+OIDC_APPLE_CLIENT_ID=com.acme.web                  # Services ID
+OIDC_APPLE_TEAM_ID=...
+OIDC_APPLE_KEY_ID=...
+OIDC_APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."  # .p8; o client_secret ES256 é gerado a cada troca
+OIDC_MICROSOFT_ENABLED=true
+OIDC_MICROSOFT_TENANT=organizations                # ou o GUID do tenant (single-tenant)
+OIDC_MICROSOFT_ALLOWED_TENANT_IDS=<tid>,<tid>      # obrigatório no multi-tenant; * libera qualquer tenant
+```
+
+A Apple exige HTTPS e recebe o cookie `oidc_tx` como `SameSite=None; Secure`, porque posta o callback a partir do próprio site. Contas Microsoft pessoais (`consumers`) são recusadas. O discovery de cada provedor só roda no primeiro login dele: a API sobe sem rede externa.
+
 ## Retenção da Auditoria de Login
 
 Cada tentativa de login grava uma linha em `auth.login_audits` com o IP e o User-Agent, que são dados pessoais. O `PrismaLoginAuditRepository` está entre os `CLEANABLE_TOKEN_REPOSITORIES`, então o job de limpeza do auth (o scheduler e o `POST /api/v1/auth/cleanup`) apaga as tentativas com mais de `LOGIN_AUDIT_RETENTION_DAYS` dias (padrão `90`, inteiro positivo). Aumente o valor se uma investigação ou uma regra legal exigir um histórico maior.

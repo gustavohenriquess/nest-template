@@ -102,7 +102,7 @@ Tipos e flags (uma por tipo, mesmo mecanismo `*_ENABLED` + `booleanFromEnv` já 
 1. **OIDC-20** WHEN existe identidade com o mesmo (`provider`, `subject`) THEN o sistema SHALL usar o usuário dela, sem olhar o e-mail.
 2. **OIDC-21** WHEN não existe identidade, `OIDC_LINK_BY_EMAIL=true`, o provedor permite vínculo por e-mail (D-04), a claim `email_verified` é verdadeira (booleano `true` ou string `"true"`) e existe usuário não excluído com o mesmo e-mail normalizado THEN o sistema SHALL criar a identidade apontando para esse usuário.
 3. **OIDC-22** WHEN não existe identidade nem vínculo possível e o e-mail é verificado THEN o sistema SHALL criar, em uma transação, usuário (`ACTIVE`, sem senha, sem roles nem permissões — D-02) e identidade.
-4. **OIDC-23** WHEN o e-mail não é verificado e não há identidade THEN o sistema SHALL recusar com `email_not_verified`, sem criar nem vincular nada.
+4. **OIDC-23** WHEN não há identidade e o token não traz e-mail, ou o provedor que afirma e-mail (Google, Workspace, Apple) não o marca como verificado, THEN o sistema SHALL recusar com `email_not_verified`, sem criar nem vincular nada. (Entra ID não afirma e-mail: o usuário é garantido pelo tenant permitido, então a criação exige só o e-mail presente — ajuste da implementação, senão nenhum usuário Entra poderia ser criado.)
 5. **OIDC-24** *(removido: D-01 decidiu sempre criar o usuário; não há modo sem JIT.)*
 6. **OIDC-25** WHEN o usuário resolvido está `INACTIVE`/`PENDING` THEN o sistema SHALL recusar com `inactive_user` e auditoria `FAILED` (mesma regra do login por senha).
 7. **OIDC-26** WHEN o usuário é excluído (soft delete) THEN as identidades dele SHALL deixar de autenticar (o login cria outro usuário conforme D-01, e só se o e-mail estiver livre; com e-mail ainda ocupado pelo registro excluído, responde `account_not_found`).
@@ -127,7 +127,7 @@ Tipos e flags (uma por tipo, mesmo mecanismo `*_ENABLED` + `booleanFromEnv` já 
 2. **OIDC-51** WHEN `OIDC_MICROSOFT_TENANT` é `organizations` ou `common` THEN o sistema SHALL validar `iss` contra o modelo `https://login.microsoftonline.com/{tid}/v2.0` com o `tid` do próprio token, e SHALL exigir `tid` em `OIDC_MICROSOFT_ALLOWED_TENANT_IDS` (ou `*`, D-07).
 3. **OIDC-52** WHEN `tid` é o tenant de contas pessoais (`9188040d-6c67-4c5b-b112-36a304b66dad`) THEN o sistema SHALL recusar com `tenant_not_allowed`.
 4. **OIDC-53** THE identidade Entra SHALL usar `subject = <tid>:<oid>` e SHALL guardar `tenantId`.
-5. **OIDC-54** THE provedor Entra SHALL não vincular por e-mail (D-04), a menos que a decisão seja revista.
+5. **OIDC-54** THE provedor Entra SHALL não vincular por e-mail (D-04); WHEN o e-mail do token Entra já pertence a outro usuário THEN o sistema SHALL recusar com `account_not_found`. Sem `email`, usa `preferred_username` quando tem `@`.
 
 ### P3: Vincular/desvincular provedor na conta logada (adiado)
 
@@ -163,12 +163,12 @@ Tipos e flags (uma por tipo, mesmo mecanismo `*_ENABLED` + `booleanFromEnv` já 
 
 | ID | Story | Fase | Status |
 | --- | --- | --- | --- |
-| OIDC-01…05 | P1 Google | Design | Pending |
-| OIDC-10…18 | P1 Feature flag por tipo de login | Design | Pending |
-| OIDC-20…27 | P1 Identidade e vínculo | Design | Pending |
-| OIDC-30…32 | P1 Google Workspace | Design | Pending |
-| OIDC-40…43 | P2 Apple | Design | Pending |
-| OIDC-50…54 | P2 Entra ID | Design | Pending |
+| OIDC-01…05 | P1 Google | Execute | Verified |
+| OIDC-10…18 | P1 Feature flag por tipo de login | Execute | Verified |
+| OIDC-20…27 | P1 Identidade e vínculo | Execute | Verified |
+| OIDC-30…32 | P1 Google Workspace | Execute | Verified |
+| OIDC-40…43 | P2 Apple | Execute | Verified |
+| OIDC-50…54 | P2 Entra ID | Execute | Verified |
 | OIDC-60…61 | P3 Vincular/desvincular | - | Adiado |
 
 **Cobertura**: 33 requisitos no MVP (OIDC-24 removido, OIDC-60/61 adiados), todos mapeados em `tasks.md`.

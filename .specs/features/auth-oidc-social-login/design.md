@@ -265,7 +265,7 @@ Todo erro do callback vira `302 OIDC_ERROR_REDIRECT_URL?error=<código>` (o nave
 | `domain_not_allowed` | `hd` ausente ou fora da lista (Workspace) | `FAILED` |
 | `tenant_not_allowed` | `tid` fora da lista ou tenant MSA (Entra) | `FAILED` |
 | `email_not_verified` | Sem identidade e e-mail não verificado | `FAILED` |
-| `account_not_found` | E-mail verificado ainda ocupado por usuário excluído (soft delete), sem identidade ativa (OIDC-26) | `FAILED` |
+| `account_not_found` | O e-mail (ou o provedor, para o usuário) já pertence a uma conta que este login não pode assumir: usuário excluído (OIDC-26), e-mail de conta existente no Entra (OIDC-54) ou com `OIDC_LINK_BY_EMAIL=false` | `FAILED` |
 | `inactive_user` | Usuário `INACTIVE`/`PENDING` | `FAILED` (com `userId`) |
 | `provider_unavailable` | Timeout/erro de rede no discovery, JWKS ou troca | `FAILED` + log `warn` |
 

@@ -50,6 +50,14 @@
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-007
+- **Decision**: Identidades de provedores externos (OIDC) ficam em `auth.external_identities`, únicas por (`provider`, `subject`) e uma por provedor por usuário, criadas junto com o usuário pela porta `USER_PROVISIONER` do módulo `users`. Todo login (senha ou social) termina no `SessionOpenerService` (sessão, tokens e auditoria), e cada tipo de login tem uma feature flag estrita no `env.schema.ts` (`AUTH_PASSWORD_LOGIN_ENABLED`, `OIDC_<PROVIDER>_ENABLED`); tipo desligado responde `404`.
+- **Reason**: Um único caminho de emissão de sessão evita divergência de segurança entre os logins; a transação OIDC vai num cookie assinado porque o Redis é opcional no template.
+- **Trade-off**: `users.password` passou a aceitar `NULL`; `SessionLimit.verifiedPasswordHash` ficou opcional (o login social confere só o status).
+- **Scope**: `src/auth/`, `src/users/application/ports/`, `prisma/schema/auth.prisma`, `src/core/config/env.schema.ts`
+- **Date**: 2026-12-31
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`
