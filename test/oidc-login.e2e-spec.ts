@@ -2,11 +2,13 @@ import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { MockInstance } from 'vitest';
 import request from 'supertest';
 import * as jwt from 'jsonwebtoken';
+import * as argon2 from 'argon2';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { waitFor } from './utils/wait-for';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
+import { CacheService } from '@/core/cache/cache.service';
 
 // ConfigModule reads process.env when AppModule is imported, hence hoisted.
 // Every provider is on; their endpoints are served by the fake below, so the
@@ -49,6 +51,8 @@ const OTHER_TENANT = '22222222-2222-2222-2222-222222222222';
 const SUCCESS = 'https://app.example.test/welcome';
 const ERROR = 'https://app.example.test/login';
 const EMAIL_DOMAIN = '@oidc-e2e.test';
+// Google trusts only a Gmail address for linking by e-mail
+const gmail = (local: string) => `oidc-e2e.${local}@gmail.com`;
 
 // The provider side: discovery, JWKS and token endpoints of the four issuers
 const signingKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -159,6 +163,11 @@ describe('Social login via OIDC (e2e)', () => {
     );
     app = await helper.bootstrap();
     prisma = app.get(PrismaService);
+    // Until Redis is ready the callback fails closed (provider_unavailable)
+    const redis = app.get(CacheService).getClient()!;
+    await waitFor(() =>
+      Promise.resolve(redis.status === 'ready' ? true : null),
+    );
     throttleSpy = vi
       .spyOn(CustomThrottlerGuard.prototype, 'canActivate')
       .mockResolvedValue(true);
@@ -166,7 +175,12 @@ describe('Social login via OIDC (e2e)', () => {
 
   afterAll(async () => {
     await prisma.user.deleteMany({
-      where: { email: { endsWith: EMAIL_DOMAIN } },
+      where: {
+        OR: [
+          { email: { endsWith: EMAIL_DOMAIN } },
+          { email: { startsWith: 'oidc-e2e.', endsWith: '@gmail.com' } },
+        ],
+      },
     });
     throttleSpy.mockRestore();
     vi.unstubAllGlobals();
@@ -206,6 +220,15 @@ describe('Social login via OIDC (e2e)', () => {
       .set('Cookie', flow.cookie)
       .expect(302);
   }
+
+  // The audit is written by an @OnEvent listener after the response: poll
+  // until it lands (null keeps waitFor polling; a throw would end it at once)
+  const auditWritten = (userId: string, status: 'SUCCESS' | 'FAILED') =>
+    waitFor(async () =>
+      (await prisma.loginAudit.count({ where: { userId, status } })) === 1
+        ? true
+        : null,
+    );
 
   const errorOf = (res: request.Response) =>
     new URL(res.headers.location).searchParams.get('error');
@@ -293,13 +316,7 @@ describe('Social login via OIDC (e2e)', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', `refreshToken=${cookieValue(res, 'refreshToken')}`)
       .expect(200);
-    await waitFor(async () =>
-      expect(
-        await prisma.loginAudit.count({
-          where: { userId: user.id, status: 'SUCCESS' },
-        }),
-      ).toBe(1),
-    );
+    await auditWritten(user.id, 'SUCCESS');
 
     // Same identity, other e-mail now: the identity wins, nothing is created
     await googleLogin({ ...claims, email: `changed${EMAIL_DOMAIN}` });
@@ -312,11 +329,11 @@ describe('Social login via OIDC (e2e)', () => {
     ).toBe(1);
   });
 
-  it('should link the first Google login to the user with the same verified e-mail', async () => {
+  it('should link the first Google login to the user with the same verified Gmail address', async () => {
     const existing = await prisma.user.create({
       data: {
         name: 'Has Password',
-        email: `linked${EMAIL_DOMAIN}`,
+        email: gmail('linked'),
         password: 'hash',
         status: 'ACTIVE',
       },
@@ -324,7 +341,7 @@ describe('Social login via OIDC (e2e)', () => {
 
     const res = await googleLogin({
       sub: 'google-linked',
-      email: `linked${EMAIL_DOMAIN}`,
+      email: gmail('linked'),
       email_verified: 'true',
     });
 
@@ -335,6 +352,32 @@ describe('Social login via OIDC (e2e)', () => {
       },
     });
     expect(identity.userId).toBe(existing.id);
+  });
+
+  // A consumer Google account can carry a company address it no longer owns;
+  // company accounts come in through Workspace, checked by hd
+  it('should not link a Google login outside Gmail by e-mail, even verified', async () => {
+    await prisma.user.create({
+      data: {
+        name: 'Company User',
+        email: `company${EMAIL_DOMAIN}`,
+        password: 'hash',
+        status: 'ACTIVE',
+      },
+    });
+
+    const res = await googleLogin({
+      sub: 'google-company',
+      email: `company${EMAIL_DOMAIN}`,
+      email_verified: true,
+    });
+
+    expect(errorOf(res)).toBe('account_not_found');
+    expect(
+      await prisma.externalIdentity.count({
+        where: { provider: 'google', subject: 'google-company' },
+      }),
+    ).toBe(0);
   });
 
   it('should refuse an unverified e-mail without creating or linking anything', async () => {
@@ -356,26 +399,20 @@ describe('Social login via OIDC (e2e)', () => {
     const inactive = await prisma.user.create({
       data: {
         name: 'Inactive',
-        email: `inactive${EMAIL_DOMAIN}`,
+        email: gmail('inactive'),
         status: 'INACTIVE',
       },
     });
 
     const res = await googleLogin({
       sub: 'google-inactive',
-      email: `inactive${EMAIL_DOMAIN}`,
+      email: gmail('inactive'),
       email_verified: true,
     });
 
     expect(errorOf(res)).toBe('inactive_user');
     expect(cookieValue(res, 'accessToken')).toBeUndefined();
-    await waitFor(async () =>
-      expect(
-        await prisma.loginAudit.count({
-          where: { userId: inactive.id, status: 'FAILED' },
-        }),
-      ).toBe(1),
-    );
+    await auditWritten(inactive.id, 'FAILED');
   });
 
   it('should refuse a callback without the transaction cookie, of another flow, or replayed', async () => {
@@ -710,7 +747,7 @@ describe('Social login via OIDC (e2e)', () => {
     // victim's e-mail, which Entra does not prove. The victim's later Google
     // login, with that e-mail verified, must not land in that account
     it('should not link a verified login to an account created by Entra alone', async () => {
-      const email = `victim2${EMAIL_DOMAIN}`;
+      const email = gmail('victim2');
       expect(
         (await login({ sub: 's', oid: 'attacker-2', email })).headers.location,
       ).toBe(SUCCESS);
@@ -730,6 +767,71 @@ describe('Social login via OIDC (e2e)', () => {
           select: { provider: true },
         }),
       ).toEqual([{ provider: 'microsoft' }]);
+    });
+
+    // The admin hands the account to its real owner by setting a password:
+    // the Entra identity, maybe the attacker's, goes with its sessions
+    it('should unlink the Entra identity and end its sessions when an admin sets the password', async () => {
+      const email = gmail('victim3');
+      const attacker = await login({ sub: 's', oid: 'attacker-3', email });
+      expect(attacker.headers.location).toBe(SUCCESS);
+      const planted = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.user.create({
+        data: {
+          name: 'Admin',
+          email: `admin${EMAIL_DOMAIN}`,
+          password: await argon2.hash('Admin123!'),
+          status: 'ACTIVE',
+          roles: {
+            connectOrCreate: {
+              where: { name: 'ADMIN' },
+              create: { name: 'ADMIN' },
+            },
+          },
+        },
+      });
+      const admin = await http()
+        .post('/api/v1/auth/login')
+        .send({ email: `admin${EMAIL_DOMAIN}`, password: 'Admin123!' })
+        .expect(200);
+
+      await http()
+        .patch(`/api/v1/users/${planted.id}`)
+        .set(
+          'Authorization',
+          `Bearer ${(admin.body as { data: { accessToken: string } }).data.accessToken}`,
+        )
+        .send({ password: 'Owner123!' })
+        .expect(200);
+
+      expect(
+        await prisma.externalIdentity.count({ where: { userId: planted.id } }),
+      ).toBe(0);
+      await http()
+        .get('/api/v1/auth/sessions')
+        .set('Authorization', `Bearer ${cookieValue(attacker, 'accessToken')}`)
+        .expect(401);
+      await http()
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', `refreshToken=${cookieValue(attacker, 'refreshToken')}`)
+        .expect(401);
+      // The Entra login no longer opens that account
+      expect(errorOf(await login({ sub: 's', oid: 'attacker-3', email }))).toBe(
+        'account_not_found',
+      );
+      // The owner's verified Gmail login now joins it
+      const owner = await googleLogin({
+        sub: 'google-owner-3',
+        email,
+        email_verified: true,
+      });
+      expect(owner.headers.location).toBe(SUCCESS);
+      expect(
+        await prisma.externalIdentity.findMany({
+          where: { userId: planted.id },
+          select: { provider: true },
+        }),
+      ).toEqual([{ provider: 'google' }]);
     });
   });
 });
