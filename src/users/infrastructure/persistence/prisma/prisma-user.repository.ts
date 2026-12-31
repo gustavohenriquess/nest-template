@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Prisma,
-  type Permission as PrismaPermission,
-  type Role as PrismaRole,
-  type User as PrismaUser,
+import type {
+  Permission as PrismaPermission,
+  Role as PrismaRole,
+  User as PrismaUser,
 } from '@prisma/client';
 import type {
   ListSort,
@@ -11,15 +10,15 @@ import type {
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
+import { rethrowConflict } from '@/core/infrastructure/persistence/prisma/rethrow-conflict';
+import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 import type {
-  ExternalIdentityData,
   UpdateUserData,
   UserRepository,
   UserSortField,
 } from '@/users/domain/repositories/user.repository';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
-import { ConflictError } from '@/core/errors/domain.error';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 
@@ -62,15 +61,7 @@ export class PrismaUserRepository implements UserRepository {
         },
         omit: { password: true },
       })
-      .catch((error: unknown) => {
-        if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002'
-        ) {
-          throw new ConflictError('Email or external identity already in use');
-        }
-        throw error;
-      });
+      .catch(rethrowConflict('Email or external identity already in use'));
     return this.mapToDomain(created);
   }
 

@@ -1,5 +1,5 @@
 import type { User } from '@/users/domain/entities/user.entity';
-import type { ExternalIdentityData } from '@/users/domain/repositories/user.repository';
+import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 
 export const USER_PROVISIONER = Symbol('USER_PROVISIONER');
 

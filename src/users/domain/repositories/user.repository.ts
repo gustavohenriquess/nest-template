@@ -6,18 +6,11 @@ import {
   type CreateUserProps,
   type User,
 } from '@/users/domain/entities/user.entity';
+import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 
 export type UpdateUserData = Partial<
   Pick<CreateUserProps, 'name' | 'email' | 'password' | 'avatarUrl' | 'status'>
 >;
-
-/** An account at an external OIDC provider, created with its user. */
-export interface ExternalIdentityData {
-  provider: string;
-  subject: string;
-  email: string | null;
-  tenantId: string | null;
-}
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 
