@@ -1,7 +1,24 @@
 # Login social via OIDC — Design
 
 **Spec**: `.specs/features/auth-oidc-social-login/spec.md`
-**Status**: Draft — D-01 decidida (sempre criar usuário no primeiro login); D-02…D-14 da spec aguardando o dono.
+**Status**: Approved — decisões D-01…D-14 tomadas (D-02: sem role). Implementado no PR #238.
+
+## Ajustes feitos na implementação
+
+Mudanças em relação ao rascunho, todas para reduzir código ou dependências; o comportamento da spec não muda.
+
+| Rascunho | Implementado | Por quê |
+| --- | --- | --- |
+| Transação no Redis (`oidc:tx:<txId>`, `GETDEL`) | Transação inteira no cookie `oidc_tx`, um JWT HS256 assinado com chave derivada do `JWT_SECRET` (`HMAC(JWT_SECRET, 'oidc-transaction')`), `aud=oidc-transaction`, `exp = OIDC_TRANSACTION_TTL` | O Redis é opcional no template (`CACHE_ENABLED=false` por padrão, `CacheService` sem cliente); depender dele quebraria o login social na configuração padrão. A chave derivada impede usar o cookie como access token. Reuso do callback é barrado pelo cookie apagado e pelo `code` de uso único do provedor. |
+| `OIDC_DEFAULT_ROLE` | Removido | D-02: usuário criado sem role. |
+| `UserProvisioner.createFromExternalIdentity({..., roleName})` | `UserProvisioner.createWithExternalIdentity({ name, email, identity })`: um `prisma.user.create` com a identidade aninhada (atômico) | Sem role, não há o que conectar; o create aninhado dispensa transação explícita. |
+| `lastLoginAt` na identidade | Removido | Nada lê o campo; a auditoria de login já registra cada entrada. |
+| `LoginMethodFlags` (serviço) | Função `enabledLoginMethods(config)` | Só lê `ConfigService`; um serviço injetável não acrescentava nada. |
+| `SessionOpener` | `SessionOpenerService` usado por `LoginUseCase` e `OidcLoginUseCase` | Como no rascunho. `SessionLimit.verifiedPasswordHash` virou opcional: o login social não confere senha, só status. |
+| `POST` de callback fora da Apple → `405` | `404` | Mesmo padrão de rota desligada. |
+| P3 (vincular/desvincular) | Adiado | Fora do MVP; registrado no débito técnico. |
+| `/me` | Não existe no projeto; as rotas só autenticadas são testadas com `GET /api/v1/auth/sessions` | D-02 pede que rotas só autenticadas funcionem sem role. |
+
 
 Decisões ativas respeitadas: AD-001/AD-002 (repositórios atrás de portas; limpeza via `CleanableRepository` quando houver), AD-003 (repositórios Prisma em `src/auth/infrastructure/persistence/prisma/prisma-*.repository.ts`), AD-005 (sessões multi-dispositivo com `createWithinLimit`, LRU, blacklist), AD-006 (tudo de auth em `src/auth/`, guards globais; `core/auth` só com decorators, `UserSession` e cookies). Nenhuma é substituída.
 
@@ -226,7 +243,6 @@ Tudo opcional quando o provedor está desligado; `superRefine` exige o resto qua
 | `OIDC_TRANSACTION_TTL` | `10m` | `durationMsFromEnv`. |
 | `OIDC_HTTP_TIMEOUT_MS` | `5000` | Discovery, JWKS e troca. |
 | `OIDC_LINK_BY_EMAIL` | `true` | D-04. |
-| `OIDC_DEFAULT_ROLE` | `BASIC` | D-02; não é checada no boot (exigiria banco); role inexistente no primeiro JIT gera erro claro e log `error`. |
 | `OIDC_GOOGLE_ENABLED`, `OIDC_GOOGLE_CLIENT_ID`, `OIDC_GOOGLE_CLIENT_SECRET` | `false` | |
 | `OIDC_GOOGLE_WORKSPACE_ENABLED`, `..._CLIENT_ID`, `..._CLIENT_SECRET`, `OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS` | `false` | Domínios CSV, minúsculos (OIDC-30). |
 | `OIDC_APPLE_ENABLED`, `OIDC_APPLE_CLIENT_ID` (Services ID), `OIDC_APPLE_TEAM_ID`, `OIDC_APPLE_KEY_ID`, `OIDC_APPLE_PRIVATE_KEY` | `false` | Chave PEM `.p8` com `\n` escapado; nunca logada. |
