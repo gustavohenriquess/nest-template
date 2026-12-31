@@ -122,7 +122,7 @@
   },
   "overrides": {
     "@prisma/config": {
-      "effect": "^3.22.6"
+      "effect": "^4.0.0"
     },
     "prisma": {
       "mysql2": "^3.24.7"
