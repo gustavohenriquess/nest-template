@@ -160,4 +160,28 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
     }
     logError.mockRestore();
   });
+
+  // Debt 151: cors, compression, cookieParser, the body parsers and Nest's
+  // own middleware each made a span, 8 of the 13 to 14 per request
+  it('records no span per Express middleware', async () => {
+    await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({})
+      .expect(400);
+
+    const express = exporter
+      .getFinishedSpans()
+      .filter((span) =>
+        span.instrumentationScope.name.endsWith('instrumentation-express'),
+      );
+
+    expect(express.map((span) => span.attributes['express.type'])).toEqual([
+      'request_handler',
+      'request_handler',
+      'request_handler',
+    ]);
+    expect(express.map((span) => span.attributes['http.route'])).toContain(
+      '/api/v1/auth/login',
+    );
+  });
 });

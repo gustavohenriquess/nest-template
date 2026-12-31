@@ -7,7 +7,10 @@ import {
 } from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
-import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
+import {
+  ExpressInstrumentation,
+  ExpressLayerType,
+} from '@opentelemetry/instrumentation-express';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
@@ -64,7 +67,11 @@ export class QueryRedactionSpanProcessor implements SpanProcessor {
 
 export const createInstrumentations = () => [
   new HttpInstrumentation(),
-  new ExpressInstrumentation(),
+  // One span per middleware (cors, compression, parsers...) was more than half
+  // of all spans; the request handler spans keep http.route
+  new ExpressInstrumentation({
+    ignoreLayersType: [ExpressLayerType.MIDDLEWARE],
+  }),
   new NestInstrumentation(),
   new PrismaInstrumentation(),
 ];
