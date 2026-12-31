@@ -11,6 +11,14 @@ export type UpdateUserData = Partial<
   Pick<CreateUserProps, 'name' | 'email' | 'password' | 'avatarUrl' | 'status'>
 >;
 
+/** An account at an external OIDC provider, created with its user. */
+export interface ExternalIdentityData {
+  provider: string;
+  subject: string;
+  email: string | null;
+  tenantId: string | null;
+}
+
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
 
 /** Fields a user list may be sorted by; the first is the default. */
@@ -19,6 +27,14 @@ export type UserSortField = (typeof USER_SORT_FIELDS)[number];
 
 export interface UserRepository {
   create(user: User): Promise<User>;
+  /**
+   * Creates the user and its external identity atomically. Throws
+   * ConflictError when the e-mail or the identity is already taken.
+   */
+  createWithExternalIdentity(
+    user: User,
+    identity: ExternalIdentityData,
+  ): Promise<User>;
   findAll(
     page: number,
     limit: number,

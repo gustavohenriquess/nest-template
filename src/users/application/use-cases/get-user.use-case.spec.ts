@@ -31,6 +31,7 @@ describe('GetUserUseCase', () => {
   beforeEach(() => {
     userRepository = {
       create: vi.fn(),
+      createWithExternalIdentity: vi.fn(),
       findAll: vi.fn(),
       findById: vi.fn(),
       findWithRolesAndPermissions: vi.fn(),

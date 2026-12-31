@@ -11,6 +11,8 @@ import { UpdateUserUseCase } from './application/use-cases/update-user.use-case'
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
 import { USER_AUTH_READER } from './application/ports/user-auth-reader.port';
 import { UserAuthReaderService } from './application/ports/user-auth-reader.service';
+import { USER_PROVISIONER } from './application/ports/user-provisioner.port';
+import { UserProvisionerService } from './application/ports/user-provisioner.service';
 import { DefaultAdminPasswordCheck } from './application/services/default-admin-password.check';
 
 @Module({
@@ -30,9 +32,11 @@ import { DefaultAdminPasswordCheck } from './application/services/default-admin-
     UpdateUserUseCase,
     DeleteUserUseCase,
     { provide: USER_AUTH_READER, useClass: UserAuthReaderService },
+    { provide: USER_PROVISIONER, useClass: UserProvisionerService },
     DefaultAdminPasswordCheck,
   ],
-  // Auth reads users only through USER_AUTH_READER
-  exports: [USER_AUTH_READER, PASSWORD_HASHER],
+  // Auth reads users only through USER_AUTH_READER and creates the user of a
+  // first social login through USER_PROVISIONER
+  exports: [USER_AUTH_READER, USER_PROVISIONER, PASSWORD_HASHER],
 })
 export class UsersModule {}

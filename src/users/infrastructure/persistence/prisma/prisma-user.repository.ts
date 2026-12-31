@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  Permission as PrismaPermission,
-  Role as PrismaRole,
-  User as PrismaUser,
+import {
+  Prisma,
+  type Permission as PrismaPermission,
+  type Role as PrismaRole,
+  type User as PrismaUser,
 } from '@prisma/client';
 import type {
   ListSort,
@@ -11,18 +12,20 @@ import type {
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
 import type {
+  ExternalIdentityData,
   UpdateUserData,
   UserRepository,
   UserSortField,
 } from '@/users/domain/repositories/user.repository';
 import { UniqueEntityId } from '@/core/entities/unique-entity-id';
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
+import { ConflictError } from '@/core/errors/domain.error';
 import { Role } from '@/roles/domain/entities/role.entity';
 import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 // Most queries omit the hash; only the login query (by email) loads it
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
-  password?: string;
+  password?: string | null;
   roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
   permissions?: PrismaPermission[];
 };
@@ -42,6 +45,32 @@ export class PrismaUserRepository implements UserRepository {
       },
       omit: { password: true },
     });
+    return this.mapToDomain(created);
+  }
+
+  async createWithExternalIdentity(
+    user: User,
+    identity: ExternalIdentityData,
+  ): Promise<User> {
+    const created = await this.prisma.user
+      .create({
+        data: {
+          name: user.name,
+          email: user.email,
+          status: user.status,
+          externalIdentities: { create: identity },
+        },
+        omit: { password: true },
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw new ConflictError('Email or external identity already in use');
+        }
+        throw error;
+      });
     return this.mapToDomain(created);
   }
 
@@ -158,7 +187,7 @@ export class PrismaUserRepository implements UserRepository {
       {
         name: prismaUser.name,
         email: prismaUser.email,
-        password: prismaUser.password,
+        password: prismaUser.password ?? undefined,
         avatarUrl: prismaUser.avatarUrl,
         status: prismaUser.status as UserStatus,
         roles: prismaUser.roles?.map((role) =>
