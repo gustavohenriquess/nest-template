@@ -92,6 +92,13 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Per-account login lockout (needs Redis, CACHE_ENABLED): after
+  // MAX_ATTEMPTS failures within WINDOW the account is locked for
+  // BASE_DURATION, doubling on each further failure up to MAX_DURATION
+  AUTH_LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+  AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
+  AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
+  AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
@@ -179,6 +186,14 @@ export const envSchema = envObjectSchema
         path: ['AUTH_REFRESH_TOKEN_TTL'],
         message:
           'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+      });
+    }
+    if (env.AUTH_LOCKOUT_MAX_DURATION < env.AUTH_LOCKOUT_BASE_DURATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_LOCKOUT_MAX_DURATION'],
+        message:
+          'AUTH_LOCKOUT_MAX_DURATION must not be shorter than AUTH_LOCKOUT_BASE_DURATION',
       });
     }
     const gcpEnabled =

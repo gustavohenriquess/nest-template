@@ -9,6 +9,7 @@ enum UserStatus {
 enum LoginAuditStatus {
   SUCCESS
   FAILED
+  LOCKED
 
   @@schema("auth")
 }

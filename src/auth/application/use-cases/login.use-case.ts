@@ -23,6 +23,10 @@ import {
 } from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
 import {
+  LOGIN_LOCKOUT,
+  type LoginLockout,
+} from '@/auth/application/ports/login-lockout.port';
+import {
   AUTH_TOKEN_TTL,
   type AuthTokenTtl,
 } from '@/auth/domain/auth-token-ttl';
@@ -57,6 +61,8 @@ export class LoginUseCase {
     private readonly logger: PinoLogger,
     @Inject(AUTH_TOKEN_TTL)
     private readonly tokenTtl: AuthTokenTtl,
+    @Inject(LOGIN_LOCKOUT)
+    private readonly loginLockout: LoginLockout,
   ) {}
 
   private emitAuditEvent(
@@ -90,6 +96,14 @@ export class LoginUseCase {
     accessTokenExpiresAt: Date;
     refreshTokenExpiresAt: Date;
   }> {
+    // Same answer as a wrong password, without the database or the hash: a
+    // locked unknown e-mail looks the same, and an attack on a locked
+    // account costs nothing
+    if (await this.loginLockout.isLocked(input.email)) {
+      this.emitAuditEvent('LOCKED', null, null, metadata);
+      throw new UnauthorizedError('Incorrect email or password');
+    }
+
     const user = await this.userReader.findForLogin(input.email);
 
     // Always run a verification so response time does not reveal unknown emails
@@ -99,6 +113,13 @@ export class LoginUseCase {
     );
 
     if (!user || !isPasswordValid) {
+      const lockedForMs = await this.loginLockout.registerFailure(input.email);
+      if (lockedForMs > 0) {
+        this.logger.warn(
+          { userId: user?.id.toString() ?? null, lockedForMs },
+          'Account locked after repeated login failures',
+        );
+      }
       this.emitAuditEvent(
         'FAILED',
         user?.id.toString() ?? null,
@@ -163,6 +184,7 @@ export class LoginUseCase {
       jti,
     });
 
+    await this.loginLockout.reset(input.email);
     this.emitAuditEvent('SUCCESS', user.id.toString(), jti, metadata);
 
     return {

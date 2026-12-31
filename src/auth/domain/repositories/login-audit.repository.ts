@@ -1,6 +1,7 @@
 export const LOGIN_AUDIT_REPOSITORY = Symbol('LOGIN_AUDIT_REPOSITORY');
 
-export type LoginAuditStatus = 'SUCCESS' | 'FAILED';
+// LOCKED: refused because the account was locked by repeated failures
+export type LoginAuditStatus = 'SUCCESS' | 'FAILED' | 'LOCKED';
 
 export interface LoginAuditData {
   userId?: string | null;

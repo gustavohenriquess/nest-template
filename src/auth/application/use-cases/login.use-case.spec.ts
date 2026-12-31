@@ -44,6 +44,10 @@ import {
   LoginAttemptedEvent,
 } from '@/auth/domain/events';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+import {
+  LOGIN_LOCKOUT,
+  type LoginLockout,
+} from '@/auth/application/ports/login-lockout.port';
 
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,6 +77,7 @@ describe('LoginUseCase', () => {
   let configService: Mocked<ConfigService>;
   let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<PinoLogger>;
+  let loginLockout: Mocked<LoginLockout>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -86,6 +91,14 @@ describe('LoginUseCase', () => {
         },
         TokenIssuerService,
         LoginUseCase,
+        {
+          provide: LOGIN_LOCKOUT,
+          useValue: {
+            isLocked: vi.fn().mockResolvedValue(false),
+            registerFailure: vi.fn().mockResolvedValue(0),
+            reset: vi.fn().mockResolvedValue(undefined),
+          },
+        },
         {
           provide: USER_AUTH_READER,
           useValue: {
@@ -162,6 +175,7 @@ describe('LoginUseCase', () => {
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
     logger = module.get(getLoggerToken(LoginUseCase.name));
+    loginLockout = module.get(LOGIN_LOCKOUT);
 
     configService.get.mockImplementation((key: string) => {
       if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
@@ -548,5 +562,100 @@ describe('LoginUseCase', () => {
       },
       'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
     );
+  });
+
+  describe('per-account lockout', () => {
+    const lastEvent = () =>
+      eventPublisher.publish.mock.calls.at(-1)?.[0] as LoginAttemptedEvent;
+
+    it('refuses a locked account like a wrong password, without the database or the hash, and audits LOCKED', async () => {
+      loginLockout.isLocked.mockResolvedValue(true);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        new UnauthorizedError('Incorrect email or password'),
+      );
+      expect(loginLockout.isLocked).toHaveBeenCalledWith(loginDto.email);
+      expect(userReader.findForLogin).not.toHaveBeenCalled();
+      expect(passwordHasher.verify).not.toHaveBeenCalled();
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+      expect(lastEvent()).toMatchObject({
+        status: 'LOCKED',
+        userId: null,
+        jti: null,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+      });
+    });
+
+    it('counts a wrong password without logging a lock under the limit', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(false);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        'Incorrect email or password',
+      );
+
+      expect(loginLockout.registerFailure).toHaveBeenCalledWith(loginDto.email);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(lastEvent().status).toBe('FAILED');
+      expect(loginLockout.reset).not.toHaveBeenCalled();
+    });
+
+    it('logs the lock a failure started with the user id and no e-mail', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(false);
+      loginLockout.registerFailure.mockResolvedValue(60_000);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        { userId: 'user-id-1', lockedForMs: 60_000 },
+        'Account locked after repeated login failures',
+      );
+    });
+
+    it('counts and locks an unknown e-mail the same way', async () => {
+      userReader.findForLogin.mockResolvedValue(null);
+      passwordHasher.verify.mockResolvedValue(false);
+      loginLockout.registerFailure.mockResolvedValue(60_000);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        'Incorrect email or password',
+      );
+
+      expect(loginLockout.registerFailure).toHaveBeenCalledWith(loginDto.email);
+      expect(logger.warn).toHaveBeenCalledWith(
+        { userId: null, lockedForMs: 60_000 },
+        'Account locked after repeated login failures',
+      );
+    });
+
+    it('does not count an inactive user with the right password', async () => {
+      userReader.findForLogin.mockResolvedValue(
+        testUser({ ...mockUserData, status: UserStatus.INACTIVE }),
+      );
+      passwordHasher.verify.mockResolvedValue(true);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        ForbiddenError,
+      );
+
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+      expect(loginLockout.reset).not.toHaveBeenCalled();
+    });
+
+    it('resets the counter on a successful login', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(true);
+      jwtService.sign.mockReturnValue('mocked-jwt-token');
+      jwtService.decode.mockReturnValue({ exp: 1 });
+
+      await useCase.execute(loginDto, metadata);
+
+      expect(loginLockout.reset).toHaveBeenCalledWith(loginDto.email);
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+    });
   });
 });
