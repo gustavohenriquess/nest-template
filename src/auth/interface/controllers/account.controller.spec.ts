@@ -44,6 +44,7 @@ describe('AccountController', () => {
   it.each([
     'forgotPassword',
     'resetPassword',
+    'verifyEmail',
     'resendEmailVerification',
   ] as const)(
     'should limit %s to 5 requests per 15 minutes on both throttlers',

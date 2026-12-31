@@ -71,6 +71,7 @@ export class AccountController {
   }
 
   @Public()
+  @AccountThrottle()
   @Post('verify-email')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -79,6 +80,7 @@ export class AccountController {
   })
   @ApiResponse({ status: 204, description: 'E-mail verified' })
   @ApiResponse({ status: 400, description: 'Invalid or expired token' })
+  @ApiResponse({ status: 429, description: 'Too many requests' })
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
     await this.verifyEmailUseCase.execute(dto.token);
   }

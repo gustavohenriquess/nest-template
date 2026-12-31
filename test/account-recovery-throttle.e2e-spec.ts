@@ -17,6 +17,7 @@ describe('Account e-mail rate limit (e2e)', () => {
   it.each([
     ['/api/v1/auth/forgot-password', { email: 'nobody@throttle.test' }],
     ['/api/v1/auth/verify-email/resend', { email: 'nobody@throttle.test' }],
+    ['/api/v1/auth/verify-email', { token: '0'.repeat(64) }],
     [
       '/api/v1/auth/reset-password',
       { token: '0'.repeat(64), password: 'NewPass123' },
