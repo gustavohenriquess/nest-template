@@ -72,6 +72,22 @@ describe('UpdateUserUseCase', () => {
     );
   });
 
+  it('should send an empty password to the policy instead of ignoring it', async () => {
+    userRepository.findById.mockResolvedValue(testUser({ id: '1' }));
+    passwordPolicy.assertAcceptable.mockRejectedValue(
+      new BusinessRuleError('Password must be at least 8 characters'),
+    );
+
+    await expect(useCase.execute('1', { password: '' })).rejects.toThrow(
+      BusinessRuleError,
+    );
+    expect(passwordPolicy.assertAcceptable).toHaveBeenCalledWith(
+      '',
+      expect.anything(),
+    );
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
   it.each([
     [
       'the stored email and name',

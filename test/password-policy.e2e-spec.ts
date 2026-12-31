@@ -139,6 +139,12 @@ describe('Password policy (e2e)', () => {
       'Password must not match your email or name',
     );
     await patch({ password: BREACHED }).expect(400);
+    // An empty password is refused, not silently ignored
+    const empty = await patch({ password: '' }).expect(400);
+    expect(empty.body.error).toMatchObject({
+      code: 'APP-300',
+      message: 'Password must be at least 8 characters',
+    });
     await patch({ password: 'second good password' }).expect(200);
   });
 

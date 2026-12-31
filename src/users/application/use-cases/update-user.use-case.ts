@@ -65,7 +65,8 @@ export class UpdateUserUseCase {
 
     // findById does not load the hash, so undefined keeps the stored password
     let hashedPassword: string | undefined;
-    if (input.password) {
+    // An empty password is a change too, and the policy refuses it
+    if (input.password !== undefined) {
       // Against the email and name the user will have after this update
       await this.passwordPolicy.assertAcceptable(input.password, {
         email: email ?? user.email,

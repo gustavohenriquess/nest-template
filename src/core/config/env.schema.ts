@@ -49,6 +49,24 @@ export function runsProductionChecks(nodeEnv: string | undefined): boolean {
   return nodeEnv !== 'development' && nodeEnv !== 'test';
 }
 
+// Also read on its own by the seed (prisma/seed.ts), which runs without the
+// rest of the app env
+export const passwordPolicyEnvSchema = z.object({
+  // Password policy (NIST SP 800-63B): length counted in code points
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
+  PASSWORD_MAX_LENGTH: z.coerce.number().int().min(8).max(1024).default(64),
+  // Refuse passwords found in Have I Been Pwned (only the first 5 hex chars
+  // of the SHA-1 leave the process). FAIL_OPEN accepts the password when the
+  // service is down or slower than the timeout; off, the request gets a 503
+  PASSWORD_BREACH_CHECK_ENABLED: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_FAIL_OPEN: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(1500),
+});
+
 const envObjectSchema = z.object({
   // Unset means development once validated (see runsProductionChecks)
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
@@ -95,19 +113,7 @@ const envObjectSchema = z.object({
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
-  // Password policy (NIST SP 800-63B): length counted in code points
-  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
-  PASSWORD_MAX_LENGTH: z.coerce.number().int().min(8).max(1024).default(64),
-  // Refuse passwords found in Have I Been Pwned (only the first 5 hex chars
-  // of the SHA-1 leave the process). FAIL_OPEN accepts the password when the
-  // service is down or slower than the timeout; off, the request gets a 503
-  PASSWORD_BREACH_CHECK_ENABLED: booleanFromEnv(true),
-  PASSWORD_BREACH_CHECK_FAIL_OPEN: booleanFromEnv(true),
-  PASSWORD_BREACH_CHECK_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(1500),
+  ...passwordPolicyEnvSchema.shape,
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)

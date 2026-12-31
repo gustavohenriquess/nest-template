@@ -18,7 +18,6 @@ Hoje a única regra é `z.string().min(8)` no DTO de criação e de atualizaçã
 | Normalização Unicode (NFKC) antes do hash | Mudaria o hash de senhas existentes; fica como dívida |
 | Cache das respostas do HIBP | Volume baixo (só em definição de senha) |
 | Endpoint/fluxo de reset | É da L2; aqui só a validação exportada |
-| Seed (`prisma/seed.ts`) e `DEFAULT_ADMIN_PASSWORD` | O seed não passa pelos use cases; o `DefaultAdminPasswordCheck` continua cobrindo produção |
 | Lista local de senhas comuns/dicionário | O HIBP cobre; sem HIBP fica como dívida |
 
 ## Requisitos (EARS)
@@ -42,8 +41,11 @@ Hoje a única regra é `z.string().min(8)` no DTO de criação e de atualizaçã
 - PWD-03.6 Os testes (unitários, e2e, test-docker) NÃO DEVEM chamar o HIBP real.
 
 ### PWD-04 Pontos de aplicação
-- PWD-04.1 `CreateUserUseCase` e `UpdateUserUseCase` (quando `password` vier) DEVEM chamar `PasswordPolicy.assertAcceptable(password, { email, name })` antes do hash.
+- PWD-04.1 `CreateUserUseCase` e `UpdateUserUseCase` (quando `password` vier, inclusive vazio) DEVEM chamar `PasswordPolicy.assertAcceptable(password, { email, name })` antes do hash.
 - PWD-04.2 `UsersModule` DEVE exportar `PasswordPolicy` para a L2 injetar no reset.
+- PWD-04.4 QUANDO o `PATCH /users/:id` vier com `password` vazio (`""`), O sistema DEVE recusar com `400` (`APP-300`) em vez de ignorar o campo e responder `200`.
+- PWD-04.5 QUANDO o seed (`prisma/seed.ts`) rodar, O sistema DEVE validar `SEED_ADMIN_PASSWORD` (ou o padrão `admin123`) com a mesma `PasswordPolicy` (variáveis `PASSWORD_*`, HIBP incluído pela mesma flag), contra o e-mail `admin@admin.com` e o nome `Administrator`, antes de gravar qualquer coisa.
+- PWD-04.6 QUANDO a senha do seed for recusada, O seed DEVE falhar (exit 1) com `Refusing to seed admin@admin.com: <motivo>. Set SEED_ADMIN_PASSWORD to a password that passes the password policy`; HIBP fora com fail-open só gera aviso.
 - PWD-04.3 O DTO Zod deixa de ter `min(8)`; tamanho passa a ser só da `PasswordPolicy` (uma validação só).
 
 ## Decisões de produto

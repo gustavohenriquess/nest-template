@@ -7,7 +7,7 @@ export default {
     shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL,
   },
   migrations: {
-    seed: 'ts-node prisma/seed.ts',
+    seed: 'ts-node -r tsconfig-paths/register prisma/seed.ts',
   },
   schema: 'prisma/schema',
 };
