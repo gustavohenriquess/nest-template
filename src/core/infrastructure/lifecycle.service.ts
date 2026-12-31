@@ -1,14 +1,33 @@
-import { Injectable, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { FORCED_EXIT_AFTER_MS } from '@/core/bootstrap/exit-after-flush';
 import { shutdownOtel } from '@/tracing';
+import { findUnknownTracesSampler } from '@/core/infrastructure/telemetry/traces-sampler';
 
 @Injectable()
-export class LifecycleService implements OnApplicationShutdown {
+export class LifecycleService
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
   constructor(
     @InjectPinoLogger(LifecycleService.name)
     private readonly logger: PinoLogger,
   ) {}
+
+  // The SDK falls back to sampling every trace on an unknown sampler and only
+  // says so through diag, which prints nothing: warn, but keep booting
+  onApplicationBootstrap() {
+    const sampler = findUnknownTracesSampler(process.env.OTEL_TRACES_SAMPLER);
+    if (sampler) {
+      this.logger.warn(
+        { OTEL_TRACES_SAMPLER: sampler },
+        'Unknown OTEL_TRACES_SAMPLER, the SDK samples every trace (parentbased_always_on)',
+      );
+    }
+  }
 
   async onApplicationShutdown(signal?: string) {
     if (signal) {
