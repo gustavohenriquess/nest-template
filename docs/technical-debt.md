@@ -441,7 +441,7 @@ Os padrões abaixo estão estabelecidos em `.agents/rules/` e nas configuraçõe
 
 <!-- ai:section id="project-overview.technical-debt.matrix" category="architecture" tags="matrix,table,issues,prioritized" -->
 
-Tabela consolidada com todos os **160** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
+Tabela consolidada com todos os **161** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
 
 | number | Severidade | Concern | Location (file:line) | Impact | Mitigation | resolved |
 | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -605,5 +605,6 @@ Tabela consolidada com todos os **160** achados identificados nesta auditoria, o
 | 158 | Média | Usuário criado pelo login social não grava `emailVerifiedAt` | `src/users/infrastructure/persistence/prisma/prisma-user.repository.ts` (`createWithExternalIdentity`); onda L2 | D-13 decidiu que o e-mail afirmado pelo provedor conta como verificado, mas a coluna `emailVerifiedAt` só chega com a onda L2 (não mergeada); até lá, um usuário criado via OIDC aparece como não verificado para a L2 | Ao mergear a L2, gravar `emailVerifiedAt = now()` no `createWithExternalIdentity` e no vínculo por e-mail verificado; registrado na onda L3 (#238). | [ ] |
 | 159 | Baixa | Vincular/desvincular provedores na conta logada não existe | `.specs/features/auth-oidc-social-login/spec.md` (OIDC-60, OIDC-61) | O usuário não liga uma segunda conta (por exemplo Apple depois de Google) nem remove uma; o Entra, que nunca vincula por e-mail, não junta conta existente | Story P3 adiada na onda L3 (#238): `GET /api/v1/auth/oidc/<provider>/link` autenticado e remoção com `409` quando é a única forma de login. | [ ] |
 | 160 | Baixa | Login social só entrega a sessão por cookie | `src/auth/interface/controllers/oidc.controller.ts` (`finish`) | Clientes sem cookie (apps nativos, `AUTH_REFRESH_TOKEN_IN_BODY=true`) não recebem os tokens, porque o callback termina num redirect (D-08) | Quando houver cliente nativo, trocar por um código de uso único no redirect, resgatado num `POST`, ou PKCE do próprio app; registrado na onda L3 (#238). | [ ] |
+| 161 | Baixa | Sem Redis, o `state` do login social não é de uso único no servidor | `src/auth/infrastructure/oidc/oidc-client.service.ts` (`consume`) | O `jti` da transação só é marcado como consumido com `CACHE_ENABLED=true`; sem Redis (ou com ele fora do ar) o mesmo cookie `oidc_tx` pode ser reapresentado dentro do `OIDC_TRANSACTION_TTL`. O replay segue barrado pelo `code` de uso único do provedor e pelo PKCE, mas a recusa sai do provedor e não da API | Ligar o Redis em produção; se o template passar a exigir Redis, falhar fechado (`invalid_state`) quando o registro do `jti` falhar; registrado na onda L3 (#238). | [ ] |
 
 <!-- ai:doc-end id="project-overview.technical-debt" -->

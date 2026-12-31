@@ -168,8 +168,8 @@ Aceitam só `true` ou `false` (qualquer caixa); outro valor (`ture`) falha no bo
 ### Fluxo
 
 1. O front manda o navegador para `GET /api/v1/auth/oidc/<provider>/authorize?redirect=/painel` (`redirect` opcional, só caminho relativo; URL absoluta, `//host` ou `\` são ignorados).
-2. A API grava o cookie `oidc_tx` (`HttpOnly`, `Path=/api/v1/auth/oidc`, validade `OIDC_TRANSACTION_TTL`, padrão `10m`): um JWT com `state`, `nonce` e o `code_verifier`, assinado com uma chave derivada do `JWT_SECRET` (nunca vale como access token). Nada fica no Redis. Responde `302` para o provedor.
-3. O provedor volta para `GET /api/v1/auth/oidc/<provider>/callback` (a Apple usa `POST`, `form_post`). A API apaga o `oidc_tx`, confere `state`, troca o `code` com o `code_verifier` e valida o ID token (assinatura pelo JWKS, `iss`, `aud`, `exp`, `nonce`).
+2. A API grava o cookie `oidc_tx` (`HttpOnly`, `Path=/api/v1/auth/oidc`, validade `OIDC_TRANSACTION_TTL`, padrão `10m`): um JWT com `state`, `nonce`, o `code_verifier` e um `jti`, assinado com uma chave derivada do `JWT_SECRET` (nunca vale como access token). Responde `302` para o provedor; no log de acesso, `state` e `nonce` do `Location` saem como `REDACTED`.
+3. O provedor volta para `GET /api/v1/auth/oidc/<provider>/callback` (a Apple usa `POST`, `form_post`). A API apaga o `oidc_tx`, confere `state`, marca o `jti` como usado no Redis (`SET NX PX` até o fim do `OIDC_TRANSACTION_TTL`; um segundo callback com o mesmo cookie recebe `invalid_state` antes de tocar o provedor), troca o `code` com o `code_verifier` e valida o ID token (assinatura pelo JWKS, `iss`, `aud`, `exp`, `nonce`).
 4. Sucesso: cookies de sessão e `302` para `OIDC_SUCCESS_REDIRECT_URL` + `redirect`. Falha: `302` para `OIDC_ERROR_REDIRECT_URL?error=<código>`, com auditoria `FAILED` e log `warn` (sem tokens).
 
 Códigos de erro: `access_denied` (usuário cancelou), `invalid_state` (cookie ausente, expirado, de outro fluxo ou repetido), `invalid_token` (troca ou ID token inválido, inclusive `code` já usado), `domain_not_allowed`, `tenant_not_allowed`, `email_not_verified`, `account_not_found`, `inactive_user`, `provider_unavailable` (discovery/JWKS/troca fora do ar ou acima de `OIDC_HTTP_TIMEOUT_MS`).
@@ -178,6 +178,8 @@ Códigos de erro: `access_denied` (usuário cancelou), `invalid_state` (cookie a
 
 - Identidades externas ficam em `auth.external_identities`, únicas por (`provider`, `subject`) e uma por provedor por usuário. Com a identidade já vinculada, o login usa o usuário dela, mesmo que o e-mail tenha mudado no provedor.
 - **Primeiro login**: com `OIDC_LINK_BY_EMAIL=true` (padrão), vincula ao usuário com o mesmo e-mail **só** quando o provedor afirma `email_verified` (Google, Workspace, Apple). Senão cria um usuário `ACTIVE`, **sem senha e sem nenhuma role ou permissão**: rotas com `@Roles`/`@Permissions` respondem `403` até um admin atribuir roles; rotas só autenticadas funcionam. Nome e avatar só são preenchidos na criação.
+- **Conta criada só pelo Entra não recebe vínculo**: uma conta sem senha cujas identidades são todas de provedores que não comprovam o e-mail (hoje só o Entra) responde `account_not_found` a um login Google/Apple verificado com o mesmo e-mail. Sem isso, quem cria a conta pelo Entra com o e-mail da vítima (pre-account hijacking) receberia o login dela depois. Uma conta sem senha e sem identidade (criada por admin ou seed) continua vinculável.
+- **Apple com e-mail de relay** (`@privaterelay.appleid.com`, "Ocultar meu e-mail"): o endereço é exclusivo do app e não prova posse de outra conta, então nunca vincula por e-mail; cria um usuário novo.
 - **Entra ID nunca vincula por e-mail** (a claim `email` do Entra não é verificada, ataque nOAuth): o usuário é identificado por `<tid>:<oid>`, e um e-mail já cadastrado responde `account_not_found`.
 - Usuário `INACTIVE`/`PENDING` ou excluído não entra (`inactive_user`), igual ao login por senha. Usuário criado via OIDC que tenta `POST /login` recebe `401`, como senha errada.
 
@@ -202,7 +204,9 @@ OIDC_MICROSOFT_TENANT=organizations                # ou o GUID do tenant (single
 OIDC_MICROSOFT_ALLOWED_TENANT_IDS=<tid>,<tid>      # obrigatório no multi-tenant; * libera qualquer tenant
 ```
 
-A Apple exige HTTPS e recebe o cookie `oidc_tx` como `SameSite=None; Secure`, porque posta o callback a partir do próprio site. Contas Microsoft pessoais (`consumers`) são recusadas. O discovery de cada provedor só roda no primeiro login dele: a API sobe sem rede externa.
+A Apple exige HTTPS e recebe o cookie `oidc_tx` como `SameSite=None; Secure`, porque posta o callback a partir do próprio site. Contas Microsoft pessoais (`consumers`) são recusadas, e `OIDC_MICROSOFT_TENANT` só aceita o GUID do tenant, `organizations` ou `common`: qualquer outro valor (inclusive o domínio `contoso.onmicrosoft.com`) falha no boot.
+
+O `state` de uso único depende do Redis (`CACHE_ENABLED=true`). Sem Redis, ou com ele fora do ar, o `jti` não é registrado e o mesmo cookie pode ser reapresentado dentro do `OIDC_TRANSACTION_TTL`; o replay continua barrado porque o provedor aceita cada `code` uma vez só e o `code_verifier` (PKCE) só serve para o `code` emitido naquele fluxo. O discovery de cada provedor só roda no primeiro login dele: a API sobe sem rede externa.
 
 ## Retenção da Auditoria de Login
 

@@ -168,8 +168,8 @@ They accept only `true` or `false` (any case); any other value (`ture`) fails th
 ### Flow
 
 1. The front end sends the browser to `GET /api/v1/auth/oidc/<provider>/authorize?redirect=/dashboard` (`redirect` is optional and only a relative path; an absolute URL, `//host` or `\` is ignored).
-2. The API sets the `oidc_tx` cookie (`HttpOnly`, `Path=/api/v1/auth/oidc`, lifetime `OIDC_TRANSACTION_TTL`, default `10m`): a JWT holding `state`, `nonce` and the `code_verifier`, signed with a key derived from `JWT_SECRET` (it never passes as an access token). Nothing is stored in Redis. It answers `302` to the provider.
-3. The provider comes back to `GET /api/v1/auth/oidc/<provider>/callback` (Apple uses `POST`, `form_post`). The API clears `oidc_tx`, checks `state`, exchanges the `code` with the `code_verifier` and validates the ID token (signature against the JWKS, `iss`, `aud`, `exp`, `nonce`).
+2. The API sets the `oidc_tx` cookie (`HttpOnly`, `Path=/api/v1/auth/oidc`, lifetime `OIDC_TRANSACTION_TTL`, default `10m`): a JWT holding `state`, `nonce`, the `code_verifier` and a `jti`, signed with a key derived from `JWT_SECRET` (it never passes as an access token). It answers `302` to the provider; in the access log the `state` and `nonce` of the `Location` show as `REDACTED`.
+3. The provider comes back to `GET /api/v1/auth/oidc/<provider>/callback` (Apple uses `POST`, `form_post`). The API clears `oidc_tx`, checks `state`, marks the `jti` as used in Redis (`SET NX PX` until `OIDC_TRANSACTION_TTL` runs out; a second callback with the same cookie gets `invalid_state` before reaching the provider), exchanges the `code` with the `code_verifier` and validates the ID token (signature against the JWKS, `iss`, `aud`, `exp`, `nonce`).
 4. Success: session cookies and `302` to `OIDC_SUCCESS_REDIRECT_URL` + `redirect`. Failure: `302` to `OIDC_ERROR_REDIRECT_URL?error=<code>`, with a `FAILED` audit and a `warn` log (no tokens).
 
 Error codes: `access_denied` (the user cancelled), `invalid_state` (cookie missing, expired, of another flow or replayed), `invalid_token` (failed exchange or ID token, a used `code` included), `domain_not_allowed`, `tenant_not_allowed`, `email_not_verified`, `account_not_found`, `inactive_user`, `provider_unavailable` (discovery, JWKS or exchange down or slower than `OIDC_HTTP_TIMEOUT_MS`).
@@ -178,6 +178,8 @@ Error codes: `access_denied` (the user cancelled), `invalid_state` (cookie missi
 
 - External identities live in `auth.external_identities`, unique per (`provider`, `subject`) and one per provider per user. Once linked, the login uses the identity's user, even if the e-mail changed at the provider.
 - **First login**: with `OIDC_LINK_BY_EMAIL=true` (default) it links to the user with the same e-mail **only** when the provider asserts `email_verified` (Google, Workspace, Apple). Otherwise it creates an `ACTIVE` user **without password and without any role or permission**: `@Roles`/`@Permissions` routes answer `403` until an admin grants roles; authenticated-only routes work. Name and avatar are filled in only on creation.
+- **An account created by Entra alone gets no link**: an account without password whose identities all come from providers that do not prove the e-mail (only Entra today) answers `account_not_found` to a verified Google/Apple login with the same e-mail. Otherwise whoever creates the account through Entra with the victim's e-mail (pre-account hijacking) would later receive the victim's login. An account without password nor identity (created by an admin or a seed) stays linkable.
+- **Apple relay e-mail** (`@privaterelay.appleid.com`, "Hide My Email"): the address is unique to the app and proves no ownership of another account, so it never links by e-mail; a new user is created.
 - **Entra ID never links by e-mail** (Entra's `email` claim is not verified, the nOAuth attack): the user is identified by `<tid>:<oid>`, and an e-mail already taken answers `account_not_found`.
 - An `INACTIVE`/`PENDING` or deleted user cannot log in (`inactive_user`), as with the password login. A user created through OIDC who tries `POST /login` gets `401`, like a wrong password.
 
@@ -202,7 +204,9 @@ OIDC_MICROSOFT_TENANT=organizations                # or the tenant GUID (single 
 OIDC_MICROSOFT_ALLOWED_TENANT_IDS=<tid>,<tid>      # required for multi-tenant; * allows any tenant
 ```
 
-Apple requires HTTPS and gets the `oidc_tx` cookie as `SameSite=None; Secure`, because it posts the callback from its own site. Personal Microsoft accounts (`consumers`) are refused. Each provider's discovery runs on its first login only: the API boots without external network.
+Apple requires HTTPS and gets the `oidc_tx` cookie as `SameSite=None; Secure`, because it posts the callback from its own site. Personal Microsoft accounts (`consumers`) are refused, and `OIDC_MICROSOFT_TENANT` only takes the tenant GUID, `organizations` or `common`: any other value (the `contoso.onmicrosoft.com` domain included) fails the boot.
+
+The single-use `state` needs Redis (`CACHE_ENABLED=true`). Without Redis, or with it down, the `jti` is not recorded and the same cookie can be presented again within `OIDC_TRANSACTION_TTL`; replay stays blocked because the provider takes each `code` once and the `code_verifier` (PKCE) only fits the `code` issued in that flow. Each provider's discovery runs on its first login only: the API boots without external network.
 
 ## Login Audit Retention
 
