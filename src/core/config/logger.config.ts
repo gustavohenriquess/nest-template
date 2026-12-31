@@ -83,10 +83,12 @@ export const loggerConfig: Params = {
         return req;
       },
     },
+    // originalUrl, like the exception filter: req.url loses the mount path
+    // (e.g. /api on a 404 route). Outside Express there is only req.url
     customSuccessMessage: (req, res, time) =>
-      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} +${time}ms`,
+      `${req.method} ${redactUrlQuery((req as Request).originalUrl ?? req.url!)} ${res.statusCode} +${time}ms`,
     customErrorMessage: (req, res, err) =>
-      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} - ${err.message}`,
+      `${req.method} ${redactUrlQuery((req as Request).originalUrl ?? req.url!)} ${res.statusCode} - ${err.message}`,
     transport: {
       targets: [
         // Dev: pretty, readable logs in the terminal

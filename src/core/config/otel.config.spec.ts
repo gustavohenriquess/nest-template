@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { isOtelEnabled, otelResourceAttributes } from './otel.config';
 
 describe('isOtelEnabled', () => {
@@ -49,6 +51,8 @@ describe('otelResourceAttributes', () => {
 
   it('takes the version from package.json and the environment from NODE_ENV', () => {
     delete process.env.OTEL_RESOURCE_ATTRIBUTES;
+    // As in the production image: node dist/main, no npm
+    delete process.env.npm_package_version;
     process.env.NODE_ENV = 'production';
 
     expect(otelResourceAttributes()).toEqual({
@@ -71,6 +75,43 @@ describe('otelResourceAttributes', () => {
 
     expect(otelResourceAttributes()).toEqual({
       'deployment.environment.name': 'production',
+    });
+  });
+
+  describe('service.version', () => {
+    let dir: string;
+
+    beforeEach(() => {
+      delete process.env.OTEL_RESOURCE_ATTRIBUTES;
+      delete process.env.npm_package_version;
+      dir = mkdtempSync(join(tmpdir(), 'otel-version-'));
+      vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('prefers npm_package_version under npm run', () => {
+      process.env.npm_package_version = '2.3.4';
+
+      expect(otelResourceAttributes()['service.version']).toBe('2.3.4');
+    });
+
+    it('reads package.json in the working directory when used, not at import', () => {
+      writeFileSync(join(dir, 'package.json'), '{"version":"5.6.7"}');
+
+      expect(otelResourceAttributes()['service.version']).toBe('5.6.7');
+    });
+
+    it.each([
+      ['there is no package.json', undefined],
+      ['package.json has no version', '{}'],
+    ])('falls back to unknown when %s', (_, content) => {
+      if (content) writeFileSync(join(dir, 'package.json'), content);
+
+      expect(otelResourceAttributes()['service.version']).toBe('unknown');
     });
   });
 });

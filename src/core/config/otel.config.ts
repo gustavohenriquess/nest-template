@@ -11,14 +11,20 @@ export const isOtelEnabled = (): boolean => {
   return process.env.NODE_ENV === 'production';
 };
 
-// src/core/config and dist/core/config both sit three levels below the
-// package root. npm_package_version only exists under npm run, and the
-// production image runs node dist/main
-const packageVersion = (
-  JSON.parse(
-    readFileSync(join(__dirname, '../../../package.json'), 'utf8'),
-  ) as { version: string }
-).version;
+// Read when used, not at import. npm_package_version only exists under npm
+// run; the production image runs node dist/main from /app, where the
+// package.json is copied
+const packageVersion = (): string => {
+  if (process.env.npm_package_version) return process.env.npm_package_version;
+  try {
+    const { version } = JSON.parse(
+      readFileSync(join(process.cwd(), 'package.json'), 'utf8'),
+    ) as { version?: string };
+    return version || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+};
 
 /**
  * service.version and deployment.environment.name, the same for spans and
@@ -31,7 +37,7 @@ export const otelResourceAttributes = (): Record<string, string> => {
     .map((pair) => pair.split('=')[0].trim());
   return Object.fromEntries(
     Object.entries({
-      'service.version': packageVersion,
+      'service.version': packageVersion(),
       'deployment.environment.name': process.env.NODE_ENV ?? 'development',
     }).filter(([key]) => !fromEnv.includes(key)),
   );

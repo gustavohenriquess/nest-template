@@ -98,9 +98,11 @@ const captureAccessLog = async (
 };
 
 describe('loggerConfig', () => {
+  // Express strips the mount path from url; the log uses originalUrl
   const mockReq = {
     method: 'GET',
-    url: '/test',
+    url: '/v1/test',
+    originalUrl: '/api/v1/test',
     headers: {},
   };
 
@@ -240,9 +242,20 @@ describe('loggerConfig', () => {
         },
       );
 
+      it('should use req.url in the error message outside Express', () => {
+        const message = pinoHttp.customErrorMessage!(
+          { method: 'GET', url: path, headers: {} },
+          { statusCode: 500 },
+          new Error('boom'),
+        );
+        expect(message).toBe(
+          'GET /api/v1/users?page=1&search=REDACTED 500 - boom',
+        );
+      });
+
       it('should hide the query values in the error message', () => {
         const message = pinoHttp.customErrorMessage!(
-          { ...mockReq, url: path },
+          { ...mockReq, url: path, originalUrl: path },
           { statusCode: 500 },
           new Error('boom'),
         );
@@ -334,7 +347,7 @@ describe('loggerConfig', () => {
       it('should return a formatted string with method, url, status and time', () => {
         const time = 100;
         const message = pinoHttp.customSuccessMessage!(mockReq, mockRes, time);
-        expect(message).toBe('GET /test 200 +100ms');
+        expect(message).toBe('GET /api/v1/test 200 +100ms');
       });
     });
 
@@ -342,7 +355,7 @@ describe('loggerConfig', () => {
       it('should return a formatted string with method, url, status and error message', () => {
         const error = new Error('Something went wrong');
         const message = pinoHttp.customErrorMessage!(mockReq, mockRes, error);
-        expect(message).toBe('GET /test 200 - Something went wrong');
+        expect(message).toBe('GET /api/v1/test 200 - Something went wrong');
       });
     });
 
