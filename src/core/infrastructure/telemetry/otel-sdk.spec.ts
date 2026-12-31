@@ -175,6 +175,8 @@ describe('createOtelSDK', () => {
 
     expect(outgoing.traceparent).toMatch(/^00-0a0a0a0a/);
     expect(outgoing).not.toHaveProperty('baggage');
+    // Passed to the SDK, not written to the shared environment
+    expect(process.env.OTEL_PROPAGATORS).toBeUndefined();
     await otel.shutdown();
   });
 
