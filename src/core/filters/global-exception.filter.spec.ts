@@ -6,6 +6,19 @@ import {
 } from '@nestjs/common';
 import { type Request, type Response } from 'express';
 import { Prisma } from '@prisma/client';
+import {
+  context,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
+import { RPCType, setRPCMetadata } from '@opentelemetry/core';
+import {
+  TracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
 import { type PinoLogger } from 'nestjs-pino';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
@@ -452,5 +465,69 @@ describe('GlobalExceptionFilter', () => {
       'GET /api/v1/nope/123?email=REDACTED 404 - Cannot GET /api/v1/nope/123?email=REDACTED',
     );
     expect(JSON.stringify(logWarn.mock.lastCall)).not.toContain('nfcanary');
+  });
+
+  describe('on the SERVER span', () => {
+    const exporter = new InMemorySpanExporter();
+    const tracer = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
+    }).getTracer('test');
+
+    // Runs the filter as the HTTP instrumentation leaves the request context:
+    // the SERVER span in the RPC metadata, then ends it with the status code
+    const catchInServerSpan = (exception: unknown) => {
+      const span = tracer.startSpan('GET /test', { kind: SpanKind.SERVER });
+      const ctx = setRPCMetadata(trace.setSpan(ROOT_CONTEXT, span), {
+        type: RPCType.HTTP,
+        span,
+      });
+      vi.spyOn(context, 'active').mockReturnValue(ctx);
+      filter.catch(exception, mockArgumentsHost);
+      span.end();
+      return exporter.getFinishedSpans()[0];
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      exporter.reset();
+    });
+
+    it('records the exception and the error code of a 500', () => {
+      const error = new Prisma.PrismaClientKnownRequestError('column missing', {
+        code: 'P2022',
+        clientVersion: 'test',
+      });
+
+      const span = catchInServerSpan(error);
+
+      expect(span.attributes['app.error.code']).toBe(ErrorCode.INTERNAL_ERROR);
+      expect(span.events).toHaveLength(1);
+      expect(span.events[0].name).toBe('exception');
+      expect(span.events[0].attributes).toMatchObject({
+        'exception.type': 'P2022',
+        'exception.message': 'column missing',
+      });
+      expect(span.status.code).toBe(SpanStatusCode.UNSET);
+    });
+
+    it('records the 503 of an unavailable database as APP-004', () => {
+      const span = catchInServerSpan(
+        new Error('Connection terminated unexpectedly'),
+      );
+
+      expect(span.attributes['app.error.code']).toBe(
+        ErrorCode.SERVICE_UNAVAILABLE,
+      );
+      expect(span.events[0].attributes).toMatchObject({
+        'exception.message': 'Connection terminated unexpectedly',
+      });
+    });
+
+    it('leaves the span of a 4xx untouched', () => {
+      const span = catchInServerSpan(new NotFoundError('User not found'));
+
+      expect(span.attributes['app.error.code']).toBeUndefined();
+      expect(span.events).toHaveLength(0);
+    });
   });
 });

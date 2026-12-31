@@ -1,7 +1,14 @@
 import type { Mock } from 'vitest';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import { context, propagation, trace } from '@opentelemetry/api';
-import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
-import type { IncomingMessage } from 'node:http';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+  type ReadableSpan,
+  type Span,
+} from '@opentelemetry/sdk-trace';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { otelResourceAttributes } from '@/core/config/otel.config';
@@ -11,6 +18,7 @@ import {
   createOtelLifecycle,
   createOtelSDK,
   DEFAULT_OTLP_ENDPOINT,
+  markAbortedRequest,
   QueryRedactionSpanProcessor,
 } from './otel-sdk';
 
@@ -95,6 +103,45 @@ describe('createInstrumentations', () => {
 
     expect(isIgnored('/api/v1/health')).toBe(true);
     expect(isIgnored('/api/v1/health/integrations')).toBe(false);
+  });
+});
+
+describe('markAbortedRequest', () => {
+  const exporter = new InMemorySpanExporter();
+  const tracer = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
+  }).getTracer('test');
+  const request = new IncomingMessage(new Socket());
+
+  // Ends a span as the HTTP instrumentation does once the response closes
+  const closeSpan = (response: IncomingMessage | ServerResponse) => {
+    const span = tracer.startSpan('GET /api/v1/users/:id');
+    markAbortedRequest(span, request, response);
+    span.end();
+    return exporter.getFinishedSpans()[0].attributes;
+  };
+
+  afterEach(() => exporter.reset());
+
+  it('flags a SERVER response closed before it finished', () => {
+    // Nothing was written: the client dropped the connection while the
+    // handler still waited, and statusCode is the default 200
+    const response = new ServerResponse(request);
+
+    expect(closeSpan(response)['http.request.aborted']).toBe(true);
+  });
+
+  it('leaves a finished SERVER response alone', () => {
+    const response = new ServerResponse(request);
+    Object.defineProperty(response, 'writableFinished', { value: true });
+
+    expect(closeSpan(response)).not.toHaveProperty('http.request.aborted');
+  });
+
+  it('leaves the response of an outgoing request alone', () => {
+    expect(closeSpan(new IncomingMessage(new Socket()))).not.toHaveProperty(
+      'http.request.aborted',
+    );
   });
 });
 
