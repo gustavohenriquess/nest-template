@@ -11,6 +11,8 @@ import { appleClientSecret } from '@/auth/infrastructure/oidc/apple-client-secre
 // Tenant of personal Microsoft accounts (MSA), never accepted
 const MICROSOFT_CONSUMERS_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
 const MICROSOFT_MULTI_TENANT = new Set(['organizations', 'common']);
+// Hide My Email: a forwarding address unique to this app, never an account's
+const APPLE_PRIVATE_RELAY_DOMAIN = '@privaterelay.appleid.com';
 
 export interface OidcProviderSettings {
   issuer: URL;
@@ -119,10 +121,15 @@ export function oidcProviderSettings(
           scope: 'openid email name',
           response_mode: 'form_post',
         },
-        identify: (claims, form) => ({
-          ...standardIdentity(provider, claims),
-          name: appleName(form),
-        }),
+        identify: (claims, form) => {
+          const identity = standardIdentity(provider, claims);
+          return {
+            ...identity,
+            name: appleName(form),
+            // A relay address is never linked to an existing account by e-mail
+            trustsEmail: !identity.email?.endsWith(APPLE_PRIVATE_RELAY_DOMAIN),
+          };
+        },
       };
     }
     case 'microsoft': {

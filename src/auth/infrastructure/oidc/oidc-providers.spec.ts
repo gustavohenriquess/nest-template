@@ -191,6 +191,25 @@ describe('oidcProviderSettings', () => {
       });
     });
 
+    it('should never link a private relay e-mail by e-mail', () => {
+      expect(
+        apple.identify(
+          claims({
+            email: 'x1@privaterelay.appleid.com',
+            email_verified: true,
+          }),
+          noForm,
+        ),
+      ).toMatchObject({
+        trustsEmail: false,
+        email: 'x1@privaterelay.appleid.com',
+      });
+      expect(
+        apple.identify(claims({ email: 'a@icloud.com' }), noForm).trustsEmail,
+      ).toBe(true);
+      expect(apple.identify(claims(), noForm).trustsEmail).toBe(true);
+    });
+
     it.each([
       ['no user field', new URLSearchParams()],
       ['invalid JSON', new URLSearchParams({ user: '{' })],
