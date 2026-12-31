@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { CLEANABLE_TOKEN_REPOSITORIES } from '@/auth/domain/repositories';
 import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
+import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
@@ -63,6 +64,7 @@ describe('auth providers', () => {
   const refreshTokens = { cleanupExpired: vi.fn() };
   const sessions = { cleanupExpired: vi.fn() };
   const loginAudits = { cleanupExpired: vi.fn() };
+  const accountTokens = { cleanupExpired: vi.fn() };
 
   const compile = () =>
     Test.createTestingModule({
@@ -72,6 +74,7 @@ describe('auth providers', () => {
         { provide: PrismaRefreshTokenRepository, useValue: refreshTokens },
         { provide: PrismaSessionRepository, useValue: sessions },
         { provide: PrismaLoginAuditRepository, useValue: loginAudits },
+        { provide: PrismaAccountTokenRepository, useValue: accountTokens },
         authTokenTtlProvider,
         cleanableTokenRepositoriesProvider,
       ],
@@ -86,7 +89,7 @@ describe('auth providers', () => {
     });
   });
 
-  it('hands the blacklist, refresh token, session and login audit repositories to the cleanup', async () => {
+  it('hands the blacklist, refresh token, session, login audit and account token repositories to the cleanup', async () => {
     const moduleRef = await compile();
 
     expect(moduleRef.get(CLEANABLE_TOKEN_REPOSITORIES)).toEqual([
@@ -94,6 +97,7 @@ describe('auth providers', () => {
       refreshTokens,
       sessions,
       loginAudits,
+      accountTokens,
     ]);
   });
 });

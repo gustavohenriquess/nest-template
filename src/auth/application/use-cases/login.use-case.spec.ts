@@ -430,6 +430,50 @@ describe('LoginUseCase', () => {
     );
   });
 
+  describe('with AUTH_REQUIRE_VERIFIED_EMAIL=true', () => {
+    beforeEach(() => {
+      configService.get.mockImplementation((key: string) =>
+        key === 'AUTH_REQUIRE_VERIFIED_EMAIL' ? true : null,
+      );
+      passwordHasher.verify.mockResolvedValue(true);
+    });
+
+    it('should refuse an unverified e-mail with 403 and emit FAILED', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        new ForbiddenError('Email not verified'),
+      );
+      expect(sessionRepository.createWithinLimit).not.toHaveBeenCalled();
+      expect(eventPublisher.publish).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'FAILED', userId: 'user-id-1' }),
+      );
+    });
+
+    it('should log in a user whose e-mail is verified', async () => {
+      userReader.findForLogin.mockResolvedValue(
+        testUser({ ...mockUserData, emailVerifiedAt: new Date() }),
+      );
+      jwtService.sign.mockReturnValue('mocked-jwt-token');
+      jwtService.decode.mockReturnValue({ exp: 1 });
+
+      await expect(useCase.execute(loginDto, metadata)).resolves.toMatchObject({
+        accessToken: 'mocked-jwt-token',
+      });
+    });
+  });
+
+  it('should not check the e-mail verification while the flag is off', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    jwtService.decode.mockReturnValue({ exp: 1 });
+
+    await expect(useCase.execute(loginDto, metadata)).resolves.toMatchObject({
+      accessToken: 'mocked-jwt-token',
+    });
+  });
+
   it('should handle undefined roles, permissions, metadata and custom claim paths', async () => {
     const userWithoutRolesAndPermissions = testUser({
       id: 'user-id-2',

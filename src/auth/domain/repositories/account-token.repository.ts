@@ -1,0 +1,20 @@
+export const ACCOUNT_TOKEN_REPOSITORY = Symbol('ACCOUNT_TOKEN_REPOSITORY');
+
+export type AccountTokenType = 'PASSWORD_RESET' | 'EMAIL_VERIFICATION';
+
+/** One-time tokens sent by e-mail, stored only as their SHA-256 hash. */
+export interface AccountTokenRepository {
+  /** Stores a new token and deletes the user's unused ones of this type. */
+  replace(input: {
+    userId: string;
+    type: AccountTokenType;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<void>;
+  /**
+   * Marks the token used and returns its user, or null when it does not
+   * exist, is of another type, expired, was used or its user was deleted.
+   * Atomic: of two calls with the same token, only one gets the user.
+   */
+  consume(tokenHash: string, type: AccountTokenType): Promise<string | null>;
+}

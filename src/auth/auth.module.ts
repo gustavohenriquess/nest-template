@@ -4,7 +4,17 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
+import { MailModule } from '@/core/infrastructure/mail/mail.module';
+import { AccountController } from '@/auth/interface/controllers/account.controller';
+import { AccountEmailService } from '@/auth/application/services/account-email.service';
+import { ForgotPasswordUseCase } from '@/auth/application/use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from '@/auth/application/use-cases/reset-password.use-case';
+import { VerifyEmailUseCase } from '@/auth/application/use-cases/verify-email.use-case';
+import { ResendEmailVerificationUseCase } from '@/auth/application/use-cases/resend-email-verification.use-case';
+import { UserCreatedListener } from '@/auth/infrastructure/listeners/user-created.listener';
+import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import {
+  ACCOUNT_TOKEN_REPOSITORY,
   BLACKLIST_REPOSITORY,
   LOGIN_AUDIT_REPOSITORY,
   REFRESH_TOKEN_REPOSITORY,
@@ -45,13 +55,14 @@ import {
 @Module({
   imports: [
     UsersModule,
+    MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       useFactory: jwtModuleOptionsFactory,
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, AuthCleanupController],
+  controllers: [AuthController, AuthCleanupController, AccountController],
   providers: [
     // Global guards protect every route by default, so other modules do not
     // import AuthModule. They run in this order, after the AppModule throttler
@@ -92,6 +103,17 @@ import {
       provide: LOGIN_AUDIT_REPOSITORY,
       useExisting: PrismaLoginAuditRepository,
     },
+    PrismaAccountTokenRepository,
+    {
+      provide: ACCOUNT_TOKEN_REPOSITORY,
+      useExisting: PrismaAccountTokenRepository,
+    },
+    AccountEmailService,
+    ForgotPasswordUseCase,
+    ResetPasswordUseCase,
+    VerifyEmailUseCase,
+    ResendEmailVerificationUseCase,
+    UserCreatedListener,
     cleanableTokenRepositoriesProvider,
     AuthCleanupService,
     AuthCleanupScheduler,
