@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Mock } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { CacheInterceptor } from './cache.interceptor';
@@ -8,6 +9,10 @@ import { type ExecutionContext, type CallHandler } from '@nestjs/common';
 import { defer, of, firstValueFrom, throwError } from 'rxjs';
 import { CACHE_METADATA_KEY } from '@/core/cache/decorators/cache.decorator';
 import { INVALIDATE_CACHE_METADATA_KEY } from '@/core/cache/decorators/invalidate-cache.decorator';
+
+// The query part of the key is its SHA-256, never the raw values (debt 157)
+const cacheKey = (prefix: string, query: string) =>
+  `${prefix}:${createHash('sha256').update(query).digest('hex')}`;
 
 describe('CacheInterceptor', () => {
   let interceptor: CacheInterceptor;
@@ -219,7 +224,7 @@ describe('CacheInterceptor', () => {
       expect(value).toEqual('cached_response');
       expect(mockCallHandler.handle).not.toHaveBeenCalled();
       expect(mockCacheService.get).toHaveBeenCalledWith(
-        'my_cache_key:v1:GET /api/v1/users/123:[["q","search"]]',
+        cacheKey('my_cache_key:v1:GET /api/v1/users/123', '[["q","search"]]'),
       );
     });
 
@@ -242,7 +247,7 @@ describe('CacheInterceptor', () => {
       expect(value).toEqual('new_response');
       expect(mockCallHandler.handle).toHaveBeenCalled();
       expect(mockCacheService.set).toHaveBeenCalledWith(
-        'TestController:v1:GET /api/v1/users/123:[["q","search"]]',
+        cacheKey('TestController:v1:GET /api/v1/users/123', '[["q","search"]]'),
         'new_response',
         60, // default from config
       );
@@ -269,7 +274,7 @@ describe('CacheInterceptor', () => {
 
       await firstValueFrom(result);
       expect(mockCacheService.set).toHaveBeenCalledWith(
-        'TestController:v1:GET /api/v1/users/123:[["q","search"]]',
+        cacheKey('TestController:v1:GET /api/v1/users/123', '[["q","search"]]'),
         'new_response',
         60, // hardcoded fallback in the code ?? 60
       );
@@ -330,8 +335,25 @@ describe('CacheInterceptor', () => {
         ).mock.calls.map(([key]) => key);
         expect(first).toBe(second);
         expect(first).toBe(
-          'TestController:v1:GET /api/v1/users:[["limit","10"],["page","1"]]',
+          cacheKey(
+            'TestController:v1:GET /api/v1/users',
+            '[["limit","10"],["page","1"]]',
+          ),
         );
+      });
+
+      // Debt 157: the raw query was readable in MONITOR, SLOWLOG and SCAN
+      it('should not put the query values in the key', async () => {
+        request({ query: { search: 'fulano@x.com' } });
+        await run();
+
+        const [key] = (
+          mockCacheService.get as Mock<(key: string) => unknown>
+        ).mock.calls.map(([k]) => k);
+        expect(key).toMatch(
+          /^TestController:v1:GET \/api\/v1\/users:[a-f0-9]{64}$/,
+        );
+        expect(key).not.toContain('fulano');
       });
 
       it('should not put the user in the key', async () => {
@@ -386,7 +408,10 @@ describe('CacheInterceptor', () => {
     });
 
     describe('single-flight', () => {
-      const KEY = 'TestController:v1:GET /api/v1/users/123:[["q","search"]]';
+      const KEY = cacheKey(
+        'TestController:v1:GET /api/v1/users/123',
+        '[["q","search"]]',
+      );
 
       beforeEach(() => {
         (mockReflector.get as Mock).mockImplementation((metadataKey: string) =>
