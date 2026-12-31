@@ -37,7 +37,9 @@ flowchart TD
     CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
 
     CheckStatus -- "Não" --> Audit2["Emite LoginAttemptedEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
-    CheckStatus -- "Sim" --> Lock["Gera jti; SessionRepository.createWithinLimit abre transação e pg_advisory_xact_lock(hashtext(userId)): logins do mesmo usuário rodam um por vez"]
+    CheckStatus -- "Sim" --> CheckVerified{"AUTH_REQUIRE_VERIFIED_EMAIL e emailVerifiedAt nulo?"}
+    CheckVerified -- "Sim" --> Audit3["Emite LoginAttemptedEvent FAILED"] --> Err3["Throw ForbiddenError: Email not verified"]
+    CheckVerified -- "Não" --> Lock["Gera jti; SessionRepository.createWithinLimit abre transação e pg_advisory_xact_lock(hashtext(userId)): logins do mesmo usuário rodam um por vez"]
 
     Lock --> ListSessions["Lista as sessões ativas do usuário (mais usadas primeiro)"]
     ListSessions --> CheckLimit{"Sessões ativas >= AUTH_MAX_ACTIVE_SESSIONS?"}

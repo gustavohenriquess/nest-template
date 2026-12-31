@@ -131,6 +131,30 @@ Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para ro
 
 Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`. Reapresentar um refresh token de uma sessão revogada (logout, troca de senha, desativação, evicção) recebe `401` sem a cascata da detecção de reuso, então quem guarda um token antigo não consegue deslogar o usuário das sessões abertas depois; um token rotacionado reusado com a sessão ainda ativa continua revogando todas as sessões do usuário.
 
+## Reset de Senha e Verificação de E-mail
+
+Rotas públicas em `AccountController` (`src/auth/interface/controllers`). Os links levam um token opaco de 32 bytes em hex; o banco (`auth.account_tokens`) guarda só o SHA-256. Cada token tem uso único (consumo atômico: de duas chamadas com o mesmo token só uma passa), um novo token invalida os anteriores do mesmo tipo e o job de limpeza do auth apaga os expirados e usados.
+
+| Rota | Resposta | Efeito |
+|---|---|---|
+| `POST /api/v1/auth/forgot-password` `{ email }` | `202`, sempre a mesma mensagem | Se o e-mail é de um usuário não removido (qualquer status), envia o link de `AUTH_PASSWORD_RESET_URL` com `?token=`, válido por `AUTH_PASSWORD_RESET_TOKEN_TTL` (padrão `30m`) |
+| `POST /api/v1/auth/reset-password` `{ token, password }` | `204`, ou `400` `Invalid or expired token` | Troca a senha, encerra todas as sessões (como no `PATCH` de senha), grava `emailVerifiedAt` e ativa um usuário `PENDING` |
+| `POST /api/v1/auth/verify-email` `{ token }` | `204`, ou `400` | Grava `emailVerifiedAt` e ativa um usuário `PENDING`; um `INACTIVE` continua inativo |
+| `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, sempre a mesma mensagem | Se o usuário existe e não está verificado, envia o link de `AUTH_EMAIL_VERIFICATION_URL`, válido por `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (padrão `12h`) |
+
+- O `POST /api/v1/users` envia o e-mail de verificação ao novo usuário (`users.user.created` → `UserCreatedListener`).
+- Trocar o e-mail pelo `PATCH /api/v1/users/:id` zera `emailVerifiedAt`.
+- `forgot-password`, `reset-password` e `verify-email/resend` aceitam 5 chamadas a cada 15 min por IP (por usuário, se autenticado); depois, `429` com `Retry-After`.
+- Para não revelar quais e-mails existem, `forgot-password` e o reenvio não esperam o envio, e uma falha no envio só vai para o log.
+- `AUTH_REQUIRE_VERIFIED_EMAIL=true` faz o login de um usuário sem `emailVerifiedAt` responder `403` `Email not verified`. Desligado por padrão.
+
+**E-mail.** O envio passa pela porta `MAILER` (`src/core/mail/mailer.port.ts`), escolhida por `MAIL_DRIVER`:
+
+| `MAIL_DRIVER` | Adapter | Uso |
+|---|---|---|
+| `log` (padrão) | `LogMailer` | Dev e testes: nada sai do processo. Loga o destinatário mascarado e o assunto; fora de produção, também o corpo com o link |
+| `resend` | `ResendMailer` | Produção: `POST https://api.resend.com/emails` com `RESEND_API_KEY` (obrigatória com esse driver) e remetente `MAIL_FROM`, num domínio verificado no Resend |
+
 ## Transporte do Refresh Token
 
 `POST /api/v1/auth/login` e `POST /api/v1/auth/refresh` gravam dois cookies `HttpOnly`: `accessToken` e `refreshToken` (este com `Path=/api/v1/auth`, então o navegador só o envia às rotas de auth).
