@@ -22,6 +22,7 @@ import {
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { LoginUseCase } from './login.use-case';
+import { SessionOpenerService } from '@/auth/application/services/session-opener.service';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -85,6 +86,7 @@ describe('LoginUseCase', () => {
           },
         },
         TokenIssuerService,
+        SessionOpenerService,
         LoginUseCase,
         {
           provide: USER_AUTH_READER,
@@ -142,7 +144,7 @@ describe('LoginUseCase', () => {
           },
         },
         {
-          provide: getLoggerToken(LoginUseCase.name),
+          provide: getLoggerToken(SessionOpenerService.name),
           useValue: {
             info: vi.fn(),
             error: vi.fn(),
@@ -161,7 +163,7 @@ describe('LoginUseCase', () => {
     jwtService = module.get(ACCESS_TOKEN_CODEC);
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
-    logger = module.get(getLoggerToken(LoginUseCase.name));
+    logger = module.get(getLoggerToken(SessionOpenerService.name));
 
     configService.get.mockImplementation((key: string) => {
       if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';

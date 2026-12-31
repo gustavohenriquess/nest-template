@@ -321,6 +321,28 @@ describe('PrismaSessionRepository', () => {
           expect(prismaService.session.create).not.toHaveBeenCalled();
         },
       );
+
+      it('should skip the password check for a social login, but not the status', async () => {
+        prismaService.$queryRaw.mockResolvedValueOnce([{ password: null }]);
+        prismaService.session.findMany.mockResolvedValueOnce([]);
+        prismaService.session.create.mockResolvedValueOnce({
+          ...baseRecord,
+          id: 'session-new',
+        });
+
+        const opened = await repository.createWithinLimit(input, {
+          maxActiveSessions: 2,
+          revokedAccessExpiresAt,
+        });
+        expect(opened).not.toBeNull();
+
+        prismaService.$queryRaw.mockResolvedValueOnce([]);
+        const refused = await repository.createWithinLimit(input, {
+          maxActiveSessions: 2,
+          revokedAccessExpiresAt,
+        });
+        expect(refused).toBeNull();
+      });
     });
 
     it('should revoke all sessions for user without and with exceptSessionId', async () => {
