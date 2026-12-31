@@ -224,15 +224,11 @@ describe('loggerConfig', () => {
             req: { url: string; query: unknown };
           };
           expect(logged.msg).toMatch(
-            /^GET \/api\/v1\/users\?page=REDACTED&search=REDACTED 200 \+\d+ms$/,
+            /^GET \/api\/v1\/users\?page=1&search=REDACTED 200 \+\d+ms$/,
           );
-          expect(logged.req.url).toBe(
-            '/api/v1/users?page=REDACTED&search=REDACTED',
-          );
+          expect(logged.req.url).toBe('/api/v1/users?page=1&search=REDACTED');
           expect(logged.req.query).toEqual(
-            parseQuery
-              ? { page: '[REDACTED]', search: '[REDACTED]' }
-              : undefined,
+            parseQuery ? { page: '1', search: '[REDACTED]' } : undefined,
           );
         },
       );
@@ -244,7 +240,7 @@ describe('loggerConfig', () => {
           new Error('boom'),
         );
         expect(message).toBe(
-          'GET /api/v1/users?page=REDACTED&search=REDACTED 500 - boom',
+          'GET /api/v1/users?page=1&search=REDACTED 500 - boom',
         );
       });
     });

@@ -1,14 +1,28 @@
 // Same placeholder the HTTP instrumentation uses for the params it redacts
 export const REDACTED_QUERY_VALUE = 'REDACTED';
 
+// Pagination and sorting only: their values never carry user data
+const SAFE_QUERY_KEYS = new Set([
+  'page',
+  'limit',
+  'sort',
+  'order',
+  'sortBy',
+  'sortOrder',
+]);
+
+export function isSafeQueryKey(key: string): boolean {
+  return SAFE_QUERY_KEYS.has(key);
+}
+
 /**
- * Keeps the query keys and hides every value: a search can carry an e-mail
- * or another PII, and nothing here knows which params are safe.
+ * Keeps the query keys and hides every value outside the pagination and
+ * sorting allowlist: a search can carry an e-mail or another PII.
  */
 export function redactQueryValues(query: string): string {
   const params = new URLSearchParams(query);
   for (const key of new Set(params.keys())) {
-    params.set(key, REDACTED_QUERY_VALUE);
+    if (!isSafeQueryKey(key)) params.set(key, REDACTED_QUERY_VALUE);
   }
   return params.toString();
 }

@@ -59,7 +59,7 @@ describe('QueryRedactionSpanProcessor', () => {
 
     expect(span.setAttribute).toHaveBeenCalledWith(
       'url.query',
-      'page=REDACTED&search=REDACTED',
+      'page=1&search=REDACTED',
     );
     expect(span.setAttribute).toHaveBeenCalledWith(
       'url.full',
