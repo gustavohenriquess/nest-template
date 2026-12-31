@@ -95,11 +95,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
         { err: exception },
-        `${request.method} ${request.url} ${status} - ${logMessage}`,
+        `${request.method} ${request.originalUrl} ${status} - ${logMessage}`,
       );
     } else {
       this.logger.warn(
-        `${request.method} ${request.url} ${status} - ${logMessage}`,
+        `${request.method} ${request.originalUrl} ${status} - ${logMessage}`,
       );
     }
 
@@ -109,7 +109,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       meta: {
         timestamp: new Date().toISOString(),
-        path: request.url,
+        path: request.originalUrl,
         statusCode: status,
         correlationId: RequestContext.correlationId,
         filters,
