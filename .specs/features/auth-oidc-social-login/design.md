@@ -1,7 +1,7 @@
 # Login social via OIDC — Design
 
 **Spec**: `.specs/features/auth-oidc-social-login/spec.md`
-**Status**: Draft — aguardando aprovação do dono (decisões D-01…D-14 da spec).
+**Status**: Draft — D-01 decidida (sempre criar usuário no primeiro login); D-02…D-14 da spec aguardando o dono.
 
 Decisões ativas respeitadas: AD-001/AD-002 (repositórios atrás de portas; limpeza via `CleanableRepository` quando houver), AD-003 (repositórios Prisma em `src/auth/infrastructure/persistence/prisma/prisma-*.repository.ts`), AD-005 (sessões multi-dispositivo com `createWithinLimit`, LRU, blacklist), AD-006 (tudo de auth em `src/auth/`, guards globais; `core/auth` só com decorators, `UserSession` e cookies). Nenhuma é substituída.
 
@@ -66,6 +66,7 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 | `CacheService` (ioredis) | `src/core/cache/cache.service.ts` | Guarda a transação OIDC com TTL e `GETDEL` (método novo, se faltar). Hoje o `CacheService` degrada para o banco quando o Redis cai; para a transação OIDC a falta de Redis vira `503`. |
 | `env.schema.ts` (zod + `superRefine`) | `src/core/config/` | Variáveis por provedor, obrigatórias só quando o provedor está ligado. |
 | `@Public()` | `src/core/auth/decorators/public.decorator.ts` | Rotas `providers`, `authorize`, `callback`. |
+| Padrão `*_ENABLED` + `booleanFromEnv` + `superRefine` | `src/core/config/env.schema.ts` (`PUBSUB_ENABLED`, `CACHE_ENABLED`, regra do `GCP_PRIMARY_PROJECT_ID`) | É o mecanismo de feature flag que o projeto já tem; as cinco flags de login seguem o mesmo formato. Não há biblioteca de feature flag. |
 
 ### Pontos de integração
 
@@ -86,6 +87,21 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
   - `enabledKeys(): OidcProviderKey[]`
   - `get(key): Promise<OidcProviderRuntime>` — `404` se desligado; `provider_unavailable` se o discovery falhar.
 - **Tipos**: `OidcProviderKey = 'google' | 'google-workspace' | 'apple' | 'microsoft'`.
+
+### `LoginMethodFlags`
+- **Propósito**: única fonte de verdade sobre quais tipos de login estão ligados (OIDC-10…18).
+- **Local**: `src/auth/application/services/login-method-flags.service.ts`
+- **Interface**:
+  - `enabled(): LoginMethod[]` — na ordem `password`, `google`, `google-workspace`, `apple`, `microsoft`.
+  - `isEnabled(method): boolean`
+  - `assertEnabled(method): void` — lança `NotFoundException` quando desligado.
+- **Tipos**: `LoginMethod = 'password' | OidcProviderKey`.
+- **Dependências**: `ConfigService` (lê as flags já validadas pelo zod).
+- **Uso**: `AuthController.login` chama `assertEnabled('password')` na primeira linha (OIDC-14); `OidcController` chama `assertEnabled(provider)`; `OidcProviderRegistry` só monta os provedores ligados.
+
+### Rota `GET /api/v1/auth/providers`
+- **Local**: `GET /api/v1/auth/providers` no próprio `AuthController` (sem controller novo).
+- **Resposta**: `{ providers: LoginMethod[] }` via `ApiEnvelopedResponse`, `@Public()` (OIDC-12).
 
 ### `OidcProviderPolicy` (uma por provedor)
 - **Propósito**: o que muda entre provedores, isolado e testável sem rede.
@@ -118,13 +134,13 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 ### `OidcLoginUseCase`
 - **Local**: `src/auth/application/use-cases/oidc-login.use-case.ts`
 - **Interface**: `execute(identity: VerifiedExternalIdentity, metadata: LoginMetadata): Promise<IssuedTokens>`
-- **Passos**: resolve usuário (OIDC-20 → 21 → 22, ou recusa 23/24) → checa `isActive` (OIDC-25) → `createWithinLimit` sem hash → `tokenIssuer.issue` → audita.
+- **Passos**: resolve usuário (OIDC-20 → 21 → 22, ou recusa OIDC-23/26) → checa `isActive` (OIDC-25) → `createWithinLimit` sem hash → `tokenIssuer.issue` → audita.
 - **Reusa**: o mesmo trecho de `LoginUseCase` de sessão/tokens/auditoria, extraído para um `SessionOpener` (`src/auth/application/services/session-opener.service.ts`) usado pelos dois casos de uso. Única refatoração no login atual.
 
 ### `OidcController`
 - **Local**: `src/auth/interface/controllers/oidc.controller.ts`
 - **Rotas** (todas `@Public()`, prefixo `api/v1/auth/oidc`):
-  - `GET providers` → `{ providers: ['google', ...] }`
+  - `GET :provider/authorize` e `callback` de provedor desligado → `NotFoundException` (`404`), checado pelo `LoginMethodFlags` antes de qualquer outra coisa (OIDC-10).
   - `GET :provider/authorize?redirect=` → `302`
   - `GET :provider/callback` e `POST :provider/callback` (o `POST` só aceito para `apple`; outros → `405`)
 - Cookie `oidc_tx`: HttpOnly, `Secure` em produção, `Path=/api/v1/auth/oidc`, `Max-Age = OIDC_TRANSACTION_TTL`. **`SameSite=None` para a Apple** (form_post é POST entre sites e não leva cookie `Lax`); `Lax` para os demais. Em dev sem HTTPS a Apple não funciona — limitação da própria Apple.
@@ -190,13 +206,25 @@ interface OidcTransaction {
 
 Tudo opcional quando o provedor está desligado; `superRefine` exige o resto quando `*_ENABLED=true` (OIDC-11).
 
+**Feature flags de login** (OIDC-14…17):
+
+| Flag | Default |
+| --- | --- |
+| `AUTH_PASSWORD_LOGIN_ENABLED` | `true` |
+| `OIDC_GOOGLE_ENABLED` | `false` |
+| `OIDC_GOOGLE_WORKSPACE_ENABLED` | `false` |
+| `OIDC_APPLE_ENABLED` | `false` |
+| `OIDC_MICROSOFT_ENABLED` | `false` |
+
+- Hoje `booleanFromEnv()` tem default fixo `false` e trata qualquer texto diferente de `true` como `false`. As flags de login usam uma variante estrita `strictBooleanFromEnv(default)`: aceita só `true`/`false` (sem diferenciar maiúsculas) e recebe o default, para a senha nascer ligada e um erro de digitação (`ture`) falhar no boot em vez de desligar o login em silêncio (OIDC-17). As flags antigas (`PUBSUB_ENABLED` etc.) não mudam.
+- `superRefine`: se as cinco flags forem `false`, erro em `AUTH_PASSWORD_LOGIN_ENABLED` com a mensagem "At least one login method must be enabled" (OIDC-16).
+
 | Variável | Default | Notas |
 | --- | --- | --- |
 | `OIDC_CALLBACK_BASE_URL` | — | Obrigatória se algum provedor ligado. Ex.: `https://api.exemplo.com`; callback = `<base>/api/v1/auth/oidc/<provider>/callback`. |
 | `OIDC_SUCCESS_REDIRECT_URL` / `OIDC_ERROR_REDIRECT_URL` | — | Obrigatórias se algum provedor ligado; em produção precisam ter origem em `ALLOWED_ORIGINS`. |
 | `OIDC_TRANSACTION_TTL` | `10m` | `durationMsFromEnv`. |
 | `OIDC_HTTP_TIMEOUT_MS` | `5000` | Discovery, JWKS e troca. |
-| `OIDC_AUTO_CREATE_USERS` | `true` | D-01. |
 | `OIDC_LINK_BY_EMAIL` | `true` | D-04. |
 | `OIDC_DEFAULT_ROLE` | `BASIC` | D-02; não é checada no boot (exigiria banco); role inexistente no primeiro JIT gera erro claro e log `error`. |
 | `OIDC_GOOGLE_ENABLED`, `OIDC_GOOGLE_CLIENT_ID`, `OIDC_GOOGLE_CLIENT_SECRET` | `false` | |
@@ -221,7 +249,7 @@ Todo erro do callback vira `302 OIDC_ERROR_REDIRECT_URL?error=<código>` (o nave
 | `domain_not_allowed` | `hd` ausente ou fora da lista (Workspace) | `FAILED` |
 | `tenant_not_allowed` | `tid` fora da lista ou tenant MSA (Entra) | `FAILED` |
 | `email_not_verified` | Sem identidade e e-mail não verificado | `FAILED` |
-| `account_not_found` | JIT desligado e sem identidade/vínculo | `FAILED` |
+| `account_not_found` | E-mail verificado ainda ocupado por usuário excluído (soft delete), sem identidade ativa (OIDC-26) | `FAILED` |
 | `inactive_user` | Usuário `INACTIVE`/`PENDING` | `FAILED` (com `userId`) |
 | `provider_unavailable` | Timeout/erro de rede no discovery, JWKS ou troca | `FAILED` + log `warn` |
 
@@ -251,6 +279,8 @@ O motivo detalhado vai só para o log (`provider`, `reason`, `userId`), nunca `c
 | Biblioteca | `openid-client` 6 | Menor número de dependências, PKCE/nonce/Entra nativos. |
 | Onde guardar a transação | Redis + cookie com `txId` | Redis já é obrigatório (throttler); cookie só amarra ao navegador. Alternativa (cookie cifrado com tudo) exigiria chave nova e cripto própria. |
 | Entrega dos tokens | Cookies do login + `302` | D-08; nenhum token em URL. |
+| Feature flag | `*_ENABLED` no `env.schema.ts`, lidas por `LoginMethodFlags` | Mecanismo que o projeto já usa; sem dependência nova. |
+| Tipo desligado | `404` | Igual a rota inexistente; `403` revelaria que o método existe e só está fechado. |
 | Subject do Entra | `tid:oid` | `oid` é estável por tenant e recomendado pela Microsoft para identificar usuário; `tid` evita colisão entre tenants. |
 | Assinatura do segredo Apple | `JwtService` (ES256) | Já instalado. |
 

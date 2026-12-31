@@ -11,7 +11,7 @@ Hoje o único jeito de entrar é e-mail + senha (`POST /api/v1/auth/login`). Que
 
 - [ ] Login com Google (contas pessoais), Apple, Microsoft Entra ID (single e multi-tenant) e Google Workspace (restrito por `hd`) usando authorization code + PKCE + `state` + `nonce`.
 - [ ] O login social termina emitindo **as mesmas** sessões e tokens do login por senha (cookies `accessToken`/`refreshToken`, `auth.sessions`, `auth.refresh_tokens`), sem novo formato de token.
-- [ ] Cada provedor é ligado/desligado por variável de ambiente; provedor desligado não expõe rota nem aparece na listagem.
+- [ ] Cada tipo de login (senha, Google, Google Workspace, Apple, Entra ID) é ligado/desligado por uma feature flag de env; tipo desligado responde `404` e some da listagem; desligar todos falha no boot.
 - [ ] Identidades externas ficam em tabela própria (`provider` + `subject`), e o vínculo com um usuário existente só acontece com e-mail verificado pelo provedor.
 
 ## Fora de escopo
@@ -30,11 +30,11 @@ Hoje o único jeito de entrar é e-mail + senha (`POST /api/v1/auth/login`). Que
 
 ## Decisões de produto em aberto
 
-Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto, usado no design até ser confirmado.
+Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto, usado no design até ser confirmado. D-01 já foi decidida; D-02…D-14 seguem pendentes.
 
 | ID | Pergunta | Default proposto | Por quê | Confirmado? |
 | --- | --- | --- | --- | --- |
-| D-01 | Criar usuário automaticamente no primeiro login social (JIT)? | **Sim**, configurável por `OIDC_AUTO_CREATE_USERS` (default `true`). Com `false`, primeiro login sem identidade/vínculo → erro `account_not_found`. | Sem JIT o login social só serve para quem já tem conta, o que derrota o objetivo de Google/Apple. Ambientes B2B fechados podem desligar. | n |
+| D-01 | Criar usuário automaticamente no primeiro login social (JIT)? | **Sim, sempre** (sem flag `OIDC_AUTO_CREATE_USERS`). Quem quiser fechar o cadastro desliga o provedor (OIDC-10) ou restringe domínio/tenant (OIDC-32, OIDC-51). | Decisão do dono em 2026-12-31. | **y** |
 | D-02 | Qual role o usuário criado via OIDC recebe? | **`BASIC`** (a do seed), nome configurável por `OIDC_DEFAULT_ROLE`; nunca `ADMIN`. | Mesmo nível de quem é criado pelo admin hoje; evita escalada de privilégio por cadastro aberto. | n |
 | D-03 | Status do usuário criado via OIDC: `ACTIVE` ou `PENDING`? | **`ACTIVE`** quando o provedor afirma o e-mail como verificado; senão a criação é recusada. | `PENDING` bloqueia o login (`ForbiddenError`) e tornaria o JIT inútil sem fluxo de aprovação. | n |
 | D-04 | Vincular automaticamente a conta existente pelo e-mail? | **Sim**, só quando o provedor marca o e-mail como verificado **e** o provedor é confiável para isso (Google, Google Workspace, Apple). Entra ID **não** vincula por e-mail por padrão (`email` no Entra não é verificado). Configurável por `OIDC_LINK_BY_EMAIL` (default `true`). | É o pedido da onda; o risco de tomada de conta só existe com e-mail não verificado, e o Entra é o caso conhecido (nOAuth). | n |
@@ -69,22 +69,43 @@ Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto,
 
 **Teste independente**: com um provedor fake (servidor OIDC de teste no e2e), `authorize` → `callback` termina com cookies válidos e `GET /api/v1/auth/sessions` lista a sessão.
 
-### P1: Provedores ligados/desligados por env ⭐ MVP
+### P1: Feature flag por tipo de login ⭐ MVP
 
-1. **OIDC-10** WHEN `OIDC_<PROVIDER>_ENABLED` não é `true` THEN `authorize` e `callback` desse provedor SHALL responder `404` e o provedor SHALL não aparecer em `GET /api/v1/auth/oidc/providers`.
-2. **OIDC-11** WHEN um provedor está ligado e falta variável obrigatória dele THEN a aplicação SHALL falhar no boot com erro de validação do `env.schema.ts` apontando a variável.
-3. **OIDC-12** WHEN `GET /api/v1/auth/oidc/providers` é chamado THEN o sistema SHALL responder (rota pública) a lista de chaves ligadas, sem nenhum segredo.
-4. **OIDC-13** WHILE nenhum provedor está ligado THE sistema SHALL subir sem chamar discovery de nenhum provedor (o template continua funcionando sem rede externa).
+**Como** quem opera o template, **quero** ligar e desligar cada tipo de login por uma variável de ambiente **para** expor só os métodos que o produto usa, sem mudar código.
+
+Tipos e flags (uma por tipo, mesmo mecanismo `*_ENABLED` + `booleanFromEnv` já usado em `PUBSUB_ENABLED`, `CACHE_ENABLED` etc. em `src/core/config/env.schema.ts`; o projeto não tem outra biblioteca de feature flag):
+
+| Tipo | Chave na listagem | Flag | Default |
+| --- | --- | --- | --- |
+| Senha | `password` | `AUTH_PASSWORD_LOGIN_ENABLED` | `true` |
+| Google (pessoal) | `google` | `OIDC_GOOGLE_ENABLED` | `false` |
+| Google Workspace | `google-workspace` | `OIDC_GOOGLE_WORKSPACE_ENABLED` | `false` |
+| Apple | `apple` | `OIDC_APPLE_ENABLED` | `false` |
+| Microsoft Entra ID | `microsoft` | `OIDC_MICROSOFT_ENABLED` | `false` |
+
+**Critérios (EARS)**:
+
+1. **OIDC-10** WHEN a flag de um provedor social não é `true` THEN `GET /api/v1/auth/oidc/<provider>/authorize` e `GET|POST /api/v1/auth/oidc/<provider>/callback` SHALL responder `404 Not Found` com o envelope de erro padrão, igual a uma rota inexistente (não revela que o provedor existe no código).
+2. **OIDC-11** WHEN um provedor social está ligado e falta variável obrigatória dele THEN a aplicação SHALL falhar no boot com erro de validação do `env.schema.ts` apontando a variável.
+3. **OIDC-12** WHEN `GET /api/v1/auth/providers` é chamado THEN o sistema SHALL responder (rota pública) `{ "providers": [...] }` só com as chaves dos tipos ligados, na ordem da tabela acima, sem nenhum segredo nem configuração.
+4. **OIDC-13** WHILE nenhum provedor social está ligado THE sistema SHALL subir sem chamar discovery de nenhum provedor (o template continua funcionando sem rede externa).
+5. **OIDC-14** WHEN `AUTH_PASSWORD_LOGIN_ENABLED=false` THEN `POST /api/v1/auth/login` SHALL responder `404 Not Found` (mesmo padrão de OIDC-10) sem consultar o banco nem o hasher, e `password` SHALL não aparecer em `GET /api/v1/auth/providers`.
+6. **OIDC-15** WHILE `AUTH_PASSWORD_LOGIN_ENABLED=false` THE rotas de sessão (`refresh`, `logout`, `logout-all`, `sessions`) SHALL continuar funcionando, porque servem sessões abertas por qualquer tipo de login.
+7. **OIDC-16** WHEN todas as cinco flags estão desligadas ao mesmo tempo THEN a aplicação SHALL falhar no boot com erro de validação do `env.schema.ts` ("At least one login method must be enabled").
+8. **OIDC-17** WHEN uma flag não é informada THEN o sistema SHALL usar o default da tabela (senha ligada, sociais desligados); WHEN o valor não é `true`/`false` (sem diferenciar maiúsculas) THEN o boot SHALL falhar, em vez de tratar o valor como `false`.
+9. **OIDC-18** WHEN um tipo é desligado com o sistema em uso THEN as sessões já abertas por ele SHALL continuar válidas até expirar ou ser revogadas (a flag controla só a entrada, não derruba sessões).
+
+**Teste independente**: subir a app com combinações de flags e conferir `GET /api/v1/auth/providers`, o `404` das rotas desligadas e a falha de boot com todas desligadas.
 
 ### P1: Identidade externa e vínculo seguro ⭐ MVP
 
 1. **OIDC-20** WHEN existe identidade com o mesmo (`provider`, `subject`) THEN o sistema SHALL usar o usuário dela, sem olhar o e-mail.
 2. **OIDC-21** WHEN não existe identidade, `OIDC_LINK_BY_EMAIL=true`, o provedor permite vínculo por e-mail (D-04), a claim `email_verified` é verdadeira (booleano `true` ou string `"true"`) e existe usuário não excluído com o mesmo e-mail normalizado THEN o sistema SHALL criar a identidade apontando para esse usuário.
-3. **OIDC-22** WHEN não existe identidade nem vínculo possível e `OIDC_AUTO_CREATE_USERS=true` e o e-mail é verificado THEN o sistema SHALL criar, em uma transação, usuário (`ACTIVE`, sem senha, role `OIDC_DEFAULT_ROLE`) e identidade.
+3. **OIDC-22** WHEN não existe identidade nem vínculo possível e o e-mail é verificado THEN o sistema SHALL criar, em uma transação, usuário (`ACTIVE`, sem senha, role `OIDC_DEFAULT_ROLE`) e identidade.
 4. **OIDC-23** WHEN o e-mail não é verificado e não há identidade THEN o sistema SHALL recusar com `email_not_verified`, sem criar nem vincular nada.
-5. **OIDC-24** WHEN `OIDC_AUTO_CREATE_USERS=false` e não há identidade nem vínculo THEN o sistema SHALL recusar com `account_not_found`.
+5. **OIDC-24** *(removido: D-01 decidiu sempre criar o usuário; não há modo sem JIT.)*
 6. **OIDC-25** WHEN o usuário resolvido está `INACTIVE`/`PENDING` THEN o sistema SHALL recusar com `inactive_user` e auditoria `FAILED` (mesma regra do login por senha).
-7. **OIDC-26** WHEN o usuário é excluído (soft delete) THEN as identidades dele SHALL deixar de autenticar (o login responde `account_not_found` ou cria outro usuário conforme D-01 apenas se o e-mail estiver livre).
+7. **OIDC-26** WHEN o usuário é excluído (soft delete) THEN as identidades dele SHALL deixar de autenticar (o login cria outro usuário conforme D-01, e só se o e-mail estiver livre; com e-mail ainda ocupado pelo registro excluído, responde `account_not_found`).
 8. **OIDC-27** THE tabela `auth.external_identities` SHALL ter unicidade em (`provider`, `subject`) e, por usuário, no máximo uma identidade por provedor.
 
 ### P1: Google Workspace restrito por domínio ⭐ MVP
@@ -132,7 +153,7 @@ Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto,
 | Validação de entrada | `provider` ∈ chaves ligadas; `code`/`state` string ≤ 2048; `redirect` só relativo (D-09). |
 | Falha parcial | Usuário + identidade criados na mesma transação; sessão só depois do usuário resolvido. |
 | Idempotência / duplicidade | `state` uso único; unicidade (`provider`,`subject`) com releitura. |
-| Auth e rate limit | Rotas `@Public()`; throttler global já cobre; P3 exige JWT. |
+| Auth e rate limit | Rotas `@Public()`; throttler global já cobre; P3 exige JWT; tipo desligado responde `404` (OIDC-10, OIDC-14). |
 | Concorrência | Casos de borda acima. |
 | Ciclo de vida | Transação TTL 10 min no Redis; identidade apagada em cascata com o usuário (hard delete) e ignorada com soft delete. |
 | Observabilidade | Log `info`/`warn` com `provider`, `reason`, `userId`; nunca `code`, tokens ou `client_secret`; span OTel em discovery/troca. Auditoria reaproveita `LoginAttemptedEvent`. |
@@ -144,14 +165,14 @@ Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto,
 | ID | Story | Fase | Status |
 | --- | --- | --- | --- |
 | OIDC-01…05 | P1 Google | Design | Pending |
-| OIDC-10…13 | P1 Liga/desliga | Design | Pending |
+| OIDC-10…18 | P1 Feature flag por tipo de login | Design | Pending |
 | OIDC-20…27 | P1 Identidade e vínculo | Design | Pending |
 | OIDC-30…32 | P1 Google Workspace | Design | Pending |
 | OIDC-40…43 | P2 Apple | Design | Pending |
 | OIDC-50…54 | P2 Entra ID | Design | Pending |
 | OIDC-60…61 | P3 Vincular/desvincular | - | Pending |
 
-**Cobertura**: 31 requisitos, 0 mapeados para tarefas (Tasks só depois da aprovação).
+**Cobertura**: 35 requisitos ativos (OIDC-24 removido), 0 mapeados para tarefas (Tasks só depois da aprovação).
 
 ## Critérios de sucesso
 
@@ -159,4 +180,5 @@ Precisam de resposta do dono antes do Execute. Cada uma tem um default proposto,
 - [ ] Zero vínculo de conta com e-mail não verificado (teste por provedor).
 - [ ] Token de outro tenant/domínio é recusado (`tenant_not_allowed`, `domain_not_allowed`).
 - [ ] Sessão aberta via OIDC é indistinguível da sessão por senha para refresh, logout e `GET /auth/sessions`.
-- [ ] Com todos os provedores desligados, o boot e a suíte atual não mudam.
+- [ ] Com os defaults (só senha ligada), o boot e a suíte atual não mudam.
+- [ ] Boot falha com as cinco flags desligadas.
