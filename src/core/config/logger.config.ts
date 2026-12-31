@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
+import { trace } from '@opentelemetry/api';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import {
@@ -38,9 +39,19 @@ export const loggerConfig: Params = {
     genReqId: (req) => getCorrelationId(req as Request),
     // No access log per liveness or readiness probe
     autoLogging: { ignore: (req) => isHealthProbe(req.url) },
-    mixin: () => ({
-      correlationId: RequestContext.correlationId,
-    }),
+    mixin: () => {
+      const spanContext = trace.getActiveSpan()?.spanContext();
+      return {
+        correlationId: RequestContext.correlationId,
+        // pino-opentelemetry-transport turns these into the OTLP record's
+        // traceId, spanId and flags, which link the log to its span
+        ...(spanContext && {
+          trace_id: spanContext.traceId,
+          span_id: spanContext.spanId,
+          trace_flags: spanContext.traceFlags,
+        }),
+      };
+    },
     redact: {
       paths: [
         'req.headers.authorization',
@@ -90,7 +101,7 @@ export const loggerConfig: Params = {
                   messageFormat:
                     '{if correlationId}[{correlationId}] {end}{if context}[{context}] {end}{msg}{if trace}\n{trace}{end}',
                   ignore:
-                    'pid,hostname,req,res,responseTime,correlationId,context,trace',
+                    'pid,hostname,req,res,responseTime,correlationId,context,trace,trace_id,span_id,trace_flags',
                 },
               },
             ]

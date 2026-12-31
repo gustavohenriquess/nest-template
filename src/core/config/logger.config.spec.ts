@@ -3,6 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import pinoHttp, { type Options as PinoHttpLibOptions } from 'pino-http';
+import { trace } from '@opentelemetry/api';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
@@ -273,6 +279,53 @@ describe('loggerConfig', () => {
           pinoHttp.mixin!(undefined, undefined),
         );
         expect(result).toEqual({ correlationId: 'mock-id' });
+      });
+
+      // Debt 144: the log carries the ids of the span it was written in
+      describe('inside an active span', () => {
+        const sdk = new NodeSDK({
+          spanProcessors: [
+            new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() }),
+          ],
+          metricReaders: [],
+          logRecordProcessors: [],
+          instrumentations: [],
+          autoDetectResources: false,
+        });
+
+        beforeAll(() => sdk.start());
+        afterAll(() => sdk.shutdown());
+
+        it('should log trace_id, span_id and trace_flags of the span', () => {
+          const lines: string[] = [];
+          const logger = pino(
+            { mixin: pinoHttp.mixin },
+            new Writable({
+              write(chunk: Buffer, _encoding, done) {
+                lines.push(chunk.toString());
+                done();
+              },
+            }),
+          );
+
+          const spanContext = trace
+            .getTracer('logger-config-spec')
+            .startActiveSpan('unit-of-work', (span) => {
+              RequestContext.run({ correlationId: 'corr-144' }, () =>
+                logger.info('inside the span'),
+              );
+              span.end();
+              return span.spanContext();
+            });
+
+          expect(JSON.parse(lines[0])).toMatchObject({
+            msg: 'inside the span',
+            correlationId: 'corr-144',
+            trace_id: spanContext.traceId,
+            span_id: spanContext.spanId,
+            trace_flags: 1,
+          });
+        });
       });
     });
 
