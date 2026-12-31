@@ -312,11 +312,8 @@ function refineLoginMethods(
       message: 'At least one login method must be enabled',
     });
   }
-  const required = enabledOidc.flatMap((flag) =>
-    OIDC_REQUIRED_ENV[flag].map((key) => ({
-      key: key,
-      flag: flag,
-    })),
+  const required: Array<{ key: string; flag: string }> = enabledOidc.flatMap(
+    (flag) => OIDC_REQUIRED_ENV[flag].map((key) => ({ key, flag })),
   );
   if (enabledOidc.length > 0) {
     required.push(
