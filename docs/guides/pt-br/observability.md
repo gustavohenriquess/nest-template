@@ -27,7 +27,8 @@ O Tracing nos permite ver todo o ciclo de vida de uma requisição enquanto ela 
 
 ### 3. Métricas de Aplicação e Host (Prometheus + Grafana)
 Em vez de depender do modelo Pull do Prometheus, nossa aplicação **Empurra (Push)** os dados para um OpenTelemetry Collector.
-- O módulo `HostMetrics` coleta automaticamente o uso de CPU, Memória, Disco e Rede.
+- O módulo `HostMetrics` coleta CPU e memória do processo (`process.*`). As séries `system.*` dele (por CPU, estado e dispositivo de rede) são descartadas por uma `View` (`metricViews` em `otel-sdk.ts`): cardinalidade alta, e o Cloud Run ou o k8s já medem o host.
+- A `RuntimeNodeInstrumentation` exporta o runtime do Node: atraso (`nodejs.eventloop.delay.*`) e utilização do event loop, duração do GC e heap do V8 (`v8js.*`).
 - O `HttpInstrumentation` conta as requisições e mede a latência (ex: `http_server_duration_milliseconds_count`).
 - **Como Visualizar**: Abra o **Grafana** (porta padrão: `3090`), selecione a fonte de dados Prometheus e pesquise por `process_cpu_time_seconds_total{service_name="nest-template"}`.
 

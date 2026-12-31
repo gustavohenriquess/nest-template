@@ -17,8 +17,13 @@ import {
 } from '@opentelemetry/instrumentation-express';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
+import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
-import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import {
+  AggregationType,
+  PeriodicExportingMetricReader,
+  type ViewOptions,
+} from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { HostMetrics } from '@opentelemetry/host-metrics';
 import { register as registerEsmHooks } from 'import-in-the-middle/register-hooks.mjs';
@@ -92,6 +97,20 @@ export const createInstrumentations = () => [
     requireParentSpan: true,
     dbStatementSerializer: (command) => command,
   }),
+  // Event loop delay and utilization, GC and V8 heap
+  new RuntimeNodeInstrumentation(),
+];
+
+export const HOST_METRICS_NAME = 'nest-template-host-metrics';
+
+// Keeps the process.* host metrics only: system.* per CPU, state and network
+// device is high cardinality and the platform (Cloud Run, k8s) measures it
+export const metricViews: ViewOptions[] = [
+  {
+    meterName: HOST_METRICS_NAME,
+    instrumentName: 'system.*',
+    aggregation: { type: AggregationType.DROP },
+  },
 ];
 
 export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
@@ -119,6 +138,7 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
       new QueryRedactionSpanProcessor(),
     ],
     metricReaders: [metricReader],
+    views: metricViews,
     instrumentations: createInstrumentations(),
     // Only the W3C trace context crosses process boundaries. The SDK default
     // also propagates baggage, which forwarded whatever a client sent in the
@@ -131,9 +151,9 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
   });
 };
 
-// Start collecting CPU, Memory, Network, and Disk usage
+// Process CPU and memory (system.* is dropped by metricViews)
 export const startHostMetrics = (): void => {
-  new HostMetrics({ name: 'nest-template-host-metrics' }).start();
+  new HostMetrics({ name: HOST_METRICS_NAME }).start();
 };
 
 export interface OtelLifecycle {
