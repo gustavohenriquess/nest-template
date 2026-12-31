@@ -10,11 +10,11 @@ import {
 export class UserCreatedListener {
   constructor(private readonly accountEmail: AccountEmailService) {}
 
-  // AccountEmailService never throws, so a failed e-mail does not fail the
-  // user creation
+  // Not awaited: POST /users does not wait for the e-mail provider.
+  // AccountEmailService never throws; it logs a failed send
   @OnEvent(USER_CREATED_EVENT)
-  handle(event: UserCreatedEvent): Promise<void> {
-    return this.accountEmail.send('EMAIL_VERIFICATION', {
+  handle(event: UserCreatedEvent): void {
+    void this.accountEmail.send('EMAIL_VERIFICATION', {
       id: event.userId,
       email: event.email,
     });
