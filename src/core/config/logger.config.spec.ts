@@ -193,7 +193,7 @@ describe('loggerConfig', () => {
 
     // Debt 147: the client baggage went to the log as is
     it('should not log the baggage request header', async () => {
-      const lines = await captureAccessLog('/api/v1/health', {
+      const lines = await captureAccessLog('/api/v1/users', {
         headers: { baggage: 'tenant=acme,userId=42' },
       });
 
@@ -290,6 +290,15 @@ describe('loggerConfig', () => {
         const message = pinoHttp.customErrorMessage!(mockReq, mockRes, error);
         expect(message).toBe('GET /test 200 - Something went wrong');
       });
+    });
+
+    // Debt 152: one access log per liveness or readiness probe
+    it('should log no access line for the health probe', async () => {
+      expect(await captureAccessLog('/api/v1/health')).toEqual([]);
+
+      const lines = await captureAccessLog('/api/v1/health/integrations');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('GET /api/v1/health/integrations 200');
     });
 
     describe('transport targets', () => {

@@ -1,9 +1,12 @@
 import type { Mock } from 'vitest';
 import { context, propagation, trace } from '@opentelemetry/api';
 import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
+import type { IncomingMessage } from 'node:http';
+import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BaggageSpanProcessor,
+  createInstrumentations,
   createOtelLifecycle,
   createOtelSDK,
   DEFAULT_OTLP_ENDPOINT,
@@ -77,6 +80,20 @@ describe('QueryRedactionSpanProcessor', () => {
     await processor.shutdown();
 
     expect(span.setAttribute).not.toHaveBeenCalled();
+  });
+});
+
+describe('createInstrumentations', () => {
+  // Debt 152: the probe and everything under it is not traced
+  it('ignores incoming health probes only', () => {
+    const http = createInstrumentations().find(
+      (instrumentation) => instrumentation instanceof HttpInstrumentation,
+    );
+    const ignore = http?.getConfig().ignoreIncomingRequestHook;
+    const isIgnored = (url: string) => ignore?.({ url } as IncomingMessage);
+
+    expect(isIgnored('/api/v1/health')).toBe(true);
+    expect(isIgnored('/api/v1/health/integrations')).toBe(false);
   });
 });
 

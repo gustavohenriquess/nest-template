@@ -22,6 +22,7 @@ import {
   redactQueryValues,
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
+import { isHealthProbe } from './health-probe';
 
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 
@@ -66,7 +67,11 @@ export class QueryRedactionSpanProcessor implements SpanProcessor {
 }
 
 export const createInstrumentations = () => [
-  new HttpInstrumentation(),
+  // An ignored request also suppresses the Express, Nest and Prisma spans
+  // under it: a health probe made 14 spans
+  new HttpInstrumentation({
+    ignoreIncomingRequestHook: (req) => isHealthProbe(req.url),
+  }),
   // One span per middleware (cors, compression, parsers...) was more than half
   // of all spans; the request handler spans keep http.route
   new ExpressInstrumentation({
