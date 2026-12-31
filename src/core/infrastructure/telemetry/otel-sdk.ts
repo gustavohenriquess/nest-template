@@ -1,6 +1,10 @@
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
+  defaultResource,
+  resourceFromAttributes,
+} from '@opentelemetry/resources';
+import {
   BatchSpanProcessor,
   type SpanProcessor,
   type Span,
@@ -23,6 +27,7 @@ import {
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
 import { isHealthProbe } from './health-probe';
+import { otelResourceAttributes } from '@/core/config/otel.config';
 
 export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 
@@ -96,6 +101,10 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
   });
 
   return new NodeSDK({
+    // OTEL_RESOURCE_ATTRIBUTES, detected at start, still overrides these
+    resource: defaultResource().merge(
+      resourceFromAttributes(otelResourceAttributes()),
+    ),
     spanProcessors: [
       new BatchSpanProcessor({ exporter: traceExporter }),
       new BaggageSpanProcessor(),

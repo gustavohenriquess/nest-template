@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
+import { trace } from '@opentelemetry/api';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import {
@@ -7,7 +8,7 @@ import {
   redactUrlQuery,
 } from '@/core/utils/redact-query.helper';
 import { isHealthProbe } from '@/core/infrastructure/telemetry/health-probe';
-import { isOtelEnabled } from './otel.config';
+import { isOtelEnabled, otelResourceAttributes } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
 export const DEFAULT_LOG_EXPORT_TIMEOUT_MS = 2000;
@@ -38,9 +39,19 @@ export const loggerConfig: Params = {
     genReqId: (req) => getCorrelationId(req as Request),
     // No access log per liveness or readiness probe
     autoLogging: { ignore: (req) => isHealthProbe(req.url) },
-    mixin: () => ({
-      correlationId: RequestContext.correlationId,
-    }),
+    mixin: () => {
+      const spanContext = trace.getActiveSpan()?.spanContext();
+      return {
+        correlationId: RequestContext.correlationId,
+        // pino-opentelemetry-transport turns these into the OTLP record's
+        // traceId, spanId and flags, which link the log to its span
+        ...(spanContext && {
+          trace_id: spanContext.traceId,
+          span_id: spanContext.spanId,
+          trace_flags: spanContext.traceFlags,
+        }),
+      };
+    },
     redact: {
       paths: [
         'req.headers.authorization',
@@ -72,10 +83,12 @@ export const loggerConfig: Params = {
         return req;
       },
     },
+    // originalUrl, like the exception filter: req.url loses the mount path
+    // (e.g. /api on a 404 route). Outside Express there is only req.url
     customSuccessMessage: (req, res, time) =>
-      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} +${time}ms`,
+      `${req.method} ${redactUrlQuery((req as Request).originalUrl ?? req.url!)} ${res.statusCode} +${time}ms`,
     customErrorMessage: (req, res, err) =>
-      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} - ${err.message}`,
+      `${req.method} ${redactUrlQuery((req as Request).originalUrl ?? req.url!)} ${res.statusCode} - ${err.message}`,
     transport: {
       targets: [
         // Dev: pretty, readable logs in the terminal
@@ -90,7 +103,7 @@ export const loggerConfig: Params = {
                   messageFormat:
                     '{if correlationId}[{correlationId}] {end}{if context}[{context}] {end}{msg}{if trace}\n{trace}{end}',
                   ignore:
-                    'pid,hostname,req,res,responseTime,correlationId,context,trace',
+                    'pid,hostname,req,res,responseTime,correlationId,context,trace,trace_id,span_id,trace_flags',
                 },
               },
             ]
@@ -113,8 +126,7 @@ export const loggerConfig: Params = {
                   resourceAttributes: {
                     'service.name':
                       process.env.OTEL_SERVICE_NAME || 'nest-template',
-                    'service.version':
-                      process.env.npm_package_version || '0.0.1',
+                    ...otelResourceAttributes(),
                   },
                   logRecordProcessorOptions: {
                     recordProcessorType: 'batch',

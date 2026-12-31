@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { trace, context } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 
 const correlationIdKey = Symbol('correlationId');
@@ -46,6 +47,12 @@ export class CorrelationIdMiddleware implements NestMiddleware {
     if (span) {
       span.setAttribute('correlation.id', correlationId);
     }
+    // The active span is this middleware's; trace search lists the request's
+    // root (SERVER) span, which the HTTP instrumentation keeps in RPC metadata
+    getRPCMetadata(context.active())?.span.setAttribute(
+      'correlation.id',
+      correlationId,
+    );
 
     // Run the rest of the request within the request context (ALS bridge);
     // JwtStrategy adds the user to this same store

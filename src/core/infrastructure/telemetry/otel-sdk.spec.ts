@@ -4,6 +4,7 @@ import type { ReadableSpan, Span } from '@opentelemetry/sdk-trace';
 import type { IncomingMessage } from 'node:http';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { otelResourceAttributes } from '@/core/config/otel.config';
 import {
   BaggageSpanProcessor,
   createInstrumentations,
@@ -248,6 +249,9 @@ describe('createOtelSDK', () => {
     expect(client.attributes['url.full']).toBe(
       'http://api.local/users?email=REDACTED',
     );
+    // Debt 154: same version and environment as the logs
+    expect(span.resource.attributes).toMatchObject(otelResourceAttributes());
+    expect(span.resource.attributes).toHaveProperty('service.version');
     await otel.shutdown();
   });
 });

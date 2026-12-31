@@ -3,8 +3,15 @@ import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import pinoHttp, { type Options as PinoHttpLibOptions } from 'pino-http';
+import { trace } from '@opentelemetry/api';
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
 import { loggerConfig } from './logger.config';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
+import { otelResourceAttributes } from './otel.config';
 
 interface PinoTransportTarget {
   target: string;
@@ -91,9 +98,11 @@ const captureAccessLog = async (
 };
 
 describe('loggerConfig', () => {
+  // Express strips the mount path from url; the log uses originalUrl
   const mockReq = {
     method: 'GET',
-    url: '/test',
+    url: '/v1/test',
+    originalUrl: '/api/v1/test',
     headers: {},
   };
 
@@ -233,9 +242,20 @@ describe('loggerConfig', () => {
         },
       );
 
+      it('should use req.url in the error message outside Express', () => {
+        const message = pinoHttp.customErrorMessage!(
+          { method: 'GET', url: path, headers: {} },
+          { statusCode: 500 },
+          new Error('boom'),
+        );
+        expect(message).toBe(
+          'GET /api/v1/users?page=1&search=REDACTED 500 - boom',
+        );
+      });
+
       it('should hide the query values in the error message', () => {
         const message = pinoHttp.customErrorMessage!(
-          { ...mockReq, url: path },
+          { ...mockReq, url: path, originalUrl: path },
           { statusCode: 500 },
           new Error('boom'),
         );
@@ -274,13 +294,60 @@ describe('loggerConfig', () => {
         );
         expect(result).toEqual({ correlationId: 'mock-id' });
       });
+
+      // Debt 144: the log carries the ids of the span it was written in
+      describe('inside an active span', () => {
+        const sdk = new NodeSDK({
+          spanProcessors: [
+            new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() }),
+          ],
+          metricReaders: [],
+          logRecordProcessors: [],
+          instrumentations: [],
+          autoDetectResources: false,
+        });
+
+        beforeAll(() => sdk.start());
+        afterAll(() => sdk.shutdown());
+
+        it('should log trace_id, span_id and trace_flags of the span', () => {
+          const lines: string[] = [];
+          const logger = pino(
+            { mixin: pinoHttp.mixin },
+            new Writable({
+              write(chunk: Buffer, _encoding, done) {
+                lines.push(chunk.toString());
+                done();
+              },
+            }),
+          );
+
+          const spanContext = trace
+            .getTracer('logger-config-spec')
+            .startActiveSpan('unit-of-work', (span) => {
+              RequestContext.run({ correlationId: 'corr-144' }, () =>
+                logger.info('inside the span'),
+              );
+              span.end();
+              return span.spanContext();
+            });
+
+          expect(JSON.parse(lines[0])).toMatchObject({
+            msg: 'inside the span',
+            correlationId: 'corr-144',
+            trace_id: spanContext.traceId,
+            span_id: spanContext.spanId,
+            trace_flags: 1,
+          });
+        });
+      });
     });
 
     describe('customSuccessMessage', () => {
       it('should return a formatted string with method, url, status and time', () => {
         const time = 100;
         const message = pinoHttp.customSuccessMessage!(mockReq, mockRes, time);
-        expect(message).toBe('GET /test 200 +100ms');
+        expect(message).toBe('GET /api/v1/test 200 +100ms');
       });
     });
 
@@ -288,7 +355,7 @@ describe('loggerConfig', () => {
       it('should return a formatted string with method, url, status and error message', () => {
         const error = new Error('Something went wrong');
         const message = pinoHttp.customErrorMessage!(mockReq, mockRes, error);
-        expect(message).toBe('GET /test 200 - Something went wrong');
+        expect(message).toBe('GET /api/v1/test 200 - Something went wrong');
       });
     });
 
@@ -315,7 +382,7 @@ describe('loggerConfig', () => {
           'OTEL_EXPORTER_OTLP_ENDPOINT',
           'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
           'OTEL_LOG_EXPORT_TIMEOUT_MS',
-          'npm_package_version',
+          'OTEL_RESOURCE_ATTRIBUTES',
         ]) {
           delete process.env[key];
         }
@@ -384,7 +451,14 @@ describe('loggerConfig', () => {
           expect(options?.resourceAttributes['service.name']).toBe(
             'nest-template',
           );
-          expect(options?.resourceAttributes['service.version']).toBe('0.0.1');
+          // Debt 154: package.json, not npm_package_version (unset under
+          // node dist/main), and the same values as the spans
+          expect(options?.resourceAttributes).toMatchObject(
+            otelResourceAttributes(),
+          );
+          expect(
+            options?.resourceAttributes['deployment.environment.name'],
+          ).toBe('development');
           expect(
             options?.logRecordProcessorOptions.exporterOptions
               .httpExporterOptions,
@@ -399,7 +473,7 @@ describe('loggerConfig', () => {
             await loadTargets({
               OTEL_ENABLED: 'true',
               OTEL_SERVICE_NAME: 'custom-service',
-              npm_package_version: '1.2.3',
+              OTEL_RESOURCE_ATTRIBUTES: 'service.version=1.2.3',
               OTEL_EXPORTER_OTLP_ENDPOINT: 'http://custom-otel:4318',
             }),
           )?.options;
@@ -407,7 +481,10 @@ describe('loggerConfig', () => {
           expect(options?.resourceAttributes['service.name']).toBe(
             'custom-service',
           );
-          expect(options?.resourceAttributes['service.version']).toBe('1.2.3');
+          // Left to the transport's env detector, as in the spans
+          expect(options?.resourceAttributes).not.toHaveProperty(
+            'service.version',
+          );
           expect(
             options?.logRecordProcessorOptions.exporterOptions
               .httpExporterOptions,
