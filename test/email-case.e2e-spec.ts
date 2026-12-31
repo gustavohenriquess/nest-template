@@ -32,7 +32,7 @@ describe('Case-insensitive e-mail (e2e)', () => {
     http()
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Case User', email, password: 'Password1' });
+      .send({ name: 'Case User', email, password: 'Password1-long-enough' });
   const login = (email: string, password: string) =>
     http().post('/api/v1/auth/login').send({ email, password });
   // The table as it was before the migration: no lower(email) index
@@ -99,8 +99,12 @@ describe('Case-insensitive e-mail (e2e)', () => {
       data: { status: 'ACTIVE' },
     });
 
-    await login('MIXED.CASE@EMAIL-CASE.TEST', 'Password1').expect(200);
-    await login('mixed.case@email-case.test', 'Password1').expect(200);
+    await login('MIXED.CASE@EMAIL-CASE.TEST', 'Password1-long-enough').expect(
+      200,
+    );
+    await login('mixed.case@email-case.test', 'Password1-long-enough').expect(
+      200,
+    );
   });
 
   it('should reject at the database a row that differs only in case', async () => {

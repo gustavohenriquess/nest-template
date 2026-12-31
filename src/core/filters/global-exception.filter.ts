@@ -17,6 +17,7 @@ import {
   ConflictError,
   UnauthorizedError,
   ForbiddenError,
+  ServiceUnavailableError,
 } from '@/core/errors/domain.error';
 
 import { ErrorCode } from '@/core/errors/error-codes';
@@ -198,6 +199,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (error instanceof ConflictError) return HttpStatus.CONFLICT;
     if (error instanceof UnauthorizedError) return HttpStatus.UNAUTHORIZED;
     if (error instanceof ForbiddenError) return HttpStatus.FORBIDDEN;
+    if (error instanceof ServiceUnavailableError) {
+      return HttpStatus.SERVICE_UNAVAILABLE;
+    }
     return HttpStatus.BAD_REQUEST;
   }
 }

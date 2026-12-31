@@ -127,6 +127,27 @@ With `NODE_ENV` unset the error also says so; set `NODE_ENV=development` for a l
 
 `npx prisma db seed` creates `admin@admin.com` with `SEED_ADMIN_PASSWORD` (default `admin123`, for local development). With `NODE_ENV=production` it stops before connecting unless `SEED_ADMIN_PASSWORD` is set to something else. A seed run elsewhere (a laptop, CI) still creates the admin with `admin123`, and running the seed again never changes an existing password, so on startup in production `DefaultAdminPasswordCheck` (`src/users/application/services`) verifies the active `admin@admin.com` and every other active user with the `ADMIN` role (the seed admin renamed, for one) against `admin123` with argon2 and refuses to start if one matches. Change that password or deactivate the user.
 
+## Password Policy
+
+Every place that sets a password goes through the same `PasswordPolicy` (`src/users/application/services/password-policy.ts`): user creation (`POST /api/v1/users`), password change (`PATCH /api/v1/users/:id` with `password`) and any new flow that sets one (a password reset injects `PasswordPolicy`, exported by `UsersModule`, and calls `assertAcceptable(password, { email, name })` before hashing). The rules follow NIST SP 800-63B:
+
+- length between `PASSWORD_MIN_LENGTH` (default `15`, the minimum for a single-factor password; `8` only with MFA) and `PASSWORD_MAX_LENGTH` (default `64`), counted in Unicode code points (an emoji counts as 1);
+- no composition rules (upper case, digit, symbol); spaces are allowed;
+- must not equal, ignoring case and surrounding spaces, the email, the part before `@` or the name; on a change, the name/email the user has after the `PATCH`;
+- must not appear in Have I Been Pwned (Pwned Passwords).
+
+The HIBP lookup uses k-anonymity: the SHA-1 is computed locally, only its first 5 hex chars go to `https://api.pwnedpasswords.com/range/{prefix}` (with `Add-Padding: true`) and the suffix is compared in the app. The local rules run first, so a short password or one equal to the email never makes a call.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `PASSWORD_MIN_LENGTH` | `15` | 8 to 64 |
+| `PASSWORD_MAX_LENGTH` | `64` | up to 1024; not less than the minimum |
+| `PASSWORD_BREACH_CHECK_ENABLED` | `true` | `false` makes no network call |
+| `PASSWORD_BREACH_CHECK_TIMEOUT_MS` | `1500` | deadline of the HIBP call |
+| `PASSWORD_BREACH_CHECK_FAIL_OPEN` | `true` | HIBP down, slow or non-2xx: `true` accepts the password and logs a `warn` (no password, hash or prefix); `false` answers `503` |
+
+Errors: `400` with `APP-300` and one message per rule (`Password must be at least 15 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; the breach count is never revealed). Failing closed, `503` `APP-004` (`Password breach check unavailable; try again later`). The policy applies only when a password is set: older passwords still log in. The seed (`prisma/seed.ts`) bypasses it. Tests never call the real HIBP (`test/.env.e2e` and `vitest.setup.ts` turn the check off; `test/password-policy.e2e-spec.ts` stubs `fetch`).
+
 ## Session Revocation on Credential Change
 
 Changing a user's password or moving the user out of `ACTIVE` (`PATCH /api/v1/users/:id` with `password`, or `status` `INACTIVE`/`PENDING`) ends every session the user had: `UpdateUserUseCase` publishes `users.user.credentials-changed` after the update, and the Auth `UserCredentialsChangedListener` runs `LogoutAllUseCase` (blacklists each session's current `jti` and its `sid`, revokes the refresh tokens and the sessions). Old access and refresh tokens get `401` right away. If the revocation fails the request fails too, so the same `PATCH` can be retried. Deleting a user does the same through `users.user.deleted`. Replaying a refresh token of a revoked session (logout, password change, deactivation, eviction) gets `401` without the reuse cascade, so whoever holds an old token cannot log the user out of the sessions opened afterwards; a rotated token reused while its session is still active keeps revoking every session of the user.

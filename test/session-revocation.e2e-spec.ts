@@ -81,7 +81,7 @@ describe('Session revocation on credential change (e2e)', () => {
     await http()
       .patch(`/api/v1/users/${victim.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ password: 'NewPass123' })
+      .send({ password: 'NewPassword-123456' })
       .expect(200);
 
     await http()
@@ -98,7 +98,7 @@ describe('Session revocation on credential change (e2e)', () => {
       }),
     ).toBe(0);
     // The new password opens a fresh session
-    await login('victim@revocation.test', 'NewPass123');
+    await login('victim@revocation.test', 'NewPassword-123456');
   });
 
   // The old refresh token is the one an attacker would hold: replaying it
@@ -118,9 +118,12 @@ describe('Session revocation on credential change (e2e)', () => {
     await http()
       .patch(`/api/v1/users/${victim.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ password: 'NewPass123' })
+      .send({ password: 'NewPassword-123456' })
       .expect(200);
-    const newLogin = await login('replay@revocation.test', 'NewPass123');
+    const newLogin = await login(
+      'replay@revocation.test',
+      'NewPassword-123456',
+    );
 
     for (const oldToken of [current, rotated]) {
       await http()
@@ -173,7 +176,7 @@ describe('Session revocation on credential change (e2e)', () => {
     const res = await http()
       .patch(`/api/v1/users/${self.id}`)
       .set('Authorization', `Bearer ${selfLogin.body.data.accessToken}`)
-      .send({ password: 'Self67890' })
+      .send({ password: 'SelfPassword-67890' })
       .expect(200);
 
     const cleared = (
@@ -194,7 +197,7 @@ describe('Session revocation on credential change (e2e)', () => {
     const res = await http()
       .patch(`/api/v1/users/${other.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ password: 'Other67890' })
+      .send({ password: 'OtherPassword-67890' })
       .expect(200);
 
     expect(res.headers['set-cookie']).toBeUndefined();
@@ -257,7 +260,7 @@ describe('Session revocation on credential change (e2e)', () => {
           .send({ email: 'race-gate@revocation.test', password: 'RaceOld123' })
           .then((res) => res);
         await passwordVerified;
-        await changePassword(user.id, 'RaceNew123');
+        await changePassword(user.id, 'RaceNewPassword-123');
         release();
 
         const res = await pendingLogin;
@@ -278,7 +281,7 @@ describe('Session revocation on credential change (e2e)', () => {
             .send({ email, password: 'RaceOld123' })
             .then((res) => res),
           new Promise((r) => setTimeout(r, (i % 5) * 5)).then(() =>
-            changePassword(user.id, 'RaceNew123'),
+            changePassword(user.id, 'RaceNewPassword-123'),
           ),
         ]);
         expect(await activeSessions(user.id)).toBe(0);

@@ -43,3 +43,10 @@ export class ForbiddenError extends DomainError {
     super(message, ErrorCode.FORBIDDEN);
   }
 }
+
+// A dependency is down or too slow; retrying may work
+export class ServiceUnavailableError extends DomainError {
+  constructor(message: string) {
+    super(message, ErrorCode.SERVICE_UNAVAILABLE);
+  }
+}
