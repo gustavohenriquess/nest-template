@@ -5,6 +5,7 @@ import { RequestContext } from '@/core/infrastructure/context/request-context';
 import {
   BaggageSpanProcessor,
   createOtelLifecycle,
+  createOtelSDK,
   DEFAULT_OTLP_ENDPOINT,
   QueryRedactionSpanProcessor,
 } from './otel-sdk';
@@ -154,6 +155,27 @@ describe('createOtelSDK', () => {
     propagation.disable();
     context.disable();
   });
+
+  // Debt 150: no sampler in code, so OTEL_TRACES_SAMPLER (documented in
+  // .env.example and the observability guide) decides what is exported
+  it.each([
+    { sampler: 'always_off', arg: undefined, sampled: false },
+    { sampler: 'parentbased_traceidratio', arg: '0', sampled: false },
+    { sampler: 'parentbased_traceidratio', arg: '1', sampled: true },
+  ])(
+    'records spans as OTEL_TRACES_SAMPLER=$sampler (arg $arg) says',
+    async ({ sampler, arg, sampled }) => {
+      process.env.OTEL_TRACES_SAMPLER = sampler;
+      if (arg !== undefined) process.env.OTEL_TRACES_SAMPLER_ARG = arg;
+      const sdk = createOtelSDK('http://127.0.0.1:1');
+      sdk.start();
+
+      const span = trace.getTracer('otel-sdk-spec').startSpan('sampled?');
+
+      expect(span.isRecording()).toBe(sampled);
+      await sdk.shutdown();
+    },
+  );
 
   // What an incoming request carries on to the outgoing calls it makes
   const forwardedHeaders = () => {
