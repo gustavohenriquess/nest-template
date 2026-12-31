@@ -538,6 +538,33 @@ describe('envSchema', () => {
       expect(validate(unset).NODE_ENV).toBe('development');
     });
 
+    // The single-use state of a social login is kept in Redis
+    it('should require the cache when a social login is on', () => {
+      const google = {
+        OIDC_CALLBACK_BASE_URL: 'https://api.example.com',
+        OIDC_SUCCESS_REDIRECT_URL: 'https://app.example.com/ok',
+        OIDC_ERROR_REDIRECT_URL: 'https://app.example.com/login',
+        OIDC_GOOGLE_ENABLED: 'true',
+        OIDC_GOOGLE_CLIENT_ID: 'id',
+        OIDC_GOOGLE_CLIENT_SECRET: 'secret',
+      };
+
+      expect(() =>
+        validate({ ...productionConfig, ...google, CACHE_ENABLED: 'false' }),
+      ).toThrow('In production CACHE_ENABLED must be true');
+      expect(
+        validate({ ...productionConfig, ...google, CACHE_ENABLED: 'true' })
+          .CACHE_ENABLED,
+      ).toBe(true);
+      // Development only warns at boot (OidcClientService)
+      expect(
+        validate({ ...productionConfig, ...google, NODE_ENV: 'development' })
+          .CACHE_ENABLED,
+      ).toBe(false);
+      // Password login alone needs no Redis
+      expect(validate(productionConfig).CACHE_ENABLED).toBe(false);
+    });
+
     it('should keep accepting the example values outside production', () => {
       expect(
         validate({

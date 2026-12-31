@@ -332,6 +332,20 @@ function refineLoginMethods(
       });
     }
   }
+  // The single-use state of a social login lives in Redis; production must
+  // not fail open on a replayed callback (development only warns, at boot)
+  if (
+    enabledOidc.length > 0 &&
+    !env.CACHE_ENABLED &&
+    runsProductionChecks(env.NODE_ENV)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CACHE_ENABLED'],
+      message:
+        'In production CACHE_ENABLED must be true when a social login is enabled: Redis records each login state as used',
+    });
+  }
   if (!env.OIDC_MICROSOFT_ENABLED) return;
   const tenant = env.OIDC_MICROSOFT_TENANT;
   if (

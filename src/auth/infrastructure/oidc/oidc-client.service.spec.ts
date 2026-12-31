@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Mock } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
+import type { PinoLogger } from 'nestjs-pino';
 import * as client from 'openid-client';
 import type * as OpenIdClient from 'openid-client';
 import { type OidcLoginError } from '@/auth/domain/oidc';
@@ -39,6 +40,9 @@ const reasonOf = async (promise: Promise<unknown>) =>
 describe('OidcClientService', () => {
   let service: OidcClientService;
   const store = { acquireLock: vi.fn(), releaseLock: vi.fn() };
+  const logger = { warn: vi.fn() };
+  const build = (lock?: typeof store) =>
+    new OidcClientService(config, logger as unknown as PinoLogger, lock);
   const configuration = { serverMetadata: () => ({}) };
 
   beforeEach(() => {
@@ -46,7 +50,37 @@ describe('OidcClientService', () => {
     discovery.mockResolvedValue(configuration);
     buildAuthorizationUrl.mockReturnValue(new URL('https://idp/authorize'));
     store.acquireLock.mockResolvedValue('token');
-    service = new OidcClientService(config, store);
+    service = build(store);
+  });
+
+  describe('onModuleInit', () => {
+    afterEach(() => {
+      delete values.OIDC_GOOGLE_ENABLED;
+      delete values.AUTH_PASSWORD_LOGIN_ENABLED;
+      delete values.CACHE_ENABLED;
+    });
+
+    // Production refuses CACHE_ENABLED=false at boot (env.schema)
+    it('should warn when a social login is on without the cache', () => {
+      values.OIDC_GOOGLE_ENABLED = true;
+
+      service.onModuleInit();
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('CACHE_ENABLED=false'),
+      );
+    });
+
+    it.each([
+      ['the cache is on', { OIDC_GOOGLE_ENABLED: true, CACHE_ENABLED: true }],
+      ['only the password login is on', { AUTH_PASSWORD_LOGIN_ENABLED: true }],
+    ])('should not warn when %s', (_case, flags) => {
+      Object.assign(values, flags);
+
+      service.onModuleInit();
+
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
   });
 
   describe('authorize', () => {
@@ -144,27 +178,35 @@ describe('OidcClientService', () => {
     });
 
     it.each([
-      [
-        'Redis is off or failed',
-        () =>
-          new OidcClientService(config, {
-            ...store,
-            acquireLock: vi.fn().mockResolvedValue(null),
-          }),
-      ],
-      ['there is no store', () => new OidcClientService(config)],
+      ['the cache is off', () => build(store)],
+      ['there is no store', () => build()],
     ])(
       'should go on when %s: the code and PKCE stay single use',
-      async (_case, build) => {
+      async (_case, create) => {
+        store.acquireLock.mockResolvedValue(null);
         authorizationCodeGrant.mockResolvedValue({
           claims: () => ({ sub: 's' }),
         });
 
         await expect(
-          build().verify('google', params, transaction),
+          create().verify('google', params, transaction),
         ).resolves.toMatchObject({ subject: 's' });
       },
     );
+
+    it('should fail closed when the cache is on but Redis does not answer', async () => {
+      values.CACHE_ENABLED = true;
+      store.acquireLock.mockResolvedValue(null);
+
+      try {
+        expect(
+          await reasonOf(service.verify('google', params, transaction)),
+        ).toBe('provider_unavailable');
+        expect(authorizationCodeGrant).not.toHaveBeenCalled();
+      } finally {
+        delete values.CACHE_ENABLED;
+      }
+    });
 
     it('should exchange the code with the verifier and check state and nonce', async () => {
       authorizationCodeGrant.mockResolvedValue({
