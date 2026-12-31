@@ -64,6 +64,8 @@ const OIDC_SHARED_ENV = [
   'OIDC_ERROR_REDIRECT_URL',
 ] as const;
 const MICROSOFT_MULTI_TENANT = new Set(['organizations', 'common']);
+const TENANT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const DURATION_UNIT_MS = {
   s: 1000,
@@ -331,12 +333,19 @@ function refineLoginMethods(
     }
   }
   if (!env.OIDC_MICROSOFT_ENABLED) return;
-  if (env.OIDC_MICROSOFT_TENANT === 'consumers') {
+  const tenant = env.OIDC_MICROSOFT_TENANT;
+  if (
+    tenant &&
+    !TENANT_ID.test(tenant) &&
+    !MICROSOFT_MULTI_TENANT.has(tenant)
+  ) {
     ctx.addIssue({
       code: 'custom',
       path: ['OIDC_MICROSOFT_TENANT'],
       message:
-        'Personal Microsoft accounts (consumers) are not supported; use a tenant id, organizations or common',
+        tenant === 'consumers'
+          ? 'Personal Microsoft accounts (consumers) are not supported; use a tenant id, organizations or common'
+          : 'OIDC_MICROSOFT_TENANT must be a tenant id (GUID), organizations or common',
     });
   }
   if (

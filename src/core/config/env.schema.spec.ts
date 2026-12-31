@@ -423,6 +423,17 @@ describe('envSchema', () => {
         ).toThrow('Personal Microsoft accounts (consumers) are not supported');
       });
 
+      it.each(['contoso.onmicrosoft.com', '1234', 'organisations'])(
+        'should refuse the tenant %s, which is not a GUID, organizations or common',
+        (tenant) => {
+          expect(() =>
+            validate({ ...microsoft, OIDC_MICROSOFT_TENANT: tenant }),
+          ).toThrow(
+            'OIDC_MICROSOFT_TENANT must be a tenant id (GUID), organizations or common',
+          );
+        },
+      );
+
       it('should require the tenant', () => {
         expect(() => validate(microsoft)).toThrow(
           'OIDC_MICROSOFT_TENANT is required',
