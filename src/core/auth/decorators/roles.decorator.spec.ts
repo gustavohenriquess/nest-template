@@ -4,7 +4,7 @@ describe('RolesDecorator', () => {
   it('should assign roles metadata to a class or method', () => {
     class TestClass {
       @Roles('ADMIN', 'USER')
-      testMethod() {}
+      testMethod(this: void) {}
     }
 
     const roles = Reflect.getMetadata(

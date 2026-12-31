@@ -11,21 +11,23 @@ Instead of raw stack traces or varying error structures, the API **always** retu
 
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "APP-400",
-    "message": "Validation failed",
-    "details": ["email is invalid", "age must be positive"]
-  },
   "meta": {
-    "timestamp": "2026-04-22T12:00:00Z",
-    "path": "/v1/users",
-    "correlationId": "req-1234-abcd"
+    "timestamp": "2026-04-22T12:00:00.000Z",
+    "path": "/api/v1/users",
+    "statusCode": 400,
+    "correlationId": "req-1234-abcd",
+    "filters": {}
+  },
+  "error": {
+    "statusCode": 400,
+    "code": "APP-002",
+    "message": "Validation failed",
+    "details": { "email": ["Invalid email address"] }
   }
 }
 ```
 **Benefits:**
-- The frontend can simply check `success === false`.
+- The frontend checks for the `error` key (or the HTTP status); there is no `success` flag.
 - The `correlationId` maps directly to your OpenTelemetry and Pino logs, making debugging a breeze.
 
 ## 2. Standardized Success Responses
@@ -34,19 +36,23 @@ Similarly, successful responses are enveloped using `TransformResponseIntercepto
 
 ```json
 {
-  "success": true,
-  "data": {
-    "id": 1,
-    "name": "John Doe"
-  },
   "meta": {
-    "timestamp": "2026-04-22T12:00:00Z"
+    "timestamp": "2026-04-22T12:00:00.000Z",
+    "path": "/api/v1/users/0b4f...",
+    "statusCode": 200,
+    "correlationId": "req-1234-abcd",
+    "filters": {},
+    "cached": false
+  },
+  "data": {
+    "id": "0b4f...",
+    "name": "John Doe"
   }
 }
 ```
 
-*Note: For lists, we use the `PaginatedResponseDto` which replaces `data` with an array and enriches `meta` with pagination details.*
+*Note: For lists, `PaginatedResponseDto` makes `data` an array and adds `meta.pagination` and `meta.count`.*
 
 ## 3. Domain Errors
 
-We avoid throwing raw `new Error()` inside our application layers. Instead, we use `DomainError` from `src/core/errors/domain.error.ts`. This allows you to attach standardized App Codes (e.g., `APP-404`) that the `GlobalExceptionFilter` can translate into HTTP status codes gracefully.
+We avoid throwing raw `new Error()` inside our application layers. Instead, we use `DomainError` from `src/core/errors/domain.error.ts`. This allows you to attach standardized App Codes from `src/core/errors/error-codes.ts` (e.g., `APP-200` for not found) that the `GlobalExceptionFilter` can translate into HTTP status codes gracefully.

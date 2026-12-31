@@ -1,0 +1,46 @@
+# Throwaway stack for `make test-docker`: the tests in a container next to
+# their own Postgres and Redis. No published ports, no container_name and no
+# fixed project name: `make test-docker` passes a new one (-p) on every run, so
+# it never touches the dev stack, postgres-test (5433) or another run, and
+# removes that project's containers, network, volumes and image at the end
+
+services:
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    environment:
+      # Shell variables win over test/.env.e2e
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5433/nest_test
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - FORCE_COLOR=1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Listens on 5433: the e2e guard refuses 5432, the dev database port
+  postgres:
+    image: postgres:18-alpine
+    command: [ "postgres", "-p", "5433" ]
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=nest_test
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -p 5433 -U postgres -d nest_test" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15

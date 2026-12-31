@@ -1,0 +1,62 @@
+# STATE
+
+## Decisions
+
+### AD-001
+- **Decision**: O armazenamento de Refresh Tokens e da Blacklist será feito inicialmente no Postgres, mas encapsulado atrás de interfaces de Domínio rigorosas (`BlacklistRepository`, `RefreshTokenRepository`) seguindo S.O.L.I.D.
+- **Reason**: Decisão mapeada no ADR-0007 para garantir entrega rápida inicial (usando a stack atual) com a garantia arquitetural de Inversão de Dependência (Dependency Inversion), tornando a substituição por Redis trivial se escalar.
+- **Trade-off**: Acoplamento das validações de segurança em disco (Postgres) exigirá indexação forte no JTI para evitar gargalos de IO antes da possível migração para cache em memória.
+- **Scope**: Camada de Auth e Core Security
+- **Date**: 2026-08-12
+- **Status**: active
+
+### AD-002
+- **Decision**: Segregar `cleanupExpired(): Promise<number>` em uma interface dedicada `CleanableRepository` (com token multi-provider `CLEANABLE_TOKEN_REPOSITORIES`), removendo-a de `BlacklistRepository` e `RefreshTokenRepository`, e injetando-a com `@Optional()` no `AuthCleanupService`.
+- **Reason**: Aplicar o Princípio da Segregação de Interface (ISP - SOLID) para permitir trocar o backend de persistência (ex.: Postgres para Redis com TTL nativo) sem obrigar repositórios com expiração nativa a implementarem métodos *no-op* de limpeza.
+- **Trade-off**: Requer registrar os repositórios que necessitam de limpeza manual via provider `CLEANABLE_TOKEN_REPOSITORIES` no módulo NestJS.
+- **Scope**: Camada de Auth (`domain/repositories`, `infrastructure/persistence`, `AuthCleanupService`)
+- **Date**: 2026-12-08
+- **Status**: active
+
+### AD-003
+- **Decision**: Padronizar os repositórios Prisma do módulo `auth` em `src/auth/infrastructure/persistence/prisma/prisma-*.repository.ts` (`PrismaBlacklistRepository`, `PrismaRefreshTokenRepository`, `PrismaLoginAuditRepository`), seguindo `.agents/rules/folder-structure.md`.
+- **Reason**: Alinhar nomenclatura e estrutura de pastas com os demais módulos (`users`, `roles`, `permissions`), já que a implementação utiliza `PrismaService`.
+- **Trade-off**: Requer atualização das referências de importação e dos nomes das classes em `AuthFeatureModule` e testes unitários.
+- **Scope**: `src/auth/infrastructure/persistence/prisma/`, `src/auth/auth.module.ts`
+- **Date**: 2026-12-20
+- **Status**: active
+
+### AD-004
+- **Decision**: Mover a porta `BlacklistRepository` (interface e token `BLACKLIST_REPOSITORY`) para `src/core/auth/interfaces/blacklist.repository.ts`, eliminar o `JwtModule.registerAsync` duplicado em `AuthFeatureModule` (movendo `signOptions: { expiresIn: '15m' }` para `AuthModule` em `core/auth`) e tornar `AuthFeatureModule` `@Global()` exportando `BLACKLIST_REPOSITORY` via `useExisting: PrismaBlacklistRepository` (reutilizando a mesma instância registrada em `CLEANABLE_TOKEN_REPOSITORIES`).
+- **Reason**: Remover a dependência invertida de `core/auth` para `auth/infrastructure/`, evitar configuração duplicada de JWT e garantir instância única de `PrismaBlacklistRepository`.
+- **Trade-off**: `AuthFeatureModule` passa a ser `@Global()` apenas para expor o token `BLACKLIST_REPOSITORY` consumido opcionalmente pela `JwtStrategy`.
+- **Scope**: `src/core/auth/`, `src/auth/auth.module.ts`, `src/auth/domain/repositories/`
+- **Date**: 2026-12-20
+- **Status**: superseded by AD-006
+
+### AD-005
+- **Decision**: Separar sessões multi-dispositivo em `auth.sessions` (`SessionRepository`, implementando `CleanableRepository`) vinculada por FK `sessionId` em `auth.refresh_tokens` (sem `activeOrganizationId?`, reservado para migration futura de multi-tenant), aplicar limite rígido configurável `AUTH_MAX_ACTIVE_SESSIONS` (default `5`) com expulsão LRU (`lastUsedAt`) e blacklist imediata no login (sem bloquear com `403`/`429`), e no `POST /api/v1/auth/refresh` diferenciar **reuso de token já revogado** (`isRevoked === true` → revogação global de todas as sessões + blacklist imediata de todos os `currentJti`s ativos) de **corrida concorrente** (duas requisições simultâneas com token válido onde uma perde o `rotate()` atômico com `count === 0` → retorna apenas `401` sem derrubar a sessão vencedora).
+- **Reason**: Separa o caminho quente de alto volume (`refresh_tokens`) do estado estável dos dispositivos (`sessions`) para grandes escalas, permite logout completo do dispositivo mesmo omitindo qualquer um dos tokens (`POST /api/v1/auth/logout` `@Public()` retornando `401` se nenhuma credencial válida for fornecida), impede crescimento ilimitado de sessões por usuário sem bloqueá-lo, protege contra vazamento de credencial (Zero-Trust) e evita falso positivo em chamadas concorrentes legítimas já mitigado pelo `rotate()` atômico (PR #176).
+- **Trade-off**: Mantém duas tabelas relacionadas (`sessions` e `refresh_tokens`) com limpeza via `CLEANABLE_TOKEN_REPOSITORIES`; clientes ainda devem preferir *single-flight lock* para evitar `401` na requisição perdedora da corrida.
+- **Scope**: Camada de Config (`env.schema.ts`), Core Auth (`UserSession`, `JwtStrategy`, `BlacklistRepository`) e Auth (`prisma/schema/auth.prisma`, `Session`, `RefreshToken`, Use Cases, Controller)
+- **Date**: 2026-12-26
+- **Status**: active
+
+### AD-006
+- **Decision**: Mover `JwtStrategy`, guards de autenticação/autorização e a porta `BlacklistRepository` de `src/core/auth/` para `src/auth/`, unificar `AuthFeatureModule` e o `AuthModule` do core em um único `AuthModule` sem `@Global()`, e registrar `JwtAuthGuard`, `PolicyGuard` e `ApiKeyGuard` como `APP_GUARD` nele. `src/core/auth/` mantém só os decorators de metadados e `UserSession`.
+- **Reason**: O core não deve depender do Auth. Com as dependências `Auth -> core` e `Auth -> Users`, os outros módulos usam só os decorators.
+- **Trade-off**: `@ApiKey()` passa a gravar só metadados; a rota depende do `ApiKeyGuard` global registrado pelo `AuthModule`.
+- **Scope**: `src/auth/`, `src/core/auth/`, `src/core/guards/`, `src/app.module.ts`
+- **Date**: 2026-12-28
+- **Status**: active
+
+## Handoff
+
+- **Feature**: `.specs/features/auth-multi-device-sessions/`
+- **Phase / Task**: Approved — pronta para execução em 5 PRs pequenos (`PR 1: T1–T3`, `PR 2: T4–T7`, `PR 3: T8–T9`, `PR 4: T10–T13`, `PR 5: T14–T15`)
+- **Completed**: Planejamento aprovado (`spec.md`, `design.md`, `tasks.md` com `Status: Approved`), decisão arquitetural registrada como `AD-005` (preservando `AD-003` e `AD-004` da Onda 1), specs alinhadas ao código atual de `origin/feat/ai` (PRs #172–#176). Feature anterior `auth-refresh-blacklist` concluída (`T1`–`T15`).
+- **In-progress**: Nenhuma tarefa em execução.
+- **Next step**: Iniciar **PR 1 — Schema, Config e Core Auth (`T1`–`T3`)** na ordem definida em `tasks.md`.
+- **Blockers**: Nenhum.
+- **Uncommitted files**: None (após merge do PR de aprovação das specs).
+- **Branch**: `docs/approve-auth-multi-device-sessions-spec` (base: `origin/feat/ai`)

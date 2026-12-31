@@ -1,0 +1,14 @@
+# Test image for `make test-docker` (docker-compose.test.yml). Holds the tests
+# the production .dockerignore leaves out; Dockerfile.test.dockerignore applies
+FROM node:26-alpine
+
+WORKDIR /app
+
+RUN apk add --no-cache python3 make g++ tzdata
+
+COPY package*.json ./
+COPY prisma ./prisma/
+RUN npm ci
+
+COPY . .
+RUN npx prisma generate

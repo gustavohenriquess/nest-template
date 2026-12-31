@@ -1,0 +1,129 @@
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+
+  @@schema("auth")
+}
+
+enum LoginAuditStatus {
+  SUCCESS
+  FAILED
+
+  @@schema("auth")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  password      String
+  avatarUrl     String?
+  status        UserStatus     @default(PENDING)
+  roles         Role[]
+  permissions   Permission[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+  refreshTokens RefreshToken[]
+  sessions      Session[]
+
+  @@index([deletedAt, createdAt])
+  @@map("users")
+  @@schema("auth")
+}
+
+model Role {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  users       User[]
+  permissions Permission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("roles")
+  @@schema("auth")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  users       User[]
+  roles       Role[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("permissions")
+  @@schema("auth")
+}
+
+model Session {
+  id            String         @id @default(uuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentJti    String
+  deviceName    String?
+  ipAddress     String?
+  userAgent     String?
+  lastUsedAt    DateTime       @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([currentJti])
+  @@index([expiresAt])
+  @@map("sessions")
+  @@schema("auth")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String?
+  session   Session?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  jti       String
+  isRevoked Boolean   @default(false)
+  // Set only when revoked by rotation; drives the refresh reuse interval
+  rotatedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([jti])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+  @@schema("auth")
+}
+
+model BlacklistedToken {
+  id        String   @id @default(uuid())
+  jti       String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("blacklisted_tokens")
+  @@schema("auth")
+}
+
+model LoginAudit {
+  id        String           @id @default(uuid())
+  userId    String?
+  ipAddress String?
+  userAgent String?
+  status    LoginAuditStatus
+  jti       String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("login_audits")
+  @@schema("auth")
+}

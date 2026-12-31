@@ -1,0 +1,552 @@
+import type { Mocked } from 'vitest';
+import { Role } from '@/roles/domain/entities/role.entity';
+import { Permission } from '@/permissions/domain/entities/permission.entity';
+import {
+  type CreateUserProps,
+  User as UserEntity,
+  UserStatus as UserStatusEnum,
+} from '@/users/domain/entities/user.entity';
+/* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-assignment */
+import { Test, type TestingModule } from '@nestjs/testing';
+import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
+import {
+  ACCESS_TOKEN_CODEC,
+  type AccessTokenCodec,
+} from '@/auth/application/ports/access-token-codec.port';
+import { ConfigService } from '@nestjs/config';
+import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
+import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
+import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
+import { LoginUseCase } from './login.use-case';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '@/users/domain/password-hasher';
+import { UserStatus } from '@/users/domain/entities/user.entity';
+import {
+  USER_AUTH_READER,
+  type UserAuthReader,
+} from '@/users/application/ports/user-auth-reader.port';
+import {
+  REFRESH_TOKEN_REPOSITORY,
+  type RefreshTokenRepository,
+  SESSION_REPOSITORY,
+  type SessionRepository,
+} from '@/auth/domain/repositories';
+import { Session } from '@/auth/domain/entities/session.entity';
+import { UniqueEntityId } from '@/core/entities/unique-entity-id';
+import {
+  LOGIN_ATTEMPTED_EVENT,
+  LoginAttemptedEvent,
+} from '@/auth/domain/events';
+import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+
+const UUID_V4_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// A User with defaults for the fields a test does not care about
+const testUser = ({
+  id = 'user-1',
+  ...props
+}: Partial<CreateUserProps> & { id?: string } = {}) =>
+  UserEntity.create(
+    {
+      name: 'Test',
+      email: 'test@test.com',
+      status: UserStatusEnum.ACTIVE,
+      ...props,
+    },
+    new UniqueEntityId(id),
+  );
+
+describe('LoginUseCase', () => {
+  let useCase: LoginUseCase;
+  let userReader: Mocked<UserAuthReader>;
+  let passwordHasher: Mocked<PasswordHasher>;
+  let refreshTokenRepository: Mocked<RefreshTokenRepository>;
+  let sessionRepository: Mocked<SessionRepository>;
+  let jwtService: Mocked<AccessTokenCodec>;
+  let configService: Mocked<ConfigService>;
+  let eventPublisher: Mocked<EventPublisher>;
+  let logger: Mocked<PinoLogger>;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        {
+          provide: AUTH_TOKEN_TTL,
+          useValue: {
+            accessTokenMs: 15 * 60 * 1000,
+            refreshTokenMs: 7 * 24 * 60 * 60 * 1000,
+          },
+        },
+        TokenIssuerService,
+        LoginUseCase,
+        {
+          provide: USER_AUTH_READER,
+          useValue: {
+            findForLogin: vi.fn(),
+            findForRefresh: vi.fn(),
+          },
+        },
+        {
+          provide: PASSWORD_HASHER,
+          useValue: { hash: vi.fn(), verify: vi.fn() },
+        },
+        {
+          provide: REFRESH_TOKEN_REPOSITORY,
+          useValue: {
+            create: vi.fn(),
+            findByToken: vi.fn(),
+            rotate: vi.fn(),
+            revoke: vi.fn(),
+            revokeByJti: vi.fn(),
+            revokeBySessionId: vi.fn(),
+            revokeAllForUser: vi.fn(),
+          },
+        },
+        {
+          provide: SESSION_REPOSITORY,
+          useValue: {
+            create: vi.fn(),
+            createWithinLimit: vi.fn(),
+            findById: vi.fn(),
+            findActiveByUserId: vi.fn(),
+            updateActivity: vi.fn(),
+            revoke: vi.fn(),
+            revokeByCurrentJti: vi.fn(),
+            revokeAllForUser: vi.fn(),
+          },
+        },
+        {
+          provide: ACCESS_TOKEN_CODEC,
+          useValue: {
+            sign: vi.fn(),
+            decode: vi.fn(),
+          },
+        },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: vi.fn(),
+          },
+        },
+        {
+          provide: EVENT_PUBLISHER,
+          useValue: {
+            publish: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: getLoggerToken(LoginUseCase.name),
+          useValue: {
+            info: vi.fn(),
+            error: vi.fn(),
+            warn: vi.fn(),
+            debug: vi.fn(),
+          },
+        },
+      ],
+    }).compile();
+
+    useCase = module.get<LoginUseCase>(LoginUseCase);
+    userReader = module.get(USER_AUTH_READER);
+    passwordHasher = module.get(PASSWORD_HASHER);
+    refreshTokenRepository = module.get(REFRESH_TOKEN_REPOSITORY);
+    sessionRepository = module.get(SESSION_REPOSITORY);
+    jwtService = module.get(ACCESS_TOKEN_CODEC);
+    configService = module.get(ConfigService);
+    eventPublisher = module.get(EVENT_PUBLISHER);
+    logger = module.get(getLoggerToken(LoginUseCase.name));
+
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
+      if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
+      return null;
+    });
+
+    sessionRepository.createWithinLimit.mockImplementation((input) =>
+      Promise.resolve({
+        session: Session.create(
+          {
+            userId: input.userId,
+            currentJti: input.currentJti,
+            deviceName: input.deviceName,
+            ipAddress: input.ipAddress,
+            userAgent: input.userAgent,
+            expiresAt: input.expiresAt,
+          },
+          new UniqueEntityId('session-id-1'),
+        ),
+        evictedSessionIds: [],
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const mockUserData = {
+    id: 'user-id-1',
+    email: 'test@example.com',
+    password: 'hashed-password',
+    status: UserStatus.ACTIVE,
+    roles: [
+      Role.create({
+        name: 'ADMIN',
+        permissions: [
+          Permission.create({ name: 'users:read' }),
+          Permission.create({ name: 'users:write' }),
+        ],
+      }),
+    ],
+    permissions: [Permission.create({ name: 'posts:read' })],
+  };
+  const mockUser = testUser(mockUserData);
+
+  const loginDto = {
+    email: 'test@example.com',
+    password: 'password123',
+  };
+
+  const metadata = {
+    ipAddress: '192.168.1.10',
+    userAgent: 'Mozilla/5.0',
+  };
+
+  it('should be defined', () => {
+    expect(useCase).toBeDefined();
+  });
+
+  it('should login, add jti to JWT, create refresh token, emit SUCCESS event, and return both tokens', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    const expectedExp = Math.floor(Date.now() / 1000) + 900;
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    jwtService.decode.mockReturnValue({ exp: expectedExp });
+    refreshTokenRepository.create.mockResolvedValue(undefined);
+
+    const before = Date.now();
+    const result = await useCase.execute(loginDto, metadata);
+    const after = Date.now();
+
+    expect(result.accessToken).toBe('mocked-jwt-token');
+    expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.accessTokenExpiresAt).toEqual(new Date(expectedExp * 1000));
+    expect(result.refreshTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 7 * 24 * 60 * 60 * 1000,
+    );
+    expect(result.refreshTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      after + 7 * 24 * 60 * 60 * 1000,
+    );
+    expect(userReader.findForLogin).toHaveBeenCalledWith(loginDto.email);
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
+      'hashed-password',
+      'password123',
+    );
+
+    const signedPayload = jwtService.sign.mock.calls[0][0];
+    expect(signedPayload).toEqual(
+      expect.objectContaining({
+        sub: 'user-id-1',
+        email: 'test@example.com',
+        sid: 'session-id-1',
+        roles: ['ADMIN'],
+        permissions: ['users:read', 'users:write', 'posts:read'],
+        jti: expect.stringMatching(UUID_V4_REGEX),
+      }),
+    );
+
+    const jti = signedPayload.jti as string;
+    expect(sessionRepository.createWithinLimit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-id-1',
+        currentJti: jti,
+        deviceName: null,
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        expiresAt: expect.any(Date),
+      }),
+      // Default limit; access tokens of evicted sessions blacklisted for their TTL
+      {
+        maxActiveSessions: 5,
+        revokedAccessExpiresAt: expect.any(Date),
+        verifiedPasswordHash: 'hashed-password',
+      },
+    );
+    expect(logger.info).not.toHaveBeenCalled();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const expectedTokenHash = hashOpaqueToken(result.refreshToken);
+    const [
+      passedTokenHash,
+      passedUserId,
+      passedJti,
+      passedExpiresAt,
+      passedSessionId,
+    ] = refreshTokenRepository.create.mock.calls[0];
+    expect(refreshTokenRepository.create).toHaveBeenCalledWith(
+      expectedTokenHash,
+      'user-id-1',
+      jti,
+      expect.any(Date),
+      'session-id-1',
+    );
+    expect(passedTokenHash).toBe(expectedTokenHash);
+    expect(passedUserId).toBe('user-id-1');
+    expect(passedJti).toBe(jti);
+    expect(passedSessionId).toBe('session-id-1');
+    expect(passedExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + sevenDaysMs,
+    );
+    expect(passedExpiresAt.getTime()).toBeLessThanOrEqual(after + sevenDaysMs);
+
+    expect(eventPublisher.publish).toHaveBeenCalledTimes(1);
+    const [emittedEvent] = eventPublisher.publish.mock.calls[0];
+    expect(emittedEvent).toBeInstanceOf(LoginAttemptedEvent);
+    expect(emittedEvent).toEqual(
+      expect.objectContaining({
+        eventName: LOGIN_ATTEMPTED_EVENT,
+        userId: 'user-id-1',
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        status: 'SUCCESS',
+        jti,
+      }),
+    );
+  });
+
+  it('should emit FAILED event and throw UnauthorizedError if user is not found', async () => {
+    userReader.findForLogin.mockResolvedValue(null);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
+      undefined,
+      loginDto.password,
+    );
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventName: LOGIN_ATTEMPTED_EVENT,
+        userId: null,
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        status: 'FAILED',
+        jti: null,
+      }),
+    );
+  });
+
+  it('should log and not fail the login flow when publishing the event fails', async () => {
+    userReader.findForLogin.mockResolvedValue(null);
+    eventPublisher.publish.mockRejectedValue(new Error('bus down'));
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    await new Promise(process.nextTick);
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) },
+      'Failed to publish login event',
+    );
+  });
+
+  it('should emit FAILED event and throw UnauthorizedError if password is incorrect', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(false);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventName: LOGIN_ATTEMPTED_EVENT,
+        userId: 'user-id-1',
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        status: 'FAILED',
+        jti: null,
+      }),
+    );
+  });
+
+  // The password changed (or the user was deactivated) between the check and
+  // the session: no tokens for the old password
+  it('should emit FAILED event and throw UnauthorizedError when the session is refused', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    sessionRepository.createWithinLimit.mockResolvedValueOnce(null);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      'Incorrect email or password',
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'FAILED', jti: null }),
+    );
+  });
+
+  it('should throw ForbiddenError for a soft-deleted user even with ACTIVE status', async () => {
+    const deletedUser = testUser({ ...mockUserData, deletedAt: new Date() });
+    userReader.findForLogin.mockResolvedValue(deletedUser);
+    passwordHasher.verify.mockResolvedValue(true);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+  });
+
+  it('should emit FAILED event and throw ForbiddenError if user status is not ACTIVE', async () => {
+    const inactiveUser = testUser({
+      ...mockUserData,
+      status: UserStatus.INACTIVE,
+    });
+    userReader.findForLogin.mockResolvedValue(inactiveUser);
+    passwordHasher.verify.mockResolvedValue(true);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(jwtService.sign).not.toHaveBeenCalled();
+    expect(refreshTokenRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventName: LOGIN_ATTEMPTED_EVENT,
+        userId: 'user-id-1',
+        ipAddress: '192.168.1.10',
+        userAgent: 'Mozilla/5.0',
+        status: 'FAILED',
+        jti: null,
+      }),
+    );
+  });
+
+  it('should handle undefined roles, permissions, metadata and custom claim paths', async () => {
+    const userWithoutRolesAndPermissions = testUser({
+      id: 'user-id-2',
+      email: 'test2@example.com',
+      password: 'hashed-password',
+      status: UserStatus.ACTIVE,
+    });
+
+    userReader.findForLogin.mockResolvedValue(userWithoutRolesAndPermissions);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token-2');
+    jwtService.decode.mockReturnValue(null);
+    refreshTokenRepository.create.mockResolvedValue(undefined);
+
+    configService.get.mockReturnValue(null);
+
+    const before = Date.now();
+    const result = await useCase.execute(loginDto);
+    const after = Date.now();
+
+    expect(result.accessToken).toBe('mocked-jwt-token-2');
+    expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.accessTokenExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
+    expect(result.accessTokenExpiresAt.getTime()).toBeLessThanOrEqual(
+      after + 15 * 60 * 1000,
+    );
+    expect(jwtService.sign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sub: 'user-id-2',
+        email: 'test2@example.com',
+        roles: [],
+        permissions: [],
+        jti: expect.stringMatching(UUID_V4_REGEX),
+      }),
+    );
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventName: LOGIN_ATTEMPTED_EVENT,
+        userId: 'user-id-2',
+        ipAddress: null,
+        userAgent: null,
+        status: 'SUCCESS',
+      }),
+    );
+  });
+
+  it('should handle roles with undefined permissions', async () => {
+    const userWithRolesWithoutPermissions = testUser({
+      id: 'user-id-3',
+      email: 'test3@example.com',
+      password: 'hashed-password',
+      status: UserStatus.ACTIVE,
+      roles: [Role.create({ name: 'USER' }, new UniqueEntityId('role-1'))],
+    });
+
+    userReader.findForLogin.mockResolvedValue(userWithRolesWithoutPermissions);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token-3');
+    refreshTokenRepository.create.mockResolvedValue(undefined);
+
+    const result = await useCase.execute(loginDto);
+
+    expect(result.accessToken).toBe('mocked-jwt-token-3');
+    expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(jwtService.sign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sub: 'user-id-3',
+        email: 'test3@example.com',
+        sid: 'session-id-1',
+        roles: ['USER'],
+        permissions: [],
+        jti: expect.stringMatching(UUID_V4_REGEX),
+      }),
+    );
+  });
+
+  it('should evict least-recently-used sessions when AUTH_MAX_ACTIVE_SESSIONS limit is reached', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    refreshTokenRepository.create.mockResolvedValue(undefined);
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'AUTH_MAX_ACTIVE_SESSIONS') return 2;
+      if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
+      if (key === 'AUTH_PERMISSIONS_CLAIM_PATH') return 'permissions';
+      return null;
+    });
+
+    sessionRepository.createWithinLimit.mockResolvedValueOnce({
+      session: Session.create(
+        { userId: 'user-id-1', currentJti: 'jti', expiresAt: new Date() },
+        new UniqueEntityId('session-id-1'),
+      ),
+      evictedSessionIds: ['sess-older-1', 'sess-oldest'],
+    });
+
+    const before = Date.now();
+    await useCase.execute(loginDto, {
+      ...metadata,
+      deviceName: 'New Phone',
+    });
+
+    const [input, limit] = sessionRepository.createWithinLimit.mock.calls[0];
+    expect(input.deviceName).toBe('New Phone');
+    expect(limit.maxActiveSessions).toBe(2);
+    expect(limit.revokedAccessExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 15 * 60 * 1000,
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        userId: 'user-id-1',
+        evictedCount: 2,
+        maxActiveSessions: 2,
+      },
+      'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
+    );
+  });
+});

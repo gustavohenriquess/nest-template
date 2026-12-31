@@ -18,12 +18,12 @@ async sendWelcomeEmail(userId: string) {
     userId,
     timestamp: new Date().toISOString()
   });
-  console.log(`Mensagem enviada com ID: ${messageId}`);
+  this.logger.info({ messageId }, 'Mensagem enviada');
 }
 ```
 
 **Ouvindo uma Inscrição (Subscription):**
-Verifique o arquivo `src/health/application/listeners/pubsub-listener.example.ts` para um exemplo robusto de como conectar um listener usando o hook de ciclo de vida `OnModuleInit`, e desconectá-lo com segurança usando `OnModuleDestroy`.
+Verifique o arquivo `docs/examples/pubsub-listener.example.ts` para um exemplo robusto de como conectar um listener usando o hook de ciclo de vida `OnModuleInit`, e desconectá-lo com segurança usando `OnModuleDestroy`.
 
 ## 2. BigQuery (Data Warehousing)
 O `BigQueryService` permite que você envie dados de analytics com eficiência.
@@ -54,4 +54,4 @@ async uploadProfilePicture(userId: string, buffer: Buffer) {
 ```
 
 ## Health Checks
-Todos esses serviços possuem indicadores dedicados em `src/health/application/indicators/` que monitoram continuamente se a API possui credenciais válidas e conectividade com os projetos do GCP.
+Todos esses serviços possuem indicadores dedicados em `src/health/infrastructure/indicators/` que monitoram continuamente se a API possui credenciais válidas e conectividade com os projetos do GCP.

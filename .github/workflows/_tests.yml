@@ -3,6 +3,10 @@ name: Test Coverage
 on:
   workflow_call:
 
+# Read-only token: these jobs run code from pull requests
+permissions:
+  contents: read
+
 jobs:
   coverage:
     runs-on: ubuntu-latest
@@ -14,19 +18,26 @@ jobs:
       POSTGRES_DB: nest_db
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nest_db
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Restore Cache
-        uses: actions/cache@v6
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             node_modules
             ~/.npm
-          key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema.prisma') }}
+          key: node-v1-${{ runner.os }}-${{ hashFiles('package-lock.json', 'prisma/schema/**/*.prisma') }}
+
+      # The setup job fills the cache; install here if it is gone (evicted or
+      # removed since then) instead of failing with "module not found"
+      - name: Install dependencies (cache miss)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: npm ci && npx prisma generate
 
       - name: Run Tests & Coverage
         run: npm run test:cov

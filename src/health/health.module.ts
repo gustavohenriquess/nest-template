@@ -1,71 +1,36 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { TerminusModule } from '@nestjs/terminus';
 import { HealthController } from './interface/controllers/health.controller';
-import { PrismaHealthIndicator } from './application/indicators/prisma.health';
-import { PubSubHealthIndicator } from './application/indicators/pubsub.health';
-import { BigQueryHealthIndicator } from './application/indicators/bigquery.health';
-import { StorageHealthIndicator } from './application/indicators/storage.health';
-import { RedisHealthIndicator } from './application/indicators/redis.health';
+import { PrismaHealthIndicator } from './infrastructure/indicators/prisma.health-indicator';
+import { PubSubHealthIndicator } from './infrastructure/indicators/pubsub.health-indicator';
+import { BigQueryHealthIndicator } from './infrastructure/indicators/bigquery.health-indicator';
+import { StorageHealthIndicator } from './infrastructure/indicators/storage.health-indicator';
+import { MemoryHealthIndicator } from './infrastructure/indicators/memory.health-indicator';
+import { RedisHealthIndicator } from './infrastructure/indicators/redis.health-indicator';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
-import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-// import { PubSubListenerExample } from './application/listeners/pubsub-listener.example';
-import { HealthIntegrationsService } from './application/services/health-integrations.service';
+import { HEALTH_INTEGRATIONS } from './application/ports/health-integrations.port';
+import { HealthIntegrationsService } from './infrastructure/services/health-integrations.service';
+import { gcpServiceProvider } from './infrastructure/providers/gcp-service.provider';
 
 @Module({
   imports: [TerminusModule],
   controllers: [HealthController],
   providers: [
+    MemoryHealthIndicator,
     PrismaHealthIndicator,
     PubSubHealthIndicator,
     BigQueryHealthIndicator,
     StorageHealthIndicator,
     RedisHealthIndicator,
-    // PubSubListenerExample,
-    HealthIntegrationsService,
-
     {
-      provide: BigQueryService,
-      useFactory: (configService: ConfigService) => {
-        const projectId =
-          configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
-          'primary-project-id';
-        return new BigQueryService(projectId);
-      },
-      inject: [ConfigService],
+      provide: HEALTH_INTEGRATIONS,
+      useClass: HealthIntegrationsService,
     },
-    {
-      provide: PubSubService,
-      useFactory: (configService: ConfigService) => {
-        const projectId =
-          configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
-          'primary-project-id';
-        return new PubSubService(projectId);
-      },
-      inject: [ConfigService],
-    },
-    {
-      provide: StorageService,
-      useFactory: (configService: ConfigService) => {
-        const projectId =
-          configService.get<string>('GCP_PRIMARY_PROJECT_ID') ||
-          'primary-project-id';
-        return new StorageService(projectId);
-      },
-      inject: [ConfigService],
-    },
-    {
-      provide: PrismaService,
-      useFactory: (configService: ConfigService) => {
-        const url =
-          configService.get<string>('DATABASE_URL') ||
-          'postgresql://user:pass@localhost:5432/default';
-        return new PrismaService(url);
-      },
-      inject: [ConfigService],
-    },
+    gcpServiceProvider(BigQueryService, 'BIGQUERY_ENABLED'),
+    gcpServiceProvider(PubSubService, 'PUBSUB_ENABLED'),
+    gcpServiceProvider(StorageService, 'STORAGE_ENABLED'),
   ],
 })
 export class HealthModule {}

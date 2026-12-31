@@ -1,27 +1,26 @@
-import { Logger } from '@nestjs/common';
-import { BigQuery, Dataset } from '@google-cloud/bigquery';
+import { type PinoLogger } from 'nestjs-pino';
+import { BigQuery, type Dataset } from '@google-cloud/bigquery';
 
 export class BigQueryService {
   private bigquery: BigQuery;
-  private readonly logger = new Logger(BigQueryService.name);
 
-  constructor(projectId: string) {
+  // Built by a factory provider, so the logger comes from the factory
+  constructor(
+    projectId: string,
+    private readonly logger: PinoLogger,
+  ) {
+    this.logger.setContext(BigQueryService.name);
     this.bigquery = new BigQuery({ projectId });
-    this.logger.log(`BigQueryService initialized for project: ${projectId}`);
+    this.logger.info(`BigQueryService initialized for project: ${projectId}`);
   }
 
   async createDataset(datasetId: string) {
     try {
       const [dataset] = await this.bigquery.createDataset(datasetId);
-      this.logger.log(`Dataset ${dataset.id} created.`);
+      this.logger.info(`Dataset ${dataset.id} created.`);
       return dataset;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
-      this.logger.error(
-        `Error creating dataset ${datasetId}: ${message}`,
-        stack,
-      );
+      this.logger.error({ err: error }, `Error creating dataset ${datasetId}`);
       throw error;
     }
   }
@@ -35,9 +34,7 @@ export class BigQueryService {
       const [rows] = await this.bigquery.query(query);
       return rows as T[];
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
-      this.logger.error(`Error executing query: ${message}`, stack);
+      this.logger.error({ err: error }, `Error executing query`);
       throw error;
     }
   }
@@ -49,14 +46,9 @@ export class BigQueryService {
   ) {
     try {
       await this.bigquery.dataset(datasetId).table(tableId).insert(rows);
-      this.logger.log(`Inserted ${rows.length} rows into ${tableId}`);
+      this.logger.info(`Inserted ${rows.length} rows into ${tableId}`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
-      this.logger.error(
-        `Error inserting rows into ${tableId}: ${message}`,
-        stack,
-      );
+      this.logger.error({ err: error }, `Error inserting rows into ${tableId}`);
       throw error;
     }
   }

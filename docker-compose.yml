@@ -1,20 +1,23 @@
 services:
+  # The API in a container: docker compose --profile app up -d. Off by default
+  # because `make start` runs it on the host on the same port
   app:
     build:
       context: .
       target: development
     container_name: nest-template-app
+    profiles: [ "app" ]
     command: sh -c "npx prisma generate && npm run start:dev"
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-3000}:${PORT:-3000}"
     env_file:
       - .env
     environment:
       - TZ=${TZ:-America/Sao_Paulo}
       - REDIS_HOST=redis
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
-      - DATABASE_URL_PRIMARY=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
-      - DATABASE_URL_SECONDARY=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      - SHADOW_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB_SHADOW}?schema=public
     volumes:
       - .:/app
       - /app/node_modules
@@ -52,7 +55,9 @@ services:
           memory: 64M
 
   postgres:
-    image: bitnami/postgresql:latest
+    # Bitnami only publishes `latest` on Docker Hub, so the image is pinned by
+    # digest (PostgreSQL 18.4.0). Same major as postgres-test and CI
+    image: bitnami/postgresql:latest@sha256:ac855a024049fc14d6b73e38ae3b53cf2d93ae69bf7c6174eda550a5de6f5227 # 18.4.0
     container_name: nest-template-db
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -63,7 +68,7 @@ services:
       - POSTGRESQL_USERNAME=${POSTGRES_USER}
       - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRESQL_DATABASE=${POSTGRES_DB}
-      - POSTGRESQL_MULTIPLE_DATABASES=shadow_nest_db,primary_db,secondary_db
+      - POSTGRESQL_MULTIPLE_DATABASES=${POSTGRES_DB_SHADOW}
     volumes:
       - postgres_data:/bitnami/postgresql
       - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
@@ -81,8 +86,42 @@ services:
           cpus: '0.25'
           memory: 256M
 
+  # Disposable database for e2e tests only (npm run test:e2e:db). Never the dev database.
+  postgres-test:
+    # Same major as the dev database and CI (_e2e-tests.yml)
+    image: postgres:18-alpine
+    container_name: nest-template-db-test
+    profiles: [ "test" ]
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=nest_test
+    # Since 18 the image keeps PGDATA under /var/lib/postgresql/18/docker
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d nest_test" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  # Disposable Redis for the e2e cache tests only (npm run test:e2e:db). Never the dev Redis.
+  redis-test:
+    image: redis:8-alpine
+    container_name: nest-template-redis-test
+    profiles: [ "test" ]
+    ports:
+      - "6390:6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
     container_name: jaeger
     ports:
       - "16686:16686" # UI
@@ -103,7 +142,7 @@ services:
           memory: 128M
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: otel-collector
     env_file:
       - .env
@@ -151,7 +190,7 @@ services:
           memory: 128M
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -173,7 +212,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.1
     container_name: grafana
     ports:
       - "${GRAFANA_PORT:-3090}:3000" # UI disponível em http://localhost:3090

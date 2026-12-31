@@ -6,8 +6,10 @@
     "dist",
     "**/*spec.ts",
     "prisma.config.ts",
+    "vitest.*",
     "scripts",
-    "prisma"
+    "prisma",
+    "docs"
   ],
   "compilerOptions": {
     "rootDir": "src",

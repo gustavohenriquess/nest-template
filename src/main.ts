@@ -1,71 +1,35 @@
-import { otelSDK, startHostMetrics } from './tracing';
+import './load-env';
+import { startOtel, shutdownOtel } from './tracing';
 import { NestFactory } from '@nestjs/core';
-import { VersioningType } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import helmet from 'helmet';
-import compression from 'compression';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import {
+  createExitAfterFlush,
+  exitOnFatalErrors,
+} from '@/core/bootstrap/exit-after-flush';
+import { configureApp } from '@/core/bootstrap/configure-app';
+import { listenPort } from '@/core/bootstrap/http-options';
+import { setupSwagger } from '@/core/bootstrap/swagger';
 
 async function bootstrap() {
-  // Start the OpenTelemetry SDK
-  otelSDK.start();
-  startHostMetrics();
-
-  process.on('unhandledRejection', (reason, promise) => {
-    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
-  });
-
-  process.on('uncaughtException', (err, origin) => {
-    console.error(`Caught exception: ${err}\n` + `Exception origin: ${origin}`);
-  });
+  // Starts the OpenTelemetry SDK unless OTEL_ENABLED=false
+  startOtel();
 
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
-  app.useLogger(app.get(Logger));
+  const logger = app.get(Logger);
+  exitOnFatalErrors(logger, createExitAfterFlush(app, shutdownOtel));
+
+  // Use the injected logger for NestJS logging
+  app.useLogger(logger);
+
+  configureApp(app);
 
   const configService = app.get(ConfigService);
-  const allowedOriginsStr = configService.get<string>('ALLOWED_ORIGINS') || '*';
-  const allowedOrigins =
-    allowedOriginsStr === '*'
-      ? '*'
-      : allowedOriginsStr.split(',').map((o) => o.trim());
+  setupSwagger(app, configService.get<string>('NODE_ENV'));
 
-  app.enableCors({
-    origin: allowedOrigins,
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-    credentials: allowedOrigins !== '*',
-  });
-
-  app.setGlobalPrefix('api');
-
-  app.enableVersioning({
-    type: VersioningType.URI,
-    defaultVersion: '1',
-  });
-
-  app.use(helmet());
-  app.use(compression());
-  app.enableShutdownHooks();
-
-  const config = new DocumentBuilder()
-    .setTitle('NestJS Enterprise Template')
-    .setDescription(
-      'API documentation for the enterprise-ready NestJS template.',
-    )
-    .setVersion('1.0')
-    .addTag('Health', 'System health and integration monitoring')
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
-
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(listenPort(configService.get<number>('PORT')));
 }
 void bootstrap();

@@ -1,0 +1,46 @@
+name: Docker Build
+
+on:
+  workflow_call:
+
+# Read-only token: these jobs run code from pull requests
+permissions:
+  contents: read
+
+jobs:
+  docker_build:
+    runs-on: ubuntu-latest
+    # A disposable database for the migrate image (same major as the e2e and
+    # dev databases); nothing is pushed
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: migrate_ci
+        options: >-
+          --health-cmd="pg_isready -U postgres -d migrate_ci"
+          --health-interval=2s
+          --health-timeout=5s
+          --health-retries=15
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the production image
+        run: docker build --target production -t nest-template:ci .
+
+      - name: Build the migrate image
+        run: docker build --target migrate -t nest-template-migrate:ci .
+
+      # The second run must find nothing to apply and still exit 0
+      - name: Apply the migrations with the migrate image
+        run: |
+          for run in 1 2; do
+            docker run --rm --network host \
+              -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/migrate_ci \
+              nest-template-migrate:ci
+          done

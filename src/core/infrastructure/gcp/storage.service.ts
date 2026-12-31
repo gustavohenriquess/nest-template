@@ -1,13 +1,17 @@
-import { Logger } from '@nestjs/common';
-import { Storage, Bucket } from '@google-cloud/storage';
+import { type PinoLogger } from 'nestjs-pino';
+import { Storage, type Bucket } from '@google-cloud/storage';
 
 export class StorageService {
   private storage: Storage;
-  private readonly logger = new Logger(StorageService.name);
 
-  constructor(projectId: string) {
+  // Built by a factory provider, so the logger comes from the factory
+  constructor(
+    projectId: string,
+    private readonly logger: PinoLogger,
+  ) {
+    this.logger.setContext(StorageService.name);
     this.storage = new Storage({ projectId });
-    this.logger.log(`StorageService initialized for project: ${projectId}`);
+    this.logger.info(`StorageService initialized for project: ${projectId}`);
   }
 
   async getBucket(bucketName: string): Promise<Bucket> {
@@ -19,9 +23,7 @@ export class StorageService {
       const [buckets] = await this.storage.getBuckets();
       return buckets;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
-      this.logger.error(`Error listing buckets: ${message}`, stack);
+      this.logger.error({ err: error }, `Error listing buckets`);
       throw error;
     }
   }
@@ -35,13 +37,11 @@ export class StorageService {
       const bucket = this.storage.bucket(bucketName);
       const file = bucket.file(destFileName);
       await file.save(fileBuffer);
-      this.logger.log(`File ${destFileName} uploaded to ${bucketName}.`);
+      this.logger.info(`File ${destFileName} uploaded to ${bucketName}.`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Error uploading file to ${bucketName}: ${message}`,
-        stack,
+        { err: error },
+        `Error uploading file to ${bucketName}`,
       );
       throw error;
     }
@@ -53,14 +53,12 @@ export class StorageService {
         .bucket(bucketName)
         .file(fileName)
         .download();
-      this.logger.log(`File ${fileName} downloaded from ${bucketName}.`);
+      this.logger.info(`File ${fileName} downloaded from ${bucketName}.`);
       return content;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Error downloading file ${fileName} from ${bucketName}: ${message}`,
-        stack,
+        { err: error },
+        `Error downloading file ${fileName} from ${bucketName}`,
       );
       throw error;
     }
@@ -69,13 +67,11 @@ export class StorageService {
   async deleteFile(bucketName: string, fileName: string) {
     try {
       await this.storage.bucket(bucketName).file(fileName).delete();
-      this.logger.log(`File ${fileName} deleted from ${bucketName}.`);
+      this.logger.info(`File ${fileName} deleted from ${bucketName}.`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const stack = error instanceof Error ? error.stack : undefined;
       this.logger.error(
-        `Error deleting file from ${bucketName}: ${message}`,
-        stack,
+        { err: error },
+        `Error deleting file from ${bucketName}`,
       );
       throw error;
     }

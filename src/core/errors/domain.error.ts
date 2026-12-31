@@ -11,7 +11,7 @@ export abstract class DomainError extends Error {
   }
 }
 
-export class EntityNotFoundError extends DomainError {
+export class NotFoundError extends DomainError {
   constructor(message: string) {
     super(message, ErrorCode.NOT_FOUND);
   }
@@ -35,5 +35,11 @@ export class ConflictError extends DomainError {
 export class UnauthorizedError extends DomainError {
   constructor(message = 'Unauthorized') {
     super(message, ErrorCode.UNAUTHORIZED);
+  }
+}
+
+export class ForbiddenError extends DomainError {
+  constructor(message = 'Forbidden') {
+    super(message, ErrorCode.FORBIDDEN);
   }
 }

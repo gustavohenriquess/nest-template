@@ -1,34 +1,38 @@
 # CI/CD e Automação de Releases
 
-Este projeto evita tarefas DevOps manuais. Tudo, desde a aplicação da qualidade de código até o versionamento e releases, é totalmente automatizado via GitHub Actions e `standard-version`.
+Este projeto evita tarefas DevOps manuais. Tudo, desde a aplicação da qualidade de código até o versionamento e releases, é totalmente automatizado via GitHub Actions e [release-please](https://github.com/googleapis/release-please).
 
 ## 1. Pipelines Modulares
 Em vez de um arquivo YAML gigantesco, nossos fluxos de trabalho são modulares e reutilizáveis (`.github/workflows/`):
 
-- `main.yml`: O orquestrador central.
+- `integration.yml` (pushes na `develop` e todo PR) e `production.yml` (pushes e PRs para a `main`): os orquestradores. Os dois chamam os workflows reutilizáveis abaixo, então um PR para a `develop` roda uma pipeline só. Cada job restaura o cache de `node_modules` preenchido pelo `_setup.yml` e roda `npm ci && npx prisma generate` por conta própria quando o cache não vem.
 - `_setup.yml`: Instala o Node.js e faz cache dos módulos `npm`.
-- `_quality.yml`: Roda Prettier, ESLint e checa a barreira de 90% de cobertura.
-- `_tests.yml` & `_e2e-tests.yml`: Levanta bancos de dados e executa suítes Unit/E2E.
-- `_release.yml`: Roda especificamente quando uma tag é "pushed", criando uma Release oficial no GitHub.
+- `_quality.yml`: Roda `npm audit`, ESLint (`npm run lint`), typecheck e build.
+- `_tests.yml`: Roda a suíte unitária com cobertura (`npm run test:cov`; limites no `package.json`, 100% nas quatro métricas).
+- `_e2e-tests.yml`: Levanta o Postgres e roda a suíte E2E.
+- `release-please.yml`: Roda a cada push na `main` e mantém o PR de release atualizado; o merge dele cria a tag e a Release no GitHub.
+
+Todo workflow declara `permissions:` (`contents: read` no CI, que roda código de pull requests), e as actions são pinadas por SHA do commit com a versão num comentário (`uses: actions/checkout@<sha> # v7.0.1`); o Renovate (`helpers:pinGitHubActionDigests`) atualiza o SHA e o comentário juntos.
 
 ## 2. Gerando uma Release
 
-Nós usamos [standard-version](https://github.com/conventional-changelog/standard-version) e Conventional Commits (`feat:`, `fix:`, etc.) para calcular incrementos de versão SemVer.
+Nós usamos [release-please](https://github.com/googleapis/release-please) e Conventional Commits (`feat:`, `fix:`, `feat!:` / `BREAKING CHANGE:`) para calcular incrementos de versão SemVer. As releases saem da `main`; ninguém incrementa versão ou cria tag à mão.
 
-Quando você estiver pronto para lançar o estado atual da `main`:
+1. Faça o merge na `main` como de costume (`develop` -> `main`).
+2. O `release-please.yml` abre (ou atualiza) um PR de release chamado `chore(main): release X.Y.Z`. Ele incrementa o `version` do `package.json` e do `package-lock.json` e atualiza o `CHANGELOG.md` da raiz e o `.release-please-manifest.json`.
+3. Revise e faça o merge desse PR. O release-please então cria a tag `vX.Y.Z` e a Release no GitHub com as mesmas notas.
 
-1. Garanta que sua árvore do git está limpa (clean).
-2. Rode a macro de release:
-   ```bash
-   make release
-   ```
-3. **O que acontece por trás dos panos:**
-   - A versão no `package.json` é incrementada automaticamente.
-   - O `CHANGELOG.md` na raiz é atualizado.
-   - Uma versão histórica do changelog é arquivada em `docs/changelogs/vX.X.X.md`.
-   - Um git commit e uma tag anotada (ex: `v1.2.0`) são gerados.
-   - Os commits e tags são enviados (push) para o remoto.
-   - O GitHub Actions intercepta a tag e dispara o `_release.yml`, criando a página pública de release no GitHub.
+Enquanto a versão estiver abaixo de `1.0.0` (`bump-minor-pre-major` no `release-please-config.json`), uma breaking change incrementa a versão minor em vez de pular para `1.0.0`.
+
+O `CHANGELOG.md` da raiz ainda não existe: o release-please o cria no primeiro PR de release.
+
+**Configuração do repositório e limites (o workflow usa o `GITHUB_TOKEN` padrão):**
+- Habilite *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests*. Sem isso o release-please não consegue abrir o PR de release.
+- Um PR aberto com o `GITHUB_TOKEN` não dispara workflows de `pull_request`, então o `integration.yml`/`production.yml` (CI) não rodam no PR de release (o GitHub bloqueia para evitar execuções recursivas). O mesmo vale para a tag que ele cria.
+- Alternativa: passe pelo input `token:` da action um token de instalação de GitHub App ou um PAT fine-grained (com escrita em `contents` e `pull-requests`). PRs e tags criados com ele disparam o CI normalmente.
+
+### Deploy: migrations antes
+Os workflows não fazem deploy. No seu pipeline de deploy, aplique as migrations antes de subir a nova imagem, com o target `migrate` do `Dockerfile` (`docker build --target migrate`, depois rode com `DATABASE_URL`). A imagem de produção não consegue migrar. Detalhes em [prisma-database.md](./prisma-database.md#migrations). O reutilizável `_docker.yml` (chamado por `integration.yml` e `production.yml`) builda os dois targets sem push e roda a imagem `migrate` duas vezes contra o Postgres do job, então uma imagem que não builda ou não migra falha no PR e não no deploy.
 
 ## 3. Gestão de Dependências
 Este template integra com o [Renovate Bot](https://docs.renovatebot.com/) para varrer e criar Pull Requests automaticamente para dependências npm desatualizadas, garantindo que o projeto nunca apodreça ao longo do tempo.
@@ -42,14 +46,15 @@ Se o tempo de CI ultrapassar 5 minutos, separe os testes unitários do cálculo 
 ```yaml
 coverage:
   needs: unit-tests # Só roda se os unitários passarem
-  uses: ./.github/workflows/_coverage.yml
+  uses: ./.github/workflows/_tests.yml
 ```
 
-### Otimização com `--onlyChanged`
-Em Pull Requests gigantes, você pode configurar o Jest para testar apenas o que mudou:
+### Otimização com `--changed`
+Em Pull Requests gigantes, você pode fazer o Vitest rodar só os testes afetados pelo que mudou:
 ```bash
-jest --onlyChanged
+npx vitest run --changed origin/develop
 ```
+O hook de pre-commit já faz isso com os arquivos em stage, via `vitest related --run`.
 
 ### Matriz de Node.js
 Para garantir estabilidade futura em várias versões do Node:

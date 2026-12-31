@@ -16,6 +16,10 @@ A highly opinionated, production-ready NestJS template designed for enterprise-s
 
 ## 🚀 Quick Start
 
+Requires Node.js 26+, Docker with Compose and `make`. The stack publishes ports 1888, 3090, 3100, 4317, 4318, 5432, 6379, 9090, 13133, 16686 and 55679 on the host, and the API uses 3000.
+
+> **Running next to another stack (or a second clone):** every service has a fixed `container_name` (`nest-template-db`, `jaeger`, `grafana`...), so changing the ports is not enough: put the new `container_name` values and ports in a `docker-compose.override.yml`. Then update `.env` too: `DATABASE_URL` points at `localhost:5432` whatever `POSTGRES_PORT` says, so with only `POSTGRES_PORT` changed, `make setup` migrates and seeds whatever Postgres answers on 5432. Also set `PORT`, `REDIS_PORT` and the port in `OTEL_EXPORTER_OTLP_ENDPOINT`. The `app` profile container reads the same `REDIS_PORT` to reach `redis`, so a remapped `REDIS_PORT` breaks Redis there.
+
 1. **Clone and Setup**
    ```bash
    git clone https://github.com/gustavohenriquess/nest-template.git my-api
@@ -23,18 +27,25 @@ A highly opinionated, production-ready NestJS template designed for enterprise-s
    cp .env.example .env
    ```
 
+   The `.env.example` values work locally as they are (they are refused with `NODE_ENV=production`).
+
 2. **Automated Setup (Docker + Dependencies + Prisma)**
    ```bash
    make setup
    ```
+   Installs the dependencies (`npm ci`), starts the services (Postgres, Redis, observability), generates the Prisma client, applies the migrations and runs the seed (user `admin@admin.com`, password `admin123`).
 
 3. **Start the Application**
    ```bash
    make start
    ```
 
-> The API will be available at `http://localhost:3000/v1/health`.  
-> Swagger Documentation is available at `http://localhost:3000/docs`.
+> The API will be available at `http://localhost:3000/api/v1/health`.  
+> Swagger Documentation is available at `http://localhost:3000/docs` (off when `NODE_ENV=production`).
+
+To run the API in a container instead of on the host, use `docker compose --profile app up -d` (not together with `make start`: both use port 3000). `make sys-down` stops the services and keeps the database; `make sys-reset` also deletes the volumes (database included).
+
+To run the checks with only Docker and `make` installed, use `make test-docker` (lint, typecheck, build, unit tests with coverage, then e2e, stopping at the first failure). It builds a test image, starts its own Postgres and Redis with no published ports, prints the test output in the terminal, exits non-zero when a check fails and removes its containers, network, volumes and image at the end; runs in parallel do not collide. Variants: `SUITE=lint|typecheck|build|unit|cov|e2e`, `FILTER=<file>` and `NAME=<test name pattern>`; see the [Testing Strategy](docs/guides/en/testing.md#running-the-tests-in-docker).
 
 ## 📚 Detailed Documentation
 

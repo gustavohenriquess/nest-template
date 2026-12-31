@@ -1,15 +1,7 @@
-// Use existing environment variables if present (e.g., in CI), otherwise fallback to local defaults.
-process.env.DATABASE_URL =
-  process.env.DATABASE_URL ||
-  'postgresql://postgres:postgres@localhost:5432/nest_db';
+import { loadE2EEnv, workerDatabaseUrl } from './utils/worker-database';
 
-process.env.DATABASE_URL_PRIMARY =
-  process.env.DATABASE_URL_PRIMARY ||
-  'postgresql://postgres:postgres@localhost:5432/primary_db';
-
-process.env.DATABASE_URL_SECONDARY =
-  process.env.DATABASE_URL_SECONDARY ||
-  'postgresql://postgres:postgres@localhost:5432/secondary_db';
-
-process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
-  process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318';
+loadE2EEnv();
+// Each worker talks to its own clone created by global-setup.ts
+// VITEST_POOL_ID runs 1..maxWorkers and is reused as a worker picks up the
+// next file, so no two files share a clone at the same time
+process.env.DATABASE_URL = workerDatabaseUrl(process.env.VITEST_POOL_ID ?? '1');

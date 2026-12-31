@@ -1,18 +1,47 @@
-import { HttpException, HttpStatus, ArgumentsHost } from '@nestjs/common';
-import { Request, Response } from 'express';
+import {
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  type ArgumentsHost,
+} from '@nestjs/common';
+import { type Request, type Response } from 'express';
+import { Prisma } from '@prisma/client';
+import {
+  context,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
+import { RPCType, setRPCMetadata } from '@opentelemetry/core';
+import {
+  TracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
+import { type PinoLogger } from 'nestjs-pino';
 import { GlobalExceptionFilter } from './global-exception.filter';
 import {
-  EntityNotFoundError,
+  NotFoundError,
   BusinessRuleError,
   ConflictError,
   UnauthorizedError,
+  ForbiddenError,
   DomainError,
-} from '../errors/domain.error';
-import { ErrorCode } from '../errors/error-codes';
+} from '@/core/errors/domain.error';
+import { ErrorCode } from '@/core/errors/error-codes';
 
 interface RequestWithMeta extends Request {
   customMeta?: Record<string, unknown>;
 }
+
+const logError = vi.fn();
+const mockLogger = {
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: logError,
+} as unknown as PinoLogger;
 
 describe('GlobalExceptionFilter', () => {
   let filter: GlobalExceptionFilter;
@@ -21,14 +50,16 @@ describe('GlobalExceptionFilter', () => {
   let mockArgumentsHost: ArgumentsHost;
 
   beforeEach(() => {
-    filter = new GlobalExceptionFilter();
+    filter = new GlobalExceptionFilter(mockLogger);
     mockResponse = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn().mockReturnThis(),
+      header: vi.fn().mockReturnThis(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn().mockReturnThis(),
     };
     mockRequest = {
       method: 'GET',
       url: '/test',
+      originalUrl: '/test',
     };
     mockArgumentsHost = {
       switchToHttp: () => ({
@@ -109,8 +140,8 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
-  it('should map EntityNotFoundError to 404', () => {
-    const error = new EntityNotFoundError('User not found');
+  it('should map NotFoundError to 404', () => {
+    const error = new NotFoundError('User not found');
     filter.catch(error, mockArgumentsHost);
 
     expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
@@ -152,6 +183,146 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
+  const uniqueViolation = (meta?: Record<string, unknown>) =>
+    new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: 'test',
+      meta,
+    });
+
+  const expectConflict = (message: string) => {
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.CONFLICT,
+          message,
+        }) as unknown,
+      }) as unknown,
+    );
+  };
+
+  it('should map P2002 to 409 naming the field from the driver adapter', () => {
+    filter.catch(
+      uniqueViolation({
+        modelName: 'User',
+        driverAdapterError: {
+          cause: {
+            originalMessage:
+              'duplicate key value violates unique constraint "User_email_key"',
+            constraint: { fields: ['email'] },
+          },
+        },
+      }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Email is already in use');
+  });
+
+  it('should map P2002 to 409 naming the field from the driver adapter index name', () => {
+    filter.catch(
+      uniqueViolation({
+        modelName: 'User',
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'users_email_key' },
+            table: 'users',
+          },
+        },
+      }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Email is already in use');
+  });
+
+  it.each([
+    ['a composite index', 'users_tenantId_email_key', 'users'],
+    ['a custom index name', 'uniq_email', 'users'],
+    ['an index of another table', 'roles_name_key', 'users'],
+    ['a missing table', 'users_email_key', undefined],
+  ])(
+    'should use the generic 409 message for %s from the driver adapter',
+    (_case, index, table) => {
+      filter.catch(
+        uniqueViolation({
+          driverAdapterError: { cause: { constraint: { index }, table } },
+        }),
+        mockArgumentsHost,
+      );
+
+      expectConflict('Resource already exists');
+    },
+  );
+
+  it('should map P2002 to 409 naming the field from meta.target', () => {
+    filter.catch(uniqueViolation({ target: ['email'] }), mockArgumentsHost);
+
+    expectConflict('Email is already in use');
+  });
+
+  it('should use the generic 409 message for a composite unique key', () => {
+    filter.catch(
+      uniqueViolation({ target: ['tenantId', 'email'] }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should fall back to a generic 409 message without leaking a constraint name', () => {
+    filter.catch(
+      uniqueViolation({ target: 'User_email_key' }),
+      mockArgumentsHost,
+    );
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should fall back to a generic 409 message when meta is missing', () => {
+    filter.catch(uniqueViolation(), mockArgumentsHost);
+
+    expectConflict('Resource already exists');
+  });
+
+  it('should keep other Prisma known errors as 500', () => {
+    const error = new Prisma.PrismaClientKnownRequestError('Record not found', {
+      code: 'P2025',
+      clientVersion: 'test',
+    });
+    filter.catch(error, mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.INTERNAL_SERVER_ERROR,
+    );
+  });
+
+  it('should map an unavailable database to 503 without leaking the cause', () => {
+    filter.catch(
+      new Error('timeout exceeded when trying to connect'),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(mockResponse.header).toHaveBeenCalledWith('Retry-After', '5');
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.SERVICE_UNAVAILABLE,
+          message: 'Service temporarily unavailable, please retry',
+        }) as unknown,
+      }) as unknown,
+    );
+    expect(logError).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown },
+      'GET /test 503 - timeout exceeded when trying to connect',
+    );
+  });
+
   it('should map UnauthorizedError to 401', () => {
     const error = new UnauthorizedError();
     filter.catch(error, mockArgumentsHost);
@@ -166,7 +337,21 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
-  it('should handle generic Error and return 500', () => {
+  it('should map ForbiddenError to 403', () => {
+    const error = new ForbiddenError();
+    filter.catch(error, mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.FORBIDDEN);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.FORBIDDEN,
+        }) as unknown,
+      }) as unknown,
+    );
+  });
+
+  it('should handle generic Error and return generic 500 without leaking message', () => {
     const error = new Error('Unexpected problem');
     filter.catch(error, mockArgumentsHost);
 
@@ -177,7 +362,7 @@ describe('GlobalExceptionFilter', () => {
       expect.objectContaining({
         error: expect.objectContaining({
           code: ErrorCode.INTERNAL_ERROR,
-          message: 'Unexpected problem',
+          message: 'An unexpected error occurred',
         }) as unknown,
       }) as unknown,
     );
@@ -217,5 +402,132 @@ describe('GlobalExceptionFilter', () => {
         }) as unknown,
       }) as unknown,
     );
+  });
+
+  it('should report the original URL, not the one a mounted router rewrote', () => {
+    const logWarn = vi.spyOn(mockLogger, 'warn');
+    // A router mounted on a prefix strips it from request.url
+    mockRequest = {
+      method: 'GET',
+      url: '/v1/nope',
+      originalUrl: '/api/v1/nope',
+    };
+
+    filter.catch(
+      new NotFoundException('Cannot GET /api/v1/nope'),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ path: '/api/v1/nope' }) as unknown,
+      }) as unknown,
+    );
+    expect(logWarn).toHaveBeenCalledWith(
+      'GET /api/v1/nope 404 - Cannot GET /api/v1/nope',
+    );
+  });
+
+  // Debt 141: a search by e-mail went to the warn and error messages
+  it.each([
+    ['warn', new NotFoundException('Not found'), 404],
+    ['error', new Error('boom'), 500],
+  ] as const)(
+    'should hide the query values in the %s message',
+    (level, exception, status) => {
+      const log = vi.spyOn(mockLogger, level);
+      mockRequest = {
+        method: 'GET',
+        url: '/api/v1/users?search=admin%40admin.com',
+        originalUrl: '/api/v1/users?search=admin%40admin.com',
+        query: { search: 'admin@admin.com' },
+      };
+
+      filter.catch(exception, mockArgumentsHost);
+
+      const message = log.mock.lastCall?.at(-1) as string;
+      expect(message).toMatch(
+        new RegExp(`^GET /api/v1/users\\?search=REDACTED ${status} - `),
+      );
+      expect(JSON.stringify(log.mock.lastCall)).not.toContain('admin');
+    },
+  );
+
+  // Review of debt 141: the router 404 message repeats the raw URL
+  it('should hide the query values in the router 404 message', () => {
+    const logWarn = vi.spyOn(mockLogger, 'warn');
+    const url = '/api/v1/nope/123?email=nfcanary%40example.com';
+    mockRequest = { method: 'GET', url, originalUrl: url };
+
+    filter.catch(new NotFoundException(`Cannot GET ${url}`), mockArgumentsHost);
+
+    expect(logWarn).toHaveBeenLastCalledWith(
+      'GET /api/v1/nope/123?email=REDACTED 404 - Cannot GET /api/v1/nope/123?email=REDACTED',
+    );
+    expect(JSON.stringify(logWarn.mock.lastCall)).not.toContain('nfcanary');
+  });
+
+  describe('on the SERVER span', () => {
+    const exporter = new InMemorySpanExporter();
+    const tracer = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
+    }).getTracer('test');
+
+    // Runs the filter as the HTTP instrumentation leaves the request context:
+    // the SERVER span in the RPC metadata, then ends it with the status code
+    const catchInServerSpan = (exception: unknown) => {
+      const span = tracer.startSpan('GET /test', { kind: SpanKind.SERVER });
+      const ctx = setRPCMetadata(trace.setSpan(ROOT_CONTEXT, span), {
+        type: RPCType.HTTP,
+        span,
+      });
+      vi.spyOn(context, 'active').mockReturnValue(ctx);
+      filter.catch(exception, mockArgumentsHost);
+      span.end();
+      return exporter.getFinishedSpans()[0];
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      exporter.reset();
+    });
+
+    it('records the exception and the error code of a 500', () => {
+      const error = new Prisma.PrismaClientKnownRequestError('column missing', {
+        code: 'P2022',
+        clientVersion: 'test',
+      });
+
+      const span = catchInServerSpan(error);
+
+      expect(span.attributes['app.error.code']).toBe(ErrorCode.INTERNAL_ERROR);
+      expect(span.events).toHaveLength(1);
+      expect(span.events[0].name).toBe('exception');
+      expect(span.events[0].attributes).toMatchObject({
+        'exception.type': 'P2022',
+        'exception.message': 'column missing',
+      });
+      expect(span.status.code).toBe(SpanStatusCode.UNSET);
+    });
+
+    it('records the 503 of an unavailable database as APP-004', () => {
+      const span = catchInServerSpan(
+        new Error('Connection terminated unexpectedly'),
+      );
+
+      expect(span.attributes['app.error.code']).toBe(
+        ErrorCode.SERVICE_UNAVAILABLE,
+      );
+      expect(span.events[0].attributes).toMatchObject({
+        'exception.message': 'Connection terminated unexpectedly',
+      });
+    });
+
+    it('leaves the span of a 4xx untouched', () => {
+      const span = catchInServerSpan(new NotFoundError('User not found'));
+
+      expect(span.attributes['app.error.code']).toBeUndefined();
+      expect(span.events).toHaveLength(0);
+    });
   });
 });

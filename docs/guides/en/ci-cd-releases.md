@@ -1,34 +1,38 @@
 # CI/CD & Release Automation
 
-This project avoids manual DevOps tasks. Everything from code quality enforcement to versioning and releasing is fully automated via GitHub Actions and `standard-version`.
+This project avoids manual DevOps tasks. Everything from code quality enforcement to versioning and releasing is fully automated via GitHub Actions and [release-please](https://github.com/googleapis/release-please).
 
 ## 1. Modular Pipelines
 Instead of one massive YAML file, our workflows are modular and reusable (`.github/workflows/`):
 
-- `main.yml`: The orchestrator.
+- `integration.yml` (pushes to `develop` and every PR) and `production.yml` (pushes and PRs to `main`): the orchestrators. Both call the reusable workflows below, so a PR to `develop` runs one pipeline. Each job restores the `node_modules` cache filled by `_setup.yml` and runs `npm ci && npx prisma generate` itself when the cache is missing.
 - `_setup.yml`: Installs Node.js and caches `npm` modules.
-- `_quality.yml`: Runs Prettier, ESLint, and checks the 90% coverage threshold.
-- `_tests.yml` & `_e2e-tests.yml`: Spins up databases and executes unit/E2E suites.
-- `_release.yml`: Runs specifically when a tag is pushed, creating an official GitHub Release.
+- `_quality.yml`: Runs `npm audit`, ESLint (`npm run lint`), typecheck and build.
+- `_tests.yml`: Runs the unit suite with coverage (`npm run test:cov`; thresholds in `package.json`, 100% on all four metrics).
+- `_e2e-tests.yml`: Spins up Postgres and runs the E2E suite.
+- `release-please.yml`: Runs on every push to `main` and keeps the release PR up to date; merging it creates the tag and the GitHub Release.
+
+Every workflow declares `permissions:` (`contents: read` for CI, which runs code from pull requests), and actions are pinned by commit SHA with the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`); Renovate (`helpers:pinGitHubActionDigests`) updates the SHA and the comment together.
 
 ## 2. Generating a Release
 
-We use [standard-version](https://github.com/conventional-changelog/standard-version) and Conventional Commits (`feat:`, `fix:`, etc.) to calculate SemVer version bumps.
+We use [release-please](https://github.com/googleapis/release-please) and Conventional Commits (`feat:`, `fix:`, `feat!:` / `BREAKING CHANGE:`) to calculate SemVer version bumps. Releases come from `main`; nobody bumps the version or tags by hand.
 
-When you are ready to release the current state of `main`:
+1. Merge into `main` as usual (`develop` -> `main`).
+2. `release-please.yml` opens (or updates) a release PR named `chore(main): release X.Y.Z`. It bumps `version` in `package.json` and `package-lock.json`, updates the root `CHANGELOG.md` and `.release-please-manifest.json`.
+3. Review and merge that PR. release-please then creates the `vX.Y.Z` tag and the GitHub Release with the same notes.
 
-1. Ensure your git tree is clean.
-2. Run the release macro:
-   ```bash
-   make release
-   ```
-3. **What happens under the hood:**
-   - The version in `package.json` is bumped automatically.
-   - The root `CHANGELOG.md` is updated.
-   - A historical version of the changelog is archived in `docs/changelogs/vX.X.X.md`.
-   - A git commit and an annotated tag (e.g., `v1.2.0`) are generated.
-   - It pushes the commit and tags to the remote.
-   - GitHub Actions intercepts the tag and fires `_release.yml`, creating the public release page on GitHub.
+While the version is below `1.0.0` (`bump-minor-pre-major` in `release-please-config.json`), a breaking change bumps the minor version instead of jumping to `1.0.0`.
+
+The root `CHANGELOG.md` does not exist yet: release-please creates it with the first release PR.
+
+**Repository setup and limits (the workflow uses the default `GITHUB_TOKEN`):**
+- Enable *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests*. Without it release-please cannot open the release PR.
+- A PR opened with `GITHUB_TOKEN` does not trigger `pull_request` workflows, so `integration.yml`/`production.yml` (CI) do not run on the release PR (GitHub blocks it to avoid recursive runs). The same goes for the tag it creates.
+- Alternative: pass a GitHub App installation token or a fine-grained PAT (with `contents` and `pull-requests` write) through the action's `token:` input. PRs and tags created with it trigger CI as usual.
+
+### Deploy: migrations first
+The workflows do not deploy. In your deploy pipeline, apply the migrations before rolling out the new image, with the `migrate` target of the `Dockerfile` (`docker build --target migrate`, then run it with `DATABASE_URL`). The production image cannot migrate. Details in [prisma-database.md](./prisma-database.md#migrations). The reusable `_docker.yml` (called by `integration.yml` and `production.yml`) builds both targets without pushing and runs the `migrate` image twice against the job's Postgres, so an image that cannot build or migrate fails the PR instead of the deploy.
 
 ## 3. Dependency Management
 This template integrates with [Renovate Bot](https://docs.renovatebot.com/) to automatically scan and create Pull Requests for outdated npm dependencies, ensuring the project never rots over time.
@@ -42,14 +46,15 @@ If CI execution time exceeds 5 minutes, separate unit tests from coverage calcul
 ```yaml
 coverage:
   needs: unit-tests # Only runs if unit tests pass
-  uses: ./.github/workflows/_coverage.yml
+  uses: ./.github/workflows/_tests.yml
 ```
 
-### Optimization with `--onlyChanged`
-For huge Pull Requests, you can configure Jest to test only what changed:
+### Optimization with `--changed`
+For huge Pull Requests, you can make Vitest run only the tests affected by what changed:
 ```bash
-jest --onlyChanged
+npx vitest run --changed origin/develop
 ```
+The pre-commit hook already does this for staged files with `vitest related --run`.
 
 ### Node.js Matrix
 To ensure future stability across multiple Node versions:

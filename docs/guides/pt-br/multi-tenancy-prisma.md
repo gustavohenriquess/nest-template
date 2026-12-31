@@ -2,6 +2,9 @@
 
 Este guia explica como implementar filtros automáticos de dados baseados no usuário logado utilizando **Prisma Extensions** e **RequestContext** (baseado em `AsyncLocalStorage`).
 
+> [!NOTE]
+> **Planejado, não implementado.** O template traz o `RequestContext`, mas ainda não existe extensão Prisma nem cliente `this.prisma.safe`. Trate o código abaixo como receita.
+
 ## 1. O Conceito
 
 Para que o Prisma saiba quem é o usuário atual sem precisarmos passar o objeto `user` em todas as funções, utilizamos o `RequestContext`. Ele funciona como um armazenamento isolado por requisição HTTP.
@@ -14,15 +17,15 @@ Centraliza o acesso aos dados da requisição atual.
 ```typescript
 // Exemplo de uso em qualquer lugar do sistema
 const user = RequestContext.user;
-console.log(user.sub);
+logger.info({ userId: user?.sub }, 'Current user');
 ```
 
-### ContextMiddleware (`src/core/infrastructure/context/context.middleware.ts`)
-Middleware global que inicializa o ciclo de vida do contexto para cada nova requisição.
+### CorrelationIdMiddleware (`src/core/infrastructure/middleware/correlation-id.middleware.ts`)
+Middleware global que abre o contexto de cada nova requisição, já com o `correlationId` (o mesmo usado nos logs, nos traces e no envelope da resposta).
 
 ```typescript
 // Registrado automaticamente no AppModule
-consumer.apply(ContextMiddleware).forRoutes('*');
+consumer.apply(CorrelationIdMiddleware).forRoutes('*');
 ```
 
 ## 3. Integração com Autenticação
@@ -30,7 +33,7 @@ consumer.apply(ContextMiddleware).forRoutes('*');
 A alimentação do contexto acontece na `JwtStrategy`. Assim que o Passport valida o JWT, o usuário é injetado no `RequestContext`:
 
 ```typescript
-// src/core/auth/strategies/jwt.strategy.ts
+// src/auth/infrastructure/strategies/jwt.strategy.ts
 validate(payload: any) {
   const user = { ... };
   RequestContext.user = user; // Contexto alimentado aqui!

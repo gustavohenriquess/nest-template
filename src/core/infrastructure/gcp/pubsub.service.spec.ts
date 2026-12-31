@@ -1,36 +1,44 @@
+import type { Mock } from 'vitest';
+import { type PinoLogger } from 'nestjs-pino';
 import { PubSubService } from './pubsub.service';
 
-jest.mock('@google-cloud/pubsub', () => {
+vi.mock('@google-cloud/pubsub', () => {
   return {
-    PubSub: jest.fn().mockImplementation(() => ({
-      topic: jest.fn().mockReturnValue({
-        publishMessage: jest.fn(),
-      }),
-      createTopic: jest.fn(),
-      subscription: jest.fn().mockReturnValue({
-        on: jest.fn(),
-      }),
-    })),
+    PubSub: vi.fn(function () {
+      return {
+        topic: vi.fn().mockReturnValue({
+          publishMessage: vi.fn(),
+        }),
+        createTopic: vi.fn(),
+        getTopics: vi.fn(),
+        subscription: vi.fn().mockReturnValue({
+          on: vi.fn(),
+        }),
+      };
+    }),
   };
 });
+
+const mockLogger = {
+  setContext: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+} as unknown as PinoLogger;
 
 describe('PubSubService', () => {
   let service: PubSubService;
   let pubsubMock: {
-    topic: jest.Mock;
-    createTopic: jest.Mock;
-    subscription: jest.Mock;
+    topic: Mock;
+    createTopic: Mock;
+    getTopics: Mock;
+    subscription: Mock;
   };
   const projectId = 'test-project';
 
   beforeEach(() => {
-    service = new PubSubService(projectId);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    pubsubMock = (service as any).pubsub as {
-      topic: jest.Mock;
-      createTopic: jest.Mock;
-      subscription: jest.Mock;
-    };
+    service = new PubSubService(projectId, mockLogger);
+    pubsubMock = (service as unknown as { pubsub: typeof pubsubMock }).pubsub;
   });
 
   it('should be defined', () => {
@@ -43,7 +51,7 @@ describe('PubSubService', () => {
       const data = { foo: 'bar' };
       const messageId = 'msg-123';
       const topicMock = {
-        publishMessage: jest.fn().mockResolvedValue(messageId),
+        publishMessage: vi.fn().mockResolvedValue(messageId),
       };
       pubsubMock.topic.mockReturnValue(topicMock);
 
@@ -59,7 +67,7 @@ describe('PubSubService', () => {
     it('should throw error if publishing fails', async () => {
       const topicName = 'test-topic';
       const error = new Error('Publish failed');
-      const topicMock = { publishMessage: jest.fn().mockRejectedValue(error) };
+      const topicMock = { publishMessage: vi.fn().mockRejectedValue(error) };
       pubsubMock.topic.mockReturnValue(topicMock);
 
       await expect(service.publishMessage(topicName, {})).rejects.toThrow(
@@ -70,13 +78,56 @@ describe('PubSubService', () => {
     it('should throw handled string error if publishing fails', async () => {
       const topicName = 'test-topic';
       const topicMock = {
-        publishMessage: jest.fn().mockRejectedValue('String error'),
+        publishMessage: vi.fn().mockRejectedValue('String error'),
       };
       pubsubMock.topic.mockReturnValue(topicMock);
 
       await expect(service.publishMessage(topicName, {})).rejects.toBe(
         'String error',
       );
+    });
+  });
+
+  describe('checkConnection', () => {
+    it('should list one topic without publishing', async () => {
+      pubsubMock.getTopics.mockResolvedValue([[]]);
+
+      await service.checkConnection();
+
+      expect(pubsubMock.getTopics).toHaveBeenCalledWith({
+        pageSize: 1,
+        autoPaginate: false,
+      });
+      expect(pubsubMock.topic).not.toHaveBeenCalled();
+    });
+
+    it('should read the metadata of the given topic', async () => {
+      const getMetadata = vi.fn().mockResolvedValue([{}]);
+      pubsubMock.topic.mockReturnValue({ getMetadata });
+
+      await service.checkConnection('health-check-topic');
+
+      expect(pubsubMock.topic).toHaveBeenCalledWith('health-check-topic');
+      expect(getMetadata).toHaveBeenCalled();
+      expect(pubsubMock.getTopics).not.toHaveBeenCalled();
+    });
+
+    it('should reject when the given topic does not exist', async () => {
+      const notFound = new Error('5 NOT_FOUND: Topic not found');
+      pubsubMock.topic.mockReturnValue({
+        getMetadata: vi.fn().mockRejectedValue(notFound),
+      });
+
+      await expect(
+        service.checkConnection('health-check-topic'),
+      ).rejects.toThrow(notFound);
+    });
+
+    it('should throw if listing fails', async () => {
+      const error = new Error('Permission denied');
+      pubsubMock.getTopics.mockRejectedValue(error);
+
+      await expect(service.checkConnection()).rejects.toThrow(error);
     });
   });
 
@@ -111,9 +162,9 @@ describe('PubSubService', () => {
   describe('listenForMessages', () => {
     it('should set up listeners for messages', async () => {
       const subscriptionName = 'test-sub';
-      const handler = jest.fn();
+      const handler = vi.fn();
       const subscriptionMock = {
-        on: jest.fn(),
+        on: vi.fn(),
       };
       pubsubMock.subscription.mockReturnValue(subscriptionMock);
 
@@ -135,7 +186,7 @@ describe('PubSubService', () => {
           (call: unknown[]) => call[0] === 'message',
         ) as [string, (msg: unknown) => void]
       )[1];
-      const message = { id: 'msg-1', ack: jest.fn() };
+      const message = { id: 'msg-1', ack: vi.fn() };
       messageHandler(message);
       expect(handler).toHaveBeenCalledWith(message);
 
@@ -156,7 +207,7 @@ describe('PubSubService', () => {
         throw error;
       });
 
-      await service.listenForMessages(subscriptionName, jest.fn());
+      await service.listenForMessages(subscriptionName, vi.fn());
 
       expect(pubsubMock.subscription).toHaveBeenCalledWith(subscriptionName);
     });
@@ -168,7 +219,7 @@ describe('PubSubService', () => {
         throw 'String error setup failed';
       });
 
-      await service.listenForMessages(subscriptionName, jest.fn());
+      await service.listenForMessages(subscriptionName, vi.fn());
 
       expect(pubsubMock.subscription).toHaveBeenCalledWith(subscriptionName);
     });

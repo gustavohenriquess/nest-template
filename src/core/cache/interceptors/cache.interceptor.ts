@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CallHandler,
   ExecutionContext,
@@ -7,33 +8,39 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
-import { Observable, of } from 'rxjs';
-import { tap } from 'rxjs/operators';
-import { CacheService } from '../cache.service';
+import { from, lastValueFrom, Observable, of } from 'rxjs';
+import { mergeMap } from 'rxjs/operators';
+import { CacheService } from '@/core/cache/cache.service';
 import {
   CACHE_METADATA_KEY,
   CacheMetadata,
-} from '../decorators/cache.decorator';
+} from '@/core/cache/decorators/cache.decorator';
 import {
   INVALIDATE_CACHE_METADATA_KEY,
   InvalidateCacheMetadata,
-} from '../decorators/invalidate-cache.decorator';
+} from '@/core/cache/decorators/invalidate-cache.decorator';
 
 interface RequestWithCache extends Request {
   isCached?: boolean;
-  query: Record<string, any>;
-  params: Record<string, any>;
 }
 
-/* istanbul ignore next */
+// Cross-instance single-flight on a miss: one instance runs the handler under
+// lock:<key>, the others poll the key. Past the wait, or on a Redis error,
+// they go to the handler themselves (fail-open)
+const LOCK_TTL_MS = 5000;
+const LOCK_WAIT_MS = 3000;
+const LOCK_POLL_MS = 50;
+
 @Injectable()
 export class CacheInterceptor implements NestInterceptor {
-  /* istanbul ignore next */
   constructor(
     private reflector: Reflector,
     private cacheService: CacheService,
     private configService: ConfigService,
   ) {}
+
+  // In-process single-flight: concurrent misses on the same key share one run
+  private readonly inFlight = new Map<string, Promise<unknown>>();
 
   async intercept(
     context: ExecutionContext,
@@ -59,22 +66,47 @@ export class CacheInterceptor implements NestInterceptor {
     >(INVALIDATE_CACHE_METADATA_KEY, handler);
 
     if (invalidateMetadata) {
+      // Invalidate before responding, so a read right after the write
+      // cannot get the stale cached response
+      const namespaces = invalidateMetadata.keys?.length
+        ? invalidateMetadata.keys
+        : [controller.name];
       return next.handle().pipe(
-        tap(() => {
-          void (async () => {
-            const namespace = invalidateMetadata.key || controller.name;
-            await this.cacheService.incrementNamespaceVersion(namespace);
-          })();
+        mergeMap(async (response: unknown) => {
+          await Promise.all(
+            namespaces.map((namespace) =>
+              this.cacheService.incrementNamespaceVersion(namespace),
+            ),
+          );
+          return response;
         }),
       );
     }
 
-    if (cacheMetadata) {
+    // Opt-in via @Cache() and only for HTTP GET. The key is global (method,
+    // path and sorted query, never the user): cache only routes whose
+    // response is the same for every caller
+    const req =
+      context.getType() === 'http'
+        ? context.switchToHttp().getRequest<RequestWithCache>()
+        : undefined;
+    if (cacheMetadata && req?.method === 'GET') {
       const namespace = cacheMetadata.key || controller.name;
       const version = await this.cacheService.getNamespaceVersion(namespace);
-      const req = context.switchToHttp().getRequest<RequestWithCache>();
-      const filters = JSON.stringify({ query: req.query, params: req.params });
-      const key = `${namespace}:v${version}:${handler.name}:${filters}`;
+      // Unknown version: skip the cache (no read, write or lock), since the
+      // v0 key could serve data from before an @InvalidateCache
+      if (version === null) {
+        return next.handle();
+      }
+      const query = JSON.stringify(
+        Object.keys(req.query)
+          .sort()
+          .map((name) => [name, req.query[name]]),
+      );
+      // Hashed like the throttler keys: the raw query (a search by e-mail)
+      // would show in MONITOR, SLOWLOG, SCAN and the ioredis spans
+      const queryHash = createHash('sha256').update(query).digest('hex');
+      const key = `${namespace}:v${version}:GET ${req.path}:${queryHash}`;
 
       const defaultTtl =
         this.configService.get<number>('CACHE_DEFAULT_TTL') ?? 60;
@@ -86,15 +118,54 @@ export class CacheInterceptor implements NestInterceptor {
         return of(cachedResponse);
       }
 
-      return next.handle().pipe(
-        tap((response: unknown) => {
-          void (async () => {
-            await this.cacheService.set(key, response, ttl);
-          })();
-        }),
-      );
+      let pending = this.inFlight.get(key);
+      if (!pending) {
+        pending = this.load(key, ttl, next);
+        this.inFlight.set(key, pending);
+      }
+      return from(pending);
     }
 
     return next.handle();
+  }
+
+  // Runs the handler once per key across instances and stores the response.
+  // A failure reaches every waiting caller, is not cached, and the next
+  // request tries again
+  private async load(
+    key: string,
+    ttl: number,
+    next: CallHandler,
+  ): Promise<unknown> {
+    const lockKey = `lock:${key}`;
+    try {
+      const token = await this.cacheService.acquireLock(lockKey, LOCK_TTL_MS);
+      if (token === false) {
+        const cached = await this.cacheService.waitFor(
+          key,
+          LOCK_WAIT_MS,
+          LOCK_POLL_MS,
+        );
+        if (cached !== null) return cached;
+      }
+      const release = async () => {
+        if (token) await this.cacheService.releaseLock(lockKey, token);
+      };
+
+      let response: unknown;
+      try {
+        response = await lastValueFrom(next.handle());
+      } catch (error) {
+        void release();
+        throw error;
+      }
+      // Not awaited: storing the response must not delay it. The lock is
+      // released after the write, so waiting instances find the value.
+      // CacheService catches and logs its own errors
+      void this.cacheService.set(key, response, ttl).then(release);
+      return response;
+    } finally {
+      this.inFlight.delete(key);
+    }
   }
 }

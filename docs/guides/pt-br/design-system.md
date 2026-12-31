@@ -11,21 +11,23 @@ Em vez de stack traces brutos ou estruturas de erro variáveis, a API **sempre**
 
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "APP-400",
-    "message": "Validation failed",
-    "details": ["email is invalid", "age must be positive"]
-  },
   "meta": {
-    "timestamp": "2026-04-22T12:00:00Z",
-    "path": "/v1/users",
-    "correlationId": "req-1234-abcd"
+    "timestamp": "2026-04-22T12:00:00.000Z",
+    "path": "/api/v1/users",
+    "statusCode": 400,
+    "correlationId": "req-1234-abcd",
+    "filters": {}
+  },
+  "error": {
+    "statusCode": 400,
+    "code": "APP-002",
+    "message": "Validation failed",
+    "details": { "email": ["Invalid email address"] }
   }
 }
 ```
 **Benefícios:**
-- O frontend pode simplesmente checar `success === false`.
+- O frontend checa a chave `error` (ou o status HTTP); não existe flag `success`.
 - O `correlationId` mapeia diretamente para os seus logs do OpenTelemetry e Pino, tornando o debug uma tarefa fácil.
 
 ## 2. Respostas de Sucesso Padronizadas
@@ -34,19 +36,23 @@ Da mesma forma, as respostas bem-sucedidas são envelopadas usando o `TransformR
 
 ```json
 {
-  "success": true,
-  "data": {
-    "id": 1,
-    "name": "John Doe"
-  },
   "meta": {
-    "timestamp": "2026-04-22T12:00:00Z"
+    "timestamp": "2026-04-22T12:00:00.000Z",
+    "path": "/api/v1/users/0b4f...",
+    "statusCode": 200,
+    "correlationId": "req-1234-abcd",
+    "filters": {},
+    "cached": false
+  },
+  "data": {
+    "id": "0b4f...",
+    "name": "John Doe"
   }
 }
 ```
 
-*Nota: Para listas, usamos o `PaginatedResponseDto` que substitui `data` por um array e enriquece o `meta` com os detalhes de paginação.*
+*Nota: Para listas, o `PaginatedResponseDto` torna `data` um array e adiciona `meta.pagination` e `meta.count`.*
 
 ## 3. Erros de Domínio
 
-Nós evitamos lançar `new Error()` brutos dentro das nossas camadas de aplicação. Em vez disso, usamos o `DomainError` localizado em `src/core/errors/domain.error.ts`. Isso permite que você anexe códigos de App padronizados (ex: `APP-404`) que o filtro global consegue traduzir graciosamente para status codes HTTP.
+Nós evitamos lançar `new Error()` brutos dentro das nossas camadas de aplicação. Em vez disso, usamos o `DomainError` localizado em `src/core/errors/domain.error.ts`. Isso permite que você anexe códigos de App padronizados de `src/core/errors/error-codes.ts` (ex: `APP-200` para não encontrado) que o filtro global consegue traduzir graciosamente para status codes HTTP.

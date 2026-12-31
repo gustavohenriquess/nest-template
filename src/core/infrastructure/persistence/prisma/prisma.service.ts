@@ -1,34 +1,64 @@
-import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { type PinoLogger } from 'nestjs-pino';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { IPrismaService } from './prisma-service.interface';
+
+/** Limits of the pg pool behind the Prisma adapter, from the env schema. */
+export interface DatabasePoolOptions {
+  max: number;
+  // Wait for a free connection (or to open one); 0 would wait forever
+  connectionTimeoutMs: number;
+  idleTimeoutMs: number;
+  // Postgres cancels a statement running longer than this
+  statementTimeoutMs: number;
+}
+
+// The client gives up a little after the server-side statement_timeout, so a
+// server that stops answering (network partition) cannot hang a query either
+const QUERY_TIMEOUT_MARGIN_MS = 1000;
 
 export class PrismaService
   extends PrismaClient
-  implements IPrismaService, OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnModuleDestroy
 {
-  private readonly logger = new Logger(PrismaService.name);
   private readonly pool: Pool;
 
-  constructor(databaseUrl: string) {
-    const pool = new Pool({ connectionString: databaseUrl });
+  // Built by a factory provider, so the logger comes from the factory
+  constructor(
+    databaseUrl: string,
+    private readonly logger: PinoLogger,
+    poolOptions: DatabasePoolOptions,
+  ) {
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      max: poolOptions.max,
+      connectionTimeoutMillis: poolOptions.connectionTimeoutMs,
+      idleTimeoutMillis: poolOptions.idleTimeoutMs,
+      statement_timeout: poolOptions.statementTimeoutMs,
+      query_timeout: poolOptions.statementTimeoutMs + QUERY_TIMEOUT_MARGIN_MS,
+    });
     const adapter = new PrismaPg(pool);
 
-    super({ adapter });
+    // The default format puts the calling source lines, absolute paths and
+    // (on validation errors) the query arguments in error.message, which
+    // reaches the logs and the span exception events
+    super({ adapter, errorFormat: 'minimal' });
 
     this.pool = pool;
-    this.logger.log(
-      `PrismaService initialized for database URL: ${this.maskUrl(databaseUrl)}`,
+    this.logger.setContext(PrismaService.name);
+    this.logger.info(
+      { databaseUrl: this.maskUrl(databaseUrl), pool: poolOptions },
+      'PrismaService initialized',
     );
   }
 
   async connect() {
     try {
       await this.$connect();
-      this.logger.log('Prisma connected to database');
+      this.logger.info('Prisma connected to database');
     } catch (error) {
-      this.logger.error('Error connecting to database:', error);
+      this.logger.error({ err: error }, 'Error connecting to database');
       throw error;
     }
   }
@@ -37,9 +67,9 @@ export class PrismaService
     try {
       await this.$disconnect();
       await this.pool.end();
-      this.logger.log('Prisma disconnected from database');
+      this.logger.info('Prisma disconnected from database');
     } catch (error) {
-      this.logger.error('Error disconnecting from database:', error);
+      this.logger.error({ err: error }, 'Error disconnecting from database');
     }
   }
 

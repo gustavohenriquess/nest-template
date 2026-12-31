@@ -1,26 +1,31 @@
-import { Controller, Get } from '@nestjs/common';
-import { Public } from '../../../core/auth/decorators/public.decorator';
+import { Controller, Get, Inject } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { SkipThrottle } from '@nestjs/throttler';
+import { ApiKey } from '@/core/auth/decorators/api-key.decorator';
+import { Public } from '@/core/auth/decorators/public.decorator';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiExtraModels,
-  ApiBearerAuth,
 } from '@nestjs/swagger';
 import {
   HealthCheckService,
   HealthCheck,
-  MemoryHealthIndicator,
+  type HealthCheckResult,
 } from '@nestjs/terminus';
-import { HealthIntegrationsService } from '../../application/services/health-integrations.service';
+import {
+  HEALTH_INTEGRATIONS,
+  type HealthIntegrations,
+} from '@/health/application/ports/health-integrations.port';
+import { MemoryHealthIndicator } from '@/health/infrastructure/indicators/memory.health-indicator';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
-import { Cache } from '@/core/cache/decorators/cache.decorator';
-import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decorator';
 
-/* istanbul ignore next */
 @ApiTags('Health')
 @ApiExtraModels(BaseResponseDto, ErrorResponseDto)
+// Named throttlers must be skipped explicitly: a bare @SkipThrottle() only skips 'default'
+@SkipThrottle({ global: true, authenticated: true })
 @Controller({
   path: 'health',
   version: '1',
@@ -28,22 +33,29 @@ import { InvalidateCache } from '@/core/cache/decorators/invalidate-cache.decora
 export class HealthController {
   private readonly health: HealthCheckService;
   private readonly memory: MemoryHealthIndicator;
-  private readonly integrations: HealthIntegrationsService;
+  private readonly integrations: HealthIntegrations;
+  private readonly heapLimitBytes: number;
+  private readonly rssLimitBytes: number;
 
   constructor(
     health: HealthCheckService,
     memory: MemoryHealthIndicator,
-    integrations: HealthIntegrationsService,
+    @Inject(HEALTH_INTEGRATIONS) integrations: HealthIntegrations,
+    configService: ConfigService,
   ) {
     this.health = health;
     this.memory = memory;
     this.integrations = integrations;
+    const MB = 1024 * 1024;
+    this.heapLimitBytes =
+      (configService.get<number>('HEALTH_MEMORY_HEAP_MB') ?? 512) * MB;
+    this.rssLimitBytes =
+      (configService.get<number>('HEALTH_MEMORY_RSS_MB') ?? 1024) * MB;
   }
 
   @Public()
   @Get()
-  @Cache()
-  @HealthCheck()
+  @HealthCheck({ swaggerDocumentation: false })
   @ApiOperation({ summary: 'Check basic system health' })
   @ApiResponse({
     status: 200,
@@ -56,18 +68,16 @@ export class HealthController {
     type: ErrorResponseDto,
   })
   @ResponseMeta({ module: 'health', severity: 'low' })
-  handle() {
+  checkHealth(): Promise<HealthCheckResult> {
     return this.health.check([
-      () => this.memory.checkHeap('memory_heap', 8000 * 1024 * 1024),
-      () => this.memory.checkRSS('memory_rss', 8000 * 1024 * 1024),
+      () => this.memory.checkHeap('memory_heap', this.heapLimitBytes),
+      () => this.memory.checkRSS('memory_rss', this.rssLimitBytes),
     ]);
   }
 
-  @Public()
-  @Cache()
+  @ApiKey('HEALTH_API_KEY')
   @Get('integrations')
-  @HealthCheck()
-  @ApiBearerAuth()
+  @HealthCheck({ swaggerDocumentation: false })
   @ApiOperation({
     summary: 'Check health of all integrations (DB, GCP, etc.)',
   })
@@ -81,15 +91,9 @@ export class HealthController {
     description: 'One or more integrations are unhealthy',
     type: ErrorResponseDto,
   })
+  @ApiResponse({ status: 401, description: 'Invalid or missing API key' })
   @ResponseMeta({ module: 'health', severity: 'high' })
-  async handleIntegrations() {
+  async checkIntegrations(): Promise<HealthCheckResult> {
     return this.health.check(this.integrations.getIndicators());
-  }
-
-  @Public()
-  @Get('cleancache')
-  @InvalidateCache()
-  handleCache() {
-    return { ok: true };
   }
 }

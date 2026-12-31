@@ -1,14 +1,15 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, VersioningType } from '@nestjs/common';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { type INestApplication } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
-import { MemoryHealthIndicator } from '@nestjs/terminus';
+import { MemoryHealthIndicator } from '@/health/infrastructure/indicators/memory.health-indicator';
 import { AppModule } from '@/app.module';
 import { BigQueryService } from '@/core/infrastructure/gcp/bigquery.service';
 import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
+import { configureApp } from '@/core/bootstrap/configure-app';
 
 export class E2EHelper {
-  private app: INestApplication;
+  private app!: INestApplication;
 
   async bootstrap() {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -17,29 +18,28 @@ export class E2EHelper {
       // Overriding GCP services with mocks to avoid real connections in E2E
       .overrideProvider(MemoryHealthIndicator)
       .useValue({
-        checkHeap: jest
-          .fn()
-          .mockResolvedValue({ memory_heap: { status: 'up' } }),
-        checkRSS: jest.fn().mockResolvedValue({ memory_rss: { status: 'up' } }),
+        checkHeap: vi.fn().mockResolvedValue({ memory_heap: { status: 'up' } }),
+        checkRSS: vi.fn().mockResolvedValue({ memory_rss: { status: 'up' } }),
       })
       .overrideProvider(BigQueryService)
       .useValue({
-        query: jest.fn().mockResolvedValue([]),
-        createDataset: jest.fn().mockResolvedValue({}),
-        insertRows: jest.fn().mockResolvedValue({}),
+        query: vi.fn().mockResolvedValue([]),
+        createDataset: vi.fn().mockResolvedValue({}),
+        insertRows: vi.fn().mockResolvedValue({}),
       })
       .overrideProvider(PubSubService)
       .useValue({
-        publishMessage: jest.fn().mockResolvedValue('msg-id'),
-        createTopic: jest.fn().mockResolvedValue({}),
-        listenForMessages: jest.fn().mockResolvedValue({}),
+        publishMessage: vi.fn().mockResolvedValue('msg-id'),
+        checkConnection: vi.fn().mockResolvedValue(undefined),
+        createTopic: vi.fn().mockResolvedValue({}),
+        listenForMessages: vi.fn().mockResolvedValue({}),
       })
       .overrideProvider(StorageService)
       .useValue({
-        listBuckets: jest.fn().mockResolvedValue([]),
-        uploadFile: jest.fn().mockResolvedValue({}),
-        downloadFile: jest.fn().mockResolvedValue(Buffer.from('')),
-        deleteFile: jest.fn().mockResolvedValue({}),
+        listBuckets: vi.fn().mockResolvedValue([]),
+        uploadFile: vi.fn().mockResolvedValue({}),
+        downloadFile: vi.fn().mockResolvedValue(Buffer.from('')),
+        deleteFile: vi.fn().mockResolvedValue({}),
       })
 
       .compile();
@@ -49,14 +49,9 @@ export class E2EHelper {
     // Silence logger or use a simple one for E2E
     this.app.useLogger(this.app.get(Logger));
 
-    this.app.setGlobalPrefix('api');
+    configureApp(this.app);
 
-    this.app.enableVersioning({
-      type: VersioningType.URI,
-      defaultVersion: '1',
-    });
-
-    await this.app.init();
+    await this.app.listen(0, '127.0.0.1');
     return this.app;
   }
 
