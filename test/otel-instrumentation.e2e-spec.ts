@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import * as argon2 from 'argon2';
-import { SpanKind } from '@opentelemetry/api';
+import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   InMemorySpanExporter,
@@ -233,4 +233,26 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
       expect(root[0].attributes['correlation.id']).toBe(correlationId);
     },
   );
+  // Errors are measured on the SERVER span: the Nest spans record every
+  // exception as ERROR, an expected 401 or 404 included, so dashboards and
+  // alerts must not count span status below the root
+  it('marks a 4xx SERVER span UNSET even when the Nest span is ERROR', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/users')
+      .expect(401);
+
+    const spans = exporter.getFinishedSpans();
+    const server = spans.find((span) => span.kind === SpanKind.SERVER);
+    const nest = spans.find(
+      (span) =>
+        span.instrumentationScope.name.endsWith(
+          'instrumentation-nestjs-core',
+        ) && span.name === 'UsersController.findAll',
+    );
+
+    expect(server?.status.code).toBe(SpanStatusCode.UNSET);
+    expect(server?.attributes['http.response.status_code']).toBe(401);
+    expect(server?.attributes['error.type']).toBeUndefined();
+    expect(nest?.status.code).toBe(SpanStatusCode.ERROR);
+  });
 });
