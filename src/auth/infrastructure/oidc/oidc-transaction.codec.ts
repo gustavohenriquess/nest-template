@@ -8,6 +8,8 @@ const AUDIENCE = 'oidc-transaction';
 
 /** What the callback needs from its authorize request. */
 export interface OidcTransaction {
+  /** Consumed on the callback, so a replayed state is refused. */
+  jti: string;
   provider: OidcProviderKey;
   state: string;
   nonce: string;
@@ -56,13 +58,13 @@ export class OidcTransactionCodec {
   open(token: string | undefined): OidcTransaction | null {
     if (!token) return null;
     try {
-      const { provider, state, nonce, codeVerifier, redirectPath } =
+      const { jti, provider, state, nonce, codeVerifier, redirectPath } =
         this.jwtService.verify<OidcTransaction>(token, {
           secret: this.secret,
           algorithms: ['HS256'],
           audience: AUDIENCE,
         });
-      return { provider, state, nonce, codeVerifier, redirectPath };
+      return { jti, provider, state, nonce, codeVerifier, redirectPath };
     } catch {
       return null;
     }

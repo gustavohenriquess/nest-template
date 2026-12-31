@@ -17,6 +17,7 @@ describe('OidcTransactionCodec', () => {
   });
   const codec = new OidcTransactionCodec(jwtService, config);
   const transaction = {
+    jti: 'tx-1',
     provider: 'google' as const,
     state: 'state',
     nonce: 'nonce',

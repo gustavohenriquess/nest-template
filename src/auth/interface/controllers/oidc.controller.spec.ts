@@ -18,6 +18,7 @@ import type {
 import { OidcController } from './oidc.controller';
 
 const transaction: OidcTransaction = {
+  jti: 'tx-1',
   provider: 'google',
   state: 'state-1',
   nonce: 'nonce-1',
@@ -147,8 +148,10 @@ describe('OidcController', () => {
 
     it.each([
       ['an absolute URL', 'https://evil.test'],
+      // Express decodes the query once: %2F%2F and /%5C arrive as these two
       ['a protocol-relative URL', '//evil.test'],
       ['a backslash path', '/\\evil.test'],
+      ['a doubly encoded protocol-relative URL', '%2F%2Fevil.test'],
       ['a path with spaces', '/a b'],
       ['a relative path without slash', 'painel'],
       ['a non-string', ['/a', '/b']],
@@ -266,6 +269,20 @@ describe('OidcController', () => {
         'https://app.test/welcome/painel',
       );
     });
+
+    it.each(['/%2F%2Fevil.test', '/%5Cevil.test'])(
+      'should keep the encoded redirect %s on the front end host',
+      async (redirectPath) => {
+        const res = responseMock();
+        codec.open.mockReturnValue({ ...transaction, redirectPath });
+
+        await controller.callback('google', {}, requestMock(), res);
+
+        const [, location] = res.redirect.mock.calls[0];
+        expect(new URL(location).host).toBe('app.test');
+        expect(location).toBe(`https://app.test/welcome${redirectPath}`);
+      },
+    );
 
     it('should pass no transaction when the cookie is missing, and no metadata it lacks', async () => {
       codec.open.mockReturnValue(null);

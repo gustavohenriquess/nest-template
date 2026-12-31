@@ -21,6 +21,7 @@ const authorizationCodeGrant = client.authorizationCodeGrant as Mock;
 const values: Record<string, unknown> = {
   OIDC_CALLBACK_BASE_URL: 'https://api.example.test/',
   OIDC_HTTP_TIMEOUT_MS: 4500,
+  OIDC_TRANSACTION_TTL: 600_000,
   OIDC_GOOGLE_CLIENT_ID: 'google-client',
   OIDC_GOOGLE_CLIENT_SECRET: 'google-secret',
 };
@@ -37,13 +38,15 @@ const reasonOf = async (promise: Promise<unknown>) =>
 
 describe('OidcClientService', () => {
   let service: OidcClientService;
+  const store = { acquireLock: vi.fn(), releaseLock: vi.fn() };
   const configuration = { serverMetadata: () => ({}) };
 
   beforeEach(() => {
     vi.clearAllMocks();
     discovery.mockResolvedValue(configuration);
     buildAuthorizationUrl.mockReturnValue(new URL('https://idp/authorize'));
-    service = new OidcClientService(config);
+    store.acquireLock.mockResolvedValue('token');
+    service = new OidcClientService(config, store);
   });
 
   describe('authorize', () => {
@@ -52,6 +55,7 @@ describe('OidcClientService', () => {
       await service.authorize('google', null);
 
       expect(url.href).toBe('https://idp/authorize');
+      expect(transaction.jti).toMatch(/^[0-9a-f-]{36}$/);
       expect(transaction).toMatchObject({
         provider: 'google',
         redirectPath: '/painel',
@@ -92,6 +96,7 @@ describe('OidcClientService', () => {
 
   describe('verify', () => {
     const transaction: OidcTransaction = {
+      jti: 'tx-1',
       provider: 'google',
       state: 'state-1',
       nonce: 'nonce-1',
@@ -118,6 +123,48 @@ describe('OidcClientService', () => {
       );
       expect(authorizationCodeGrant).not.toHaveBeenCalled();
     });
+
+    it('should consume the transaction once, for its lifetime, before the exchange', async () => {
+      authorizationCodeGrant.mockResolvedValue({
+        claims: () => ({ sub: 's' }),
+      });
+
+      await service.verify('google', params, transaction);
+
+      expect(store.acquireLock).toHaveBeenCalledWith('oidc:tx:tx-1', 600_000);
+    });
+
+    it('should refuse a transaction already consumed (replayed state)', async () => {
+      store.acquireLock.mockResolvedValue(false);
+
+      expect(
+        await reasonOf(service.verify('google', params, transaction)),
+      ).toBe('invalid_state');
+      expect(authorizationCodeGrant).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'Redis is off or failed',
+        () =>
+          new OidcClientService(config, {
+            ...store,
+            acquireLock: vi.fn().mockResolvedValue(null),
+          }),
+      ],
+      ['there is no store', () => new OidcClientService(config)],
+    ])(
+      'should go on when %s: the code and PKCE stay single use',
+      async (_case, build) => {
+        authorizationCodeGrant.mockResolvedValue({
+          claims: () => ({ sub: 's' }),
+        });
+
+        await expect(
+          build().verify('google', params, transaction),
+        ).resolves.toMatchObject({ subject: 's' });
+      },
+    );
 
     it('should exchange the code with the verifier and check state and nonce', async () => {
       authorizationCodeGrant.mockResolvedValue({

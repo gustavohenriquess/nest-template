@@ -10,11 +10,13 @@ import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 
 // ConfigModule reads process.env when AppModule is imported, hence hoisted.
 // Every provider is on; their endpoints are served by the fake below, so the
-// suite never leaves the machine
+// suite never leaves the machine. The cache (the disposable redis-test service
+// from test/.env.e2e) records each used state
 const keys = vi.hoisted(() => {
   const crypto = process.getBuiltinModule('node:crypto');
   const apple = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   Object.assign(process.env, {
+    CACHE_ENABLED: 'true',
     OIDC_GOOGLE_ENABLED: 'true',
     OIDC_GOOGLE_WORKSPACE_ENABLED: 'true',
     OIDC_APPLE_ENABLED: 'true',
@@ -378,12 +380,13 @@ describe('Social login via OIDC (e2e)', () => {
 
   it('should refuse a callback without the transaction cookie, of another flow, or replayed', async () => {
     const flow = await authorize('google');
-    const code = flow.issue({
+    const claims = {
       iss: 'https://accounts.google.com',
       sub: 'x',
       email: `x${EMAIL_DOMAIN}`,
       email_verified: true,
-    });
+    };
+    const code = flow.issue(claims);
 
     const noCookie = await http()
       .get('/api/v1/auth/oidc/google/callback')
@@ -421,13 +424,16 @@ describe('Social login via OIDC (e2e)', () => {
       .set('Cookie', flow.cookie)
       .expect(302);
     expect(first.headers.location).toBe(SUCCESS);
-    // The provider refuses a used code
+    // The state is used once: replaying the cookie fails before the code is
+    // exchanged, even with a fresh code the provider would accept
+    const tokenCalls = tokenRequests.length;
     const replay = await http()
       .get('/api/v1/auth/oidc/google/callback')
-      .query({ code, state: flow.state })
+      .query({ code: flow.issue(claims), state: flow.state })
       .set('Cookie', flow.cookie)
       .expect(302);
-    expect(errorOf(replay)).toBe('invalid_token');
+    expect(errorOf(replay)).toBe('invalid_state');
+    expect(tokenRequests).toHaveLength(tokenCalls);
   });
 
   it('should refuse an ID token with another nonce, issuer or audience', async () => {
@@ -469,6 +475,25 @@ describe('Social login via OIDC (e2e)', () => {
         'google',
         `?redirect=${encodeURIComponent(redirect)}`,
       );
+      const code = flow.issue({
+        iss: 'https://accounts.google.com',
+        sub: 'google-redirect',
+        email: `redirect${EMAIL_DOMAIN}`,
+        email_verified: true,
+      });
+      const res = await http()
+        .get('/api/v1/auth/oidc/google/callback')
+        .query({ code, state: flow.state })
+        .set('Cookie', flow.cookie)
+        .expect(302);
+      expect(res.headers.location).toBe(SUCCESS);
+    }
+  });
+
+  it('should ignore a percent-encoded redirect that leaves the front end', async () => {
+    // Raw on the wire: Express decodes them to //evil.test and /\\evil.test
+    for (const redirect of ['%2F%2Fevil.test', '/%5Cevil.test']) {
+      const flow = await authorize('google', `?redirect=${redirect}`);
       const code = flow.issue({
         iss: 'https://accounts.google.com',
         sub: 'google-redirect',
@@ -679,6 +704,32 @@ describe('Social login via OIDC (e2e)', () => {
           },
         }),
       ).toBe(0);
+    });
+
+    // Pre-account hijacking: the attacker signs up through Entra with the
+    // victim's e-mail, which Entra does not prove. The victim's later Google
+    // login, with that e-mail verified, must not land in that account
+    it('should not link a verified login to an account created by Entra alone', async () => {
+      const email = `victim2${EMAIL_DOMAIN}`;
+      expect(
+        (await login({ sub: 's', oid: 'attacker-2', email })).headers.location,
+      ).toBe(SUCCESS);
+      const planted = await prisma.user.findUniqueOrThrow({ where: { email } });
+
+      const res = await googleLogin({
+        sub: 'google-victim',
+        email,
+        email_verified: true,
+      });
+
+      expect(errorOf(res)).toBe('account_not_found');
+      expect(cookieValue(res, 'accessToken')).toBeUndefined();
+      expect(
+        await prisma.externalIdentity.findMany({
+          where: { userId: planted.id },
+          select: { provider: true },
+        }),
+      ).toEqual([{ provider: 'microsoft' }]);
     });
   });
 });

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AuthorizationResponseError,
@@ -22,6 +23,10 @@ import {
   oidcProviderSettings,
 } from '@/auth/infrastructure/oidc/oidc-providers';
 import type { OidcTransaction } from '@/auth/infrastructure/oidc/oidc-transaction.codec';
+import {
+  DISTRIBUTED_LOCK,
+  type DistributedLock,
+} from '@/core/interfaces/distributed-lock.interface';
 
 const UNAVAILABLE_CODES = new Set(['OAUTH_TIMEOUT', 'OAUTH_ABORT']);
 
@@ -50,7 +55,12 @@ export class OidcClientService {
     Promise<Configuration>
   >();
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional()
+    @Inject(DISTRIBUTED_LOCK)
+    private readonly store?: DistributedLock,
+  ) {}
 
   async authorize(
     provider: OidcProviderKey,
@@ -59,6 +69,7 @@ export class OidcClientService {
     const settings = oidcProviderSettings(provider, this.configService);
     const configuration = await this.configuration(provider, settings);
     const transaction: OidcTransaction = {
+      jti: randomUUID(),
       provider,
       state: randomState(),
       nonce: randomNonce(),
@@ -90,6 +101,7 @@ export class OidcClientService {
     ) {
       throw new OidcLoginError('invalid_state');
     }
+    await this.consume(transaction);
     const settings = oidcProviderSettings(provider, this.configService);
     const configuration = await this.configuration(provider, settings);
     const currentUrl = this.callbackUrl(provider);
@@ -104,6 +116,20 @@ export class OidcClientService {
     });
     // idTokenExpected: the grant fails without a valid ID token
     return settings.identify(tokens.claims()!, params);
+  }
+
+  // Single use: SET NX PX in Redis for as long as the transaction lives, so a
+  // replayed state is refused. shortcut: without Redis (CACHE_ENABLED=false)
+  // or when it fails nothing is recorded, and only the single-use code and
+  // the PKCE verifier stop a replay; turn the cache on to close it
+  private async consume(transaction: OidcTransaction): Promise<void> {
+    const consumed = await this.store?.acquireLock(
+      `oidc:tx:${transaction.jti}`,
+      this.configService.getOrThrow<number>('OIDC_TRANSACTION_TTL'),
+    );
+    if (consumed === false) {
+      throw new OidcLoginError('invalid_state');
+    }
   }
 
   // Built from OIDC_CALLBACK_BASE_URL, not the request: behind a proxy the
