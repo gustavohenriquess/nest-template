@@ -120,4 +120,44 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
     expect(server?.attributes['url.query']).toBe('search=REDACTED');
     expect(exported(spans)).not.toMatch(/admin(@|%40)admin\.com/);
   });
+
+  // Debt 142: the default errorFormat put the calling source lines and
+  // absolute paths in exception.message of the span and in the error log
+  it('keeps Prisma source lines and paths out of spans and logs', async () => {
+    const { PinoLogger } = await import('nestjs-pino');
+    const logError = vi.spyOn(PinoLogger.prototype, 'error');
+    // A column missing in the database (P2022) on the login lookup
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE auth.users RENAME COLUMN name TO name_otel_e2e',
+    );
+    try {
+      await request(app.getHttpServer() as never)
+        .post('/api/v1/auth/login')
+        .send({ email: 'otel-p2022@example.com', password: 'Whatever123!' })
+        .expect(500);
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE auth.users RENAME COLUMN name_otel_e2e TO name',
+      );
+    }
+
+    // exception.stacktrace keeps the paths, as any stack does; the message
+    // is what the audit found carrying the source lines
+    const messages = [
+      ...exporter
+        .getFinishedSpans()
+        .flatMap((span) => span.events)
+        .filter((event) => event.name === 'exception')
+        .map((event) => String(event.attributes?.['exception.message'])),
+      ...logError.mock.calls.map(
+        ([obj]) => (obj as { err?: Error }).err?.message,
+      ),
+    ];
+    expect(messages.length).toBeGreaterThan(1);
+    for (const message of messages) {
+      expect(message).toContain('The column `users.name` does not exist');
+      expect(message).not.toMatch(/invocation in|\.js:\d+|\.ts:\d+|→/);
+    }
+    logError.mockRestore();
+  });
 });
