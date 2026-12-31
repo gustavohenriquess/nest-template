@@ -1,3 +1,4 @@
+import { ServerResponse } from 'node:http';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
@@ -10,7 +11,10 @@ import {
   type Span,
 } from '@opentelemetry/sdk-trace';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
+import {
+  HttpInstrumentation,
+  type HttpCustomAttributeFunction,
+} from '@opentelemetry/instrumentation-http';
 import {
   ExpressInstrumentation,
   ExpressLayerType,
@@ -77,11 +81,28 @@ export class QueryRedactionSpanProcessor implements SpanProcessor {
   async forceFlush(): Promise<void> {}
 }
 
+/**
+ * A client that drops the connection before the response ends still closes the
+ * SERVER span, with the default 200 status code and UNSET. Flags it so a stalled,
+ * abandoned request does not pass for a success. Client spans get an
+ * IncomingMessage here and are left alone.
+ */
+export const markAbortedRequest: HttpCustomAttributeFunction = (
+  span,
+  _request,
+  response,
+) => {
+  if (response instanceof ServerResponse && !response.writableFinished) {
+    span.setAttribute('http.request.aborted', true);
+  }
+};
+
 export const createInstrumentations = () => [
   // An ignored request also suppresses the Express, Nest and Prisma spans
   // under it: a health probe made 14 spans
   new HttpInstrumentation({
     ignoreIncomingRequestHook: (req) => isHealthProbe(req.url),
+    applyCustomAttributesOnSpan: markAbortedRequest,
   }),
   // One span per middleware (cors, compression, parsers...) was more than half
   // of all spans; the request handler spans keep http.route
