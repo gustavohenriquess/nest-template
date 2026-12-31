@@ -9,6 +9,62 @@ const booleanFromEnv = () =>
     }, z.boolean())
     .default(false);
 
+// Login method flags accept only true or false (any case); unset or empty is
+// the default. A typo must fail the boot, not switch a login off silently
+const strictBooleanFromEnv = (defaultValue: boolean) =>
+  z
+    .preprocess(
+      (val) =>
+        typeof val === 'string' ? val.trim().toLowerCase() || undefined : val,
+      z.enum(['true', 'false']).optional(),
+    )
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true',
+    );
+
+// An empty value (KEY= in .env) counts as unset
+const optionalUrlFromEnv = () =>
+  z.preprocess((val) => (val === '' ? undefined : val), z.url().optional());
+
+// 'a.com, B.com' -> ['a.com', 'b.com']; unset -> []
+const lowerCaseListFromEnv = () =>
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? '')
+        .split(',')
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean),
+    );
+
+// Variables each social login needs when its flag is on
+const OIDC_REQUIRED_ENV = {
+  OIDC_GOOGLE_ENABLED: ['OIDC_GOOGLE_CLIENT_ID', 'OIDC_GOOGLE_CLIENT_SECRET'],
+  OIDC_GOOGLE_WORKSPACE_ENABLED: [
+    'OIDC_GOOGLE_WORKSPACE_CLIENT_ID',
+    'OIDC_GOOGLE_WORKSPACE_CLIENT_SECRET',
+    'OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS',
+  ],
+  OIDC_APPLE_ENABLED: [
+    'OIDC_APPLE_CLIENT_ID',
+    'OIDC_APPLE_TEAM_ID',
+    'OIDC_APPLE_KEY_ID',
+    'OIDC_APPLE_PRIVATE_KEY',
+  ],
+  OIDC_MICROSOFT_ENABLED: [
+    'OIDC_MICROSOFT_CLIENT_ID',
+    'OIDC_MICROSOFT_CLIENT_SECRET',
+    'OIDC_MICROSOFT_TENANT',
+  ],
+} as const;
+const OIDC_SHARED_ENV = [
+  'OIDC_CALLBACK_BASE_URL',
+  'OIDC_SUCCESS_REDIRECT_URL',
+  'OIDC_ERROR_REDIRECT_URL',
+] as const;
+const MICROSOFT_MULTI_TENANT = new Set(['organizations', 'common']);
+
 const DURATION_UNIT_MS = {
   s: 1000,
   m: 60 * 1000,
@@ -95,6 +151,41 @@ const envObjectSchema = z.object({
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+  // Login methods: each one can be switched off; at least one must stay on
+  AUTH_PASSWORD_LOGIN_ENABLED: strictBooleanFromEnv(true),
+  OIDC_GOOGLE_ENABLED: strictBooleanFromEnv(false),
+  OIDC_GOOGLE_WORKSPACE_ENABLED: strictBooleanFromEnv(false),
+  OIDC_APPLE_ENABLED: strictBooleanFromEnv(false),
+  OIDC_MICROSOFT_ENABLED: strictBooleanFromEnv(false),
+  // Social login (OIDC). The callback is
+  // <OIDC_CALLBACK_BASE_URL>/api/v1/auth/oidc/<provider>/callback
+  OIDC_CALLBACK_BASE_URL: optionalUrlFromEnv(),
+  OIDC_SUCCESS_REDIRECT_URL: optionalUrlFromEnv(),
+  OIDC_ERROR_REDIRECT_URL: optionalUrlFromEnv(),
+  OIDC_TRANSACTION_TTL: durationMsFromEnv('10m'),
+  OIDC_HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  // Links a first social login to the user with the same verified e-mail
+  // (never for Entra ID, whose e-mail claim is not verified)
+  OIDC_LINK_BY_EMAIL: strictBooleanFromEnv(true),
+  OIDC_GOOGLE_CLIENT_ID: z.string().optional(),
+  OIDC_GOOGLE_CLIENT_SECRET: z.string().optional(),
+  OIDC_GOOGLE_WORKSPACE_CLIENT_ID: z.string().optional(),
+  OIDC_GOOGLE_WORKSPACE_CLIENT_SECRET: z.string().optional(),
+  OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS: lowerCaseListFromEnv(),
+  OIDC_APPLE_CLIENT_ID: z.string().optional(),
+  OIDC_APPLE_TEAM_ID: z.string().optional(),
+  OIDC_APPLE_KEY_ID: z.string().optional(),
+  // The .p8 key in PEM; a single line with literal \n works too
+  OIDC_APPLE_PRIVATE_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.replace(/\\n/g, '\n')),
+  OIDC_MICROSOFT_CLIENT_ID: z.string().optional(),
+  OIDC_MICROSOFT_CLIENT_SECRET: z.string().optional(),
+  // A tenant id (single tenant), or organizations / common (multi-tenant)
+  OIDC_MICROSOFT_TENANT: z.string().trim().toLowerCase().optional(),
+  // Required for multi-tenant: the tenant ids allowed to log in, or *
+  OIDC_MICROSOFT_ALLOWED_TENANT_IDS: lowerCaseListFromEnv(),
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)
@@ -191,6 +282,7 @@ export const envSchema = envObjectSchema
           'GCP_PRIMARY_PROJECT_ID is required when PUBSUB_ENABLED, BIGQUERY_ENABLED or STORAGE_ENABLED is true',
       });
     }
+    refineLoginMethods(env, ctx);
     if (
       runsProductionChecks(env.NODE_ENV) &&
       refineProductionSecrets(env, ctx) &&
@@ -205,6 +297,63 @@ export const envSchema = envObjectSchema
     }
   })
   .transform((env) => ({ ...env, NODE_ENV: env.NODE_ENV ?? 'development' }));
+
+function refineLoginMethods(
+  env: z.infer<typeof envObjectSchema>,
+  ctx: z.RefinementCtx,
+): void {
+  const enabledOidc = (
+    Object.keys(OIDC_REQUIRED_ENV) as (keyof typeof OIDC_REQUIRED_ENV)[]
+  ).filter((flag) => env[flag]);
+  if (!env.AUTH_PASSWORD_LOGIN_ENABLED && enabledOidc.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AUTH_PASSWORD_LOGIN_ENABLED'],
+      message: 'At least one login method must be enabled',
+    });
+  }
+  const required = enabledOidc.flatMap((flag) =>
+    OIDC_REQUIRED_ENV[flag].map((key) => ({
+      key: key,
+      flag: flag,
+    })),
+  );
+  if (enabledOidc.length > 0) {
+    required.push(
+      ...OIDC_SHARED_ENV.map((key) => ({ key, flag: 'a social login' })),
+    );
+  }
+  for (const { key, flag } of required) {
+    const value = env[key as keyof typeof env] as string | string[] | undefined;
+    if (!value?.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} is required when ${flag} is enabled`,
+      });
+    }
+  }
+  if (!env.OIDC_MICROSOFT_ENABLED) return;
+  if (env.OIDC_MICROSOFT_TENANT === 'consumers') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['OIDC_MICROSOFT_TENANT'],
+      message:
+        'Personal Microsoft accounts (consumers) are not supported; use a tenant id, organizations or common',
+    });
+  }
+  if (
+    MICROSOFT_MULTI_TENANT.has(env.OIDC_MICROSOFT_TENANT ?? '') &&
+    env.OIDC_MICROSOFT_ALLOWED_TENANT_IDS.length === 0
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['OIDC_MICROSOFT_ALLOWED_TENANT_IDS'],
+      message:
+        'OIDC_MICROSOFT_ALLOWED_TENANT_IDS is required for a multi-tenant OIDC_MICROSOFT_TENANT; use * to allow any tenant',
+    });
+  }
+}
 
 // Returns whether it found a problem
 function refineProductionSecrets(

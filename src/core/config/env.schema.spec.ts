@@ -270,6 +270,167 @@ describe('envSchema', () => {
     );
   });
 
+  describe('login methods', () => {
+    const oidcBase = {
+      OIDC_CALLBACK_BASE_URL: 'https://api.example.com',
+      OIDC_SUCCESS_REDIRECT_URL: 'https://app.example.com/ok',
+      OIDC_ERROR_REDIRECT_URL: 'https://app.example.com/login',
+    };
+    const google = {
+      ...oidcBase,
+      OIDC_GOOGLE_ENABLED: 'true',
+      OIDC_GOOGLE_CLIENT_ID: 'id',
+      OIDC_GOOGLE_CLIENT_SECRET: 'secret',
+    };
+
+    it('should turn the password login on and the social logins off by default', () => {
+      const env = validate(validConfig);
+      expect(env.AUTH_PASSWORD_LOGIN_ENABLED).toBe(true);
+      expect(env.OIDC_GOOGLE_ENABLED).toBe(false);
+      expect(env.OIDC_GOOGLE_WORKSPACE_ENABLED).toBe(false);
+      expect(env.OIDC_APPLE_ENABLED).toBe(false);
+      expect(env.OIDC_MICROSOFT_ENABLED).toBe(false);
+      expect(env.OIDC_LINK_BY_EMAIL).toBe(true);
+      expect(env.OIDC_TRANSACTION_TTL).toBe(10 * 60 * 1000);
+      expect(env.OIDC_HTTP_TIMEOUT_MS).toBe(5000);
+      expect(env.OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS).toEqual([]);
+    });
+
+    it('should read the empty values of .env.example as unset', () => {
+      const env = validate({
+        ...validConfig,
+        OIDC_CALLBACK_BASE_URL: '',
+        OIDC_SUCCESS_REDIRECT_URL: '',
+        OIDC_ERROR_REDIRECT_URL: '',
+        OIDC_GOOGLE_CLIENT_ID: '',
+      });
+      expect(env.OIDC_CALLBACK_BASE_URL).toBeUndefined();
+    });
+
+    it('should read the flags as true or false in any case, empty as the default', () => {
+      const env = validate({
+        ...validConfig,
+        ...google,
+        AUTH_PASSWORD_LOGIN_ENABLED: ' FALSE ',
+        OIDC_GOOGLE_ENABLED: 'True',
+        OIDC_APPLE_ENABLED: '',
+      });
+      expect(env.AUTH_PASSWORD_LOGIN_ENABLED).toBe(false);
+      expect(env.OIDC_GOOGLE_ENABLED).toBe(true);
+      expect(env.OIDC_APPLE_ENABLED).toBe(false);
+    });
+
+    it('should refuse a flag that is not true or false', () => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_PASSWORD_LOGIN_ENABLED: 'ture' }),
+      ).toThrow(/AUTH_PASSWORD_LOGIN_ENABLED/);
+      expect(() =>
+        validate({ ...validConfig, OIDC_GOOGLE_ENABLED: true }),
+      ).toThrow(/OIDC_GOOGLE_ENABLED/);
+    });
+
+    it('should refuse to boot with every login method off', () => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_PASSWORD_LOGIN_ENABLED: 'false' }),
+      ).toThrow('At least one login method must be enabled');
+    });
+
+    it('should boot with only a social login on', () => {
+      const env = validate({
+        ...validConfig,
+        ...google,
+        AUTH_PASSWORD_LOGIN_ENABLED: 'false',
+      });
+      expect(env.OIDC_GOOGLE_CLIENT_ID).toBe('id');
+    });
+
+    it('should require the variables of each enabled provider and the shared ones', () => {
+      expect(() =>
+        validate({ ...validConfig, OIDC_GOOGLE_ENABLED: 'true' }),
+      ).toThrow(
+        /OIDC_GOOGLE_CLIENT_ID is required when OIDC_GOOGLE_ENABLED is enabled[\s\S]*OIDC_CALLBACK_BASE_URL is required when a social login is enabled/,
+      );
+      expect(() =>
+        validate({
+          ...validConfig,
+          ...oidcBase,
+          OIDC_GOOGLE_WORKSPACE_ENABLED: 'true',
+          OIDC_GOOGLE_WORKSPACE_CLIENT_ID: 'id',
+          OIDC_GOOGLE_WORKSPACE_CLIENT_SECRET: 'secret',
+          OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS: ' , ',
+        }),
+      ).toThrow('OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS is required');
+      expect(() =>
+        validate({ ...validConfig, ...oidcBase, OIDC_APPLE_ENABLED: 'true' }),
+      ).toThrow('OIDC_APPLE_PRIVATE_KEY is required');
+    });
+
+    it('should parse the Workspace domains and the Apple key with escaped new lines', () => {
+      const env = validate({
+        ...validConfig,
+        ...oidcBase,
+        OIDC_GOOGLE_WORKSPACE_ENABLED: 'true',
+        OIDC_GOOGLE_WORKSPACE_CLIENT_ID: 'id',
+        OIDC_GOOGLE_WORKSPACE_CLIENT_SECRET: 'secret',
+        OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS: 'Acme.com, b.io,',
+        OIDC_APPLE_ENABLED: 'true',
+        OIDC_APPLE_CLIENT_ID: 'com.acme.web',
+        OIDC_APPLE_TEAM_ID: 'TEAM',
+        OIDC_APPLE_KEY_ID: 'KEY',
+        OIDC_APPLE_PRIVATE_KEY: 'line1\\nline2',
+      });
+      expect(env.OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS).toEqual([
+        'acme.com',
+        'b.io',
+      ]);
+      expect(env.OIDC_APPLE_PRIVATE_KEY).toBe('line1\nline2');
+    });
+
+    describe('Microsoft Entra ID', () => {
+      const microsoft = {
+        ...validConfig,
+        ...oidcBase,
+        OIDC_MICROSOFT_ENABLED: 'true',
+        OIDC_MICROSOFT_CLIENT_ID: 'id',
+        OIDC_MICROSOFT_CLIENT_SECRET: 'secret',
+      };
+
+      it('should accept a single tenant id without an allow list', () => {
+        const env = validate({
+          ...microsoft,
+          OIDC_MICROSOFT_TENANT: ' 11111111-AAAA-1111-1111-111111111111 ',
+        });
+        expect(env.OIDC_MICROSOFT_TENANT).toBe(
+          '11111111-aaaa-1111-1111-111111111111',
+        );
+      });
+
+      it('should require the allow list for a multi-tenant app', () => {
+        expect(() =>
+          validate({ ...microsoft, OIDC_MICROSOFT_TENANT: 'organizations' }),
+        ).toThrow('OIDC_MICROSOFT_ALLOWED_TENANT_IDS is required');
+        const env = validate({
+          ...microsoft,
+          OIDC_MICROSOFT_TENANT: 'common',
+          OIDC_MICROSOFT_ALLOWED_TENANT_IDS: '*',
+        });
+        expect(env.OIDC_MICROSOFT_ALLOWED_TENANT_IDS).toEqual(['*']);
+      });
+
+      it('should refuse personal Microsoft accounts', () => {
+        expect(() =>
+          validate({ ...microsoft, OIDC_MICROSOFT_TENANT: 'consumers' }),
+        ).toThrow('Personal Microsoft accounts (consumers) are not supported');
+      });
+
+      it('should require the tenant', () => {
+        expect(() => validate(microsoft)).toThrow(
+          'OIDC_MICROSOFT_TENANT is required',
+        );
+      });
+    });
+  });
+
   describe('in production', () => {
     const productionConfig = {
       ...validConfig,
