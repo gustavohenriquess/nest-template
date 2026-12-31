@@ -55,7 +55,7 @@ export class HealthController {
 
   @Public()
   @Get()
-  @HealthCheck()
+  @HealthCheck({ swaggerDocumentation: false })
   @ApiOperation({ summary: 'Check basic system health' })
   @ApiResponse({
     status: 200,
@@ -77,7 +77,7 @@ export class HealthController {
 
   @ApiKey('HEALTH_API_KEY')
   @Get('integrations')
-  @HealthCheck()
+  @HealthCheck({ swaggerDocumentation: false })
   @ApiOperation({
     summary: 'Check health of all integrations (DB, GCP, etc.)',
   })
