@@ -52,7 +52,7 @@
 
 ### AD-007
 - **Decision**: Uma única `PasswordPolicy` (`src/users/application/services/password-policy.ts`), exportada pelo `UsersModule`, valida toda senha definida (criação, troca, reset): NIST SP 800-63B com mínimo 8 e máximo 64 (env, decidido pelo usuário), sem composição, recusa igualdade com e-mail/parte local/nome, e HIBP por k-anonymity atrás da porta `BREACHED_PASSWORD_CHECKER` (ligado por padrão, timeout 1500 ms, fail-open por padrão; fail-closed responde 503 `APP-004`).
-- **Reason**: Onda L4; o reset da L2 reutiliza a mesma regra. Tamanho, vazamento, e-mail/nome, códigos de erro e senhas existentes confirmados pelo usuário; o resto segue os padrões propostos na spec.
+- **Reason**: Onda L4; o reset da L2 reutiliza a mesma regra. Todas as decisões confirmadas pelo usuário (HIBP ligado por padrão, 1,5 s, fail-open com warn).
 - **Trade-off**: Fail-open aceita senha vazada enquanto o HIBP estiver fora; quem precisar do contrário usa `PASSWORD_BREACH_CHECK_FAIL_OPEN=false`.
 - **Scope**: `src/users`, `src/core/config/env.schema.ts`, `src/core/errors`
 - **Date**: 2026-12-31

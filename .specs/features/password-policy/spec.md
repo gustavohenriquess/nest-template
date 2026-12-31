@@ -48,7 +48,7 @@ Hoje a única regra é `z.string().min(8)` no DTO de criação e de atualizaçã
 
 ## Decisões de produto
 
-Enviadas ao coordenador antes de codar; ele encerrou sem responder, então valem os padrões propostos abaixo (AD-007).
+Enviadas ao coordenador antes de codar; confirmadas depois pelo usuário (AD-007). Única mudança sobre a proposta: mínimo padrão 8.
 
 | # | Decisão | Padrão proposto | Motivo |
 | --- | --- | --- | --- |
