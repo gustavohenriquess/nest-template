@@ -23,7 +23,7 @@ services:
 
   # Listens on 5433: the e2e guard refuses 5432, the dev database port
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     command: [ "postgres", "-p", "5433" ]
     environment:
       - POSTGRES_USER=postgres

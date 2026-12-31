@@ -89,7 +89,7 @@ services:
   # Disposable database for e2e tests only (npm run test:e2e:db). Never the dev database.
   postgres-test:
     # Same major as the dev database and CI (_e2e-tests.yml)
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: nest-template-db-test
     profiles: [ "test" ]
     ports:
