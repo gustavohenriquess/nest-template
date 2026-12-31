@@ -93,8 +93,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     // Log error for internal tracking (exclude common user errors from levels like 'error' if desired)
-    // The query values can carry an e-mail (search), so the log hides them
+    // The query values can carry an e-mail (search), so the log hides them,
+    // also where the message repeats the URL (the router 404)
     const logUrl = redactUrlQuery(request.originalUrl);
+    logMessage = logMessage.replaceAll(request.originalUrl, logUrl);
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
         { err: exception },

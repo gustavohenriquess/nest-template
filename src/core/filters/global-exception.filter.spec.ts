@@ -439,4 +439,18 @@ describe('GlobalExceptionFilter', () => {
       expect(JSON.stringify(log.mock.lastCall)).not.toContain('admin');
     },
   );
+
+  // Review of debt 141: the router 404 message repeats the raw URL
+  it('should hide the query values in the router 404 message', () => {
+    const logWarn = vi.spyOn(mockLogger, 'warn');
+    const url = '/api/v1/nope/123?email=nfcanary%40example.com';
+    mockRequest = { method: 'GET', url, originalUrl: url };
+
+    filter.catch(new NotFoundException(`Cannot GET ${url}`), mockArgumentsHost);
+
+    expect(logWarn).toHaveBeenLastCalledWith(
+      'GET /api/v1/nope/123?email=REDACTED 404 - Cannot GET /api/v1/nope/123?email=REDACTED',
+    );
+    expect(JSON.stringify(logWarn.mock.lastCall)).not.toContain('nfcanary');
+  });
 });
