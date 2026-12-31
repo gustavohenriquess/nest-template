@@ -82,7 +82,9 @@ export class UpdateUserUseCase {
       (input.status !== undefined &&
         (input.status as UserStatus) !== UserStatus.ACTIVE)
     ) {
-      await this.eventPublisher.publish(new UserCredentialsChangedEvent(id));
+      await this.eventPublisher.publish(
+        new UserCredentialsChangedEvent(id, !!hashedPassword),
+      );
     }
 
     return updatedUser;

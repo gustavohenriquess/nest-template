@@ -172,21 +172,25 @@ describe('UpdateUserUseCase', () => {
       userRepository.update.mockResolvedValue(user);
     });
 
+    // passwordSet: the auth side also unlinks the untrusted identities
     it.each([
-      ['the password changes', { password: 'newpassword' }],
-      ['the user becomes INACTIVE', { status: 'INACTIVE' as const }],
-      ['the user becomes PENDING', { status: 'PENDING' as const }],
-    ])('should revoke every session when %s', async (_case, input) => {
-      await useCase.execute('1', input);
+      ['the password changes', { password: 'newpassword' }, true],
+      ['the user becomes INACTIVE', { status: 'INACTIVE' as const }, false],
+      ['the user becomes PENDING', { status: 'PENDING' as const }, false],
+    ])(
+      'should revoke every session when %s',
+      async (_case, input, passwordSet) => {
+        await useCase.execute('1', input);
 
-      expect(eventPublisher.publish).toHaveBeenCalledWith(
-        new UserCredentialsChangedEvent('1'),
-      );
-      // Revokes after the update, so the old password cannot log in again
-      expect(userRepository.update.mock.invocationCallOrder[0]).toBeLessThan(
-        eventPublisher.publish.mock.invocationCallOrder[0],
-      );
-    });
+        expect(eventPublisher.publish).toHaveBeenCalledWith(
+          new UserCredentialsChangedEvent('1', passwordSet),
+        );
+        // Revokes after the update, so the old password cannot log in again
+        expect(userRepository.update.mock.invocationCallOrder[0]).toBeLessThan(
+          eventPublisher.publish.mock.invocationCallOrder[0],
+        );
+      },
+    );
 
     it.each([
       ['only the name changes', { name: 'New' }],

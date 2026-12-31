@@ -38,6 +38,7 @@ import { LogoutUseCase } from '@/auth/application/use-cases/logout.use-case';
 import { GetSessionsUseCase } from '@/auth/application/use-cases/get-sessions.use-case';
 import { RevokeSessionUseCase } from '@/auth/application/use-cases/revoke-session.use-case';
 import { LogoutAllUseCase } from '@/auth/application/use-cases/logout-all.use-case';
+import { RemoveUntrustedIdentitiesUseCase } from '@/auth/application/use-cases/remove-untrusted-identities.use-case';
 import { AuthController } from '@/auth/interface/controllers/auth.controller';
 import { AuthCleanupController } from '@/auth/interface/controllers/auth-cleanup.controller';
 import { ApiKeyGuard } from '@/auth/interface/guards/api-key.guard';
@@ -80,6 +81,7 @@ import {
     GetSessionsUseCase,
     RevokeSessionUseCase,
     LogoutAllUseCase,
+    RemoveUntrustedIdentitiesUseCase,
     LoginAuditListener,
     UserDeletedListener,
     UserCredentialsChangedListener,
