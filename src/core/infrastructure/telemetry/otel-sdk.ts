@@ -16,6 +16,7 @@ import {
   ExpressLayerType,
 } from '@opentelemetry/instrumentation-express';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
+import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
@@ -84,6 +85,13 @@ export const createInstrumentations = () => [
   }),
   new NestInstrumentation(),
   new PrismaInstrumentation(),
+  // Cache, single-flight, lock and throttler commands. Only spans under a
+  // request or job (no orphan traces), and db.query.text holds the command
+  // name alone: cache keys can embed query strings with PII
+  new IORedisInstrumentation({
+    requireParentSpan: true,
+    dbStatementSerializer: (command) => command,
+  }),
 ];
 
 export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
