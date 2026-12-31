@@ -1,8 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  HealthIndicator,
-  HealthIndicatorResult,
-  HealthCheckError,
+  HealthIndicatorService,
+  type HealthIndicatorResult,
 } from '@nestjs/terminus';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -13,7 +12,7 @@ import { PubSubService } from '@/core/infrastructure/gcp/pubsub.service';
 export const PUBSUB_HEALTH_TIMEOUT_MS = 3000;
 
 @Injectable()
-export class PubSubHealthIndicator extends HealthIndicator {
+export class PubSubHealthIndicator {
   constructor(
     // null when PubSub is disabled (see HealthModule)
     @Inject(PubSubService)
@@ -21,15 +20,15 @@ export class PubSubHealthIndicator extends HealthIndicator {
     @InjectPinoLogger(PubSubHealthIndicator.name)
     private readonly logger: PinoLogger,
     private readonly configService: ConfigService,
-  ) {
-    super();
-  }
+    private readonly healthIndicatorService: HealthIndicatorService,
+  ) {}
 
   /**
    * Verifies connectivity to PubSub without publishing: reads the metadata
    * of PUBSUB_HEALTH_TOPIC (down if it does not exist), else lists topics.
    */
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
+    const indicator = this.healthIndicatorService.check(key);
     let timer: NodeJS.Timeout | undefined;
     try {
       if (!this.service) {
@@ -51,14 +50,11 @@ export class PubSubHealthIndicator extends HealthIndicator {
           );
         }),
       ]);
-      return this.getStatus(key, true);
+      return indicator.up();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error({ err: error }, 'PubSub check failed');
-      throw new HealthCheckError(
-        'PubSub check failed',
-        this.getStatus(key, false, { message }),
-      );
+      return indicator.down({ message });
     } finally {
       clearTimeout(timer);
     }

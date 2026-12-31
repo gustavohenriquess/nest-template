@@ -12,13 +12,13 @@ import {
 import {
   HealthCheckService,
   HealthCheck,
-  MemoryHealthIndicator,
   type HealthCheckResult,
 } from '@nestjs/terminus';
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
 } from '@/health/application/ports/health-integrations.port';
+import { MemoryHealthIndicator } from '@/health/infrastructure/indicators/memory.health-indicator';
 import { ResponseMeta } from '@/core/decorators/response-meta.decorator';
 import { ErrorResponseDto, BaseResponseDto } from '@/core/dto/api-response.dto';
 

@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  HealthIndicator,
-  HealthIndicatorResult,
-  HealthCheckError,
+  HealthIndicatorService,
+  type HealthIndicatorResult,
 } from '@nestjs/terminus';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -12,20 +11,20 @@ import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.s
 export const PRISMA_HEALTH_TIMEOUT_MS = 3000;
 
 @Injectable()
-export class PrismaHealthIndicator extends HealthIndicator {
+export class PrismaHealthIndicator {
   constructor(
     private readonly prisma: PrismaService,
     @InjectPinoLogger(PrismaHealthIndicator.name)
     private readonly logger: PinoLogger,
-  ) {
-    super();
-  }
+    private readonly healthIndicatorService: HealthIndicatorService,
+  ) {}
 
   /**
    * Checks if the Prisma connection is healthy.
    * @param key The key to use in the health check result.
    */
   async isHealthy(key: string): Promise<HealthIndicatorResult> {
+    const indicator = this.healthIndicatorService.check(key);
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([
@@ -42,14 +41,11 @@ export class PrismaHealthIndicator extends HealthIndicator {
           );
         }),
       ]);
-      return this.getStatus(key, true);
+      return indicator.up();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error({ err: error }, `${key} is not reachable`);
-      throw new HealthCheckError(
-        `${key} is not reachable`,
-        this.getStatus(key, false, { message }),
-      );
+      return indicator.down({ message });
     } finally {
       clearTimeout(timer);
     }

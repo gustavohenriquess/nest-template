@@ -2,7 +2,7 @@ import type { Mocked } from 'vitest';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getLoggerToken, type PinoLogger } from 'nestjs-pino';
 import { StorageHealthIndicator } from './storage.health-indicator';
-import { HealthCheckError } from '@nestjs/terminus';
+import { HealthIndicatorService } from '@nestjs/terminus';
 import { StorageService } from '@/core/infrastructure/gcp/storage.service';
 
 describe('StorageHealthIndicator', () => {
@@ -19,6 +19,7 @@ describe('StorageHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StorageHealthIndicator,
+        HealthIndicatorService,
         {
           provide: getLoggerToken(StorageHealthIndicator.name),
           useValue: logger,
@@ -36,11 +37,11 @@ describe('StorageHealthIndicator', () => {
     expect(result).toEqual({ storage: { status: 'up' } });
   });
 
-  it('should throw HealthCheckError if listBuckets fails', async () => {
+  it('should report down if listBuckets fails', async () => {
     storageMock.listBuckets.mockRejectedValue(new Error('Auth failed'));
-    await expect(indicator.isHealthy('storage')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('storage')).resolves.toMatchObject({
+      storage: { status: 'down' },
+    });
     expect(logger.error).toHaveBeenCalledWith(
       { err: expect.any(Error) as unknown },
       expect.any(String),
@@ -49,18 +50,19 @@ describe('StorageHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     storageMock.listBuckets.mockRejectedValue('String error');
-    await expect(indicator.isHealthy('storage')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('storage')).resolves.toMatchObject({
+      storage: { status: 'down' },
+    });
   });
 
   it('should report down when Storage is disabled (service is null)', async () => {
     const disabled = new StorageHealthIndicator(
       null,
       logger as unknown as PinoLogger,
+      new HealthIndicatorService(),
     );
-    await expect(disabled.isHealthy('storage')).rejects.toMatchObject({
-      causes: { storage: { status: 'down', message: 'Storage is disabled' } },
+    await expect(disabled.isHealthy('storage')).resolves.toEqual({
+      storage: { status: 'down', message: 'Storage is disabled' },
     });
   });
 });

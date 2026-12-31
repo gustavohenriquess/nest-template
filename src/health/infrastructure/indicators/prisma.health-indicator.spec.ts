@@ -5,7 +5,7 @@ import {
   PRISMA_HEALTH_TIMEOUT_MS,
   PrismaHealthIndicator,
 } from './prisma.health-indicator';
-import { HealthCheckError } from '@nestjs/terminus';
+import { HealthIndicatorService } from '@nestjs/terminus';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 
 describe('PrismaHealthIndicator', () => {
@@ -22,6 +22,7 @@ describe('PrismaHealthIndicator', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PrismaHealthIndicator,
+        HealthIndicatorService,
         {
           provide: getLoggerToken(PrismaHealthIndicator.name),
           useValue: logger,
@@ -39,13 +40,13 @@ describe('PrismaHealthIndicator', () => {
     expect(result).toEqual({ database: { status: 'up' } });
   });
 
-  it('should throw HealthCheckError if query fails', async () => {
+  it('should report down if query fails', async () => {
     (prismaMock.$queryRaw as Mock).mockRejectedValue(
       new Error('Connection failed'),
     );
-    await expect(indicator.isHealthy('database')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('database')).resolves.toMatchObject({
+      database: { status: 'down' },
+    });
     expect(logger.error).toHaveBeenCalledWith(
       { err: expect.any(Error) as unknown },
       expect.any(String),
@@ -54,9 +55,9 @@ describe('PrismaHealthIndicator', () => {
 
   it('should handle non-error rejections', async () => {
     (prismaMock.$queryRaw as Mock).mockRejectedValue('String error');
-    await expect(indicator.isHealthy('database')).rejects.toThrow(
-      HealthCheckError,
-    );
+    await expect(indicator.isHealthy('database')).resolves.toMatchObject({
+      database: { status: 'down' },
+    });
   });
 
   it('should answer down when the query does not finish in time', async () => {
@@ -64,7 +65,9 @@ describe('PrismaHealthIndicator', () => {
     try {
       (prismaMock.$queryRaw as Mock).mockReturnValue(new Promise(() => {}));
       const check = indicator.isHealthy('database');
-      const assertion = expect(check).rejects.toThrow(HealthCheckError);
+      const assertion = expect(check).resolves.toMatchObject({
+        database: { status: 'down' },
+      });
 
       await vi.advanceTimersByTimeAsync(PRISMA_HEALTH_TIMEOUT_MS);
 

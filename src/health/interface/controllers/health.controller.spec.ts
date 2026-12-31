@@ -5,9 +5,10 @@ import { API_KEY_ENV_KEY } from '@/core/auth/decorators/api-key.decorator';
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
-  MemoryHealthIndicator,
   type HealthCheckResult,
+  type HealthIndicatorFunction,
 } from '@nestjs/terminus';
+import { MemoryHealthIndicator } from '@/health/infrastructure/indicators/memory.health-indicator';
 import {
   HEALTH_INTEGRATIONS,
   type HealthIntegrations,
@@ -50,10 +51,12 @@ describe('HealthController', () => {
   describe('checkHealth', () => {
     it('should call health.check with memory indicators', async () => {
       const mockResult = { status: 'ok', details: {} } as HealthCheckResult;
-      health.check.mockImplementation(async (fns: Array<() => unknown>) => {
-        for (const fn of fns) await fn();
-        return mockResult;
-      });
+      health.check.mockImplementation(
+        async (fns: HealthIndicatorFunction[]) => {
+          for (const fn of fns) await (fn as () => unknown)();
+          return mockResult;
+        },
+      );
 
       const result = await controller.checkHealth();
 
@@ -74,10 +77,12 @@ describe('HealthController', () => {
         integrations,
         config,
       );
-      health.check.mockImplementation(async (fns: Array<() => unknown>) => {
-        for (const fn of fns) await fn();
-        return { status: 'ok', details: {} } as HealthCheckResult;
-      });
+      health.check.mockImplementation(
+        async (fns: HealthIndicatorFunction[]) => {
+          for (const fn of fns) await (fn as () => unknown)();
+          return { status: 'ok', details: {} } as HealthCheckResult;
+        },
+      );
 
       await configured.checkHealth();
 
