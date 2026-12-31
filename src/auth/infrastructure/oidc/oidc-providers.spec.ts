@@ -80,7 +80,7 @@ describe('oidcProviderSettings', () => {
       expect(
         google.identify(
           claims({
-            email: ' Ana@Example.COM ',
+            email: ' Ana@Gmail.COM ',
             email_verified: true,
             name: ' Ana ',
           }),
@@ -89,13 +89,30 @@ describe('oidcProviderSettings', () => {
       ).toEqual({
         provider: 'google',
         subject: 'sub-1',
-        email: 'ana@example.com',
+        email: 'ana@gmail.com',
         emailVerified: true,
         name: 'Ana',
         tenantId: null,
         trustsEmail: true,
       });
     });
+
+    // A consumer account on another address proved it once, at sign-up;
+    // company addresses come in through Workspace, checked by hd
+    it.each([
+      ['ana@acme.com', false],
+      ['ana@gmail.com.evil.test', false],
+      ['ana@googlemail.com', false],
+      [undefined, false],
+    ])(
+      'should trust only a Gmail address for linking: %s',
+      (email, trusted) => {
+        expect(
+          google.identify(claims({ email, email_verified: true }), noForm)
+            .trustsEmail,
+        ).toBe(trusted);
+      },
+    );
 
     it('should treat missing or blank claims as absent and only true as verified', () => {
       expect(

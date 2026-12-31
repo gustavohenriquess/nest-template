@@ -16,12 +16,19 @@ export class PrismaExternalIdentityRepository implements ExternalIdentityReposit
     return identity?.userId ?? null;
   }
 
-  async findProviders(userId: string): Promise<string[]> {
-    const identities = await this.prisma.externalIdentity.findMany({
+  findByUser(
+    userId: string,
+  ): Promise<Array<{ provider: string; email: string | null }>> {
+    return this.prisma.externalIdentity.findMany({
       where: { userId },
-      select: { provider: true },
+      select: { provider: true, email: true },
     });
-    return identities.map(({ provider }) => provider);
+  }
+
+  async remove(userId: string, providers: string[]): Promise<void> {
+    await this.prisma.externalIdentity.deleteMany({
+      where: { userId, provider: { in: providers } },
+    });
   }
 
   async link(userId: string, identity: ExternalIdentityData): Promise<void> {

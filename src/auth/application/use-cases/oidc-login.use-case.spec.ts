@@ -63,7 +63,8 @@ describe('OidcLoginUseCase', () => {
   beforeEach(() => {
     identities = {
       findUserId: vi.fn(),
-      findProviders: vi.fn().mockResolvedValue([]),
+      findByUser: vi.fn().mockResolvedValue([]),
+      remove: vi.fn(),
       link: vi.fn(),
     };
     userReader = { findForLogin: vi.fn(), findForRefresh: vi.fn() };
@@ -108,14 +109,17 @@ describe('OidcLoginUseCase', () => {
     expect(sessionOpener.open).toHaveBeenCalledWith(existing, undefined);
   });
 
-  it('should link to an account without password that a vouching provider created', async () => {
+  it('should link to an account without password that a vouching identity created', async () => {
     identities.findUserId.mockResolvedValue(null);
     userReader.findForLogin.mockResolvedValue(user('user-10'));
-    identities.findProviders.mockResolvedValue(['microsoft', 'apple']);
+    identities.findByUser.mockResolvedValue([
+      { provider: 'microsoft', email: 'ana@example.com' },
+      { provider: 'google', email: 'ana@gmail.com' },
+    ]);
 
     await useCase.execute(identity());
 
-    expect(identities.findProviders).toHaveBeenCalledWith('user-10');
+    expect(identities.findByUser).toHaveBeenCalledWith('user-10');
     expect(identities.link).toHaveBeenCalledWith('user-10', identityData);
   });
 
@@ -128,19 +132,26 @@ describe('OidcLoginUseCase', () => {
     expect(identities.link).toHaveBeenCalledWith('user-12', identityData);
   });
 
-  // Pre-account takeover through Entra ID, whose e-mail is never verified
-  it('should not hand the verified login to an account only Entra ID created', async () => {
-    identities.findUserId.mockResolvedValue(null);
-    userReader.findForLogin.mockResolvedValue(user('user-11'));
-    identities.findProviders.mockResolvedValue(['microsoft']);
+  // Pre-account takeover through identities that never proved the e-mail:
+  // Entra ID, or a Google consumer account on a company address
+  it.each([
+    [[{ provider: 'microsoft', email: 'ana@example.com' }]],
+    [[{ provider: 'google', email: 'ana@example.com' }]],
+  ])(
+    'should not hand the verified login to an account only %j created',
+    async (owned) => {
+      identities.findUserId.mockResolvedValue(null);
+      userReader.findForLogin.mockResolvedValue(user('user-11'));
+      identities.findByUser.mockResolvedValue(owned);
 
-    expect(await reasonOf(useCase.execute(identity()))).toEqual([
-      'account_not_found',
-      null,
-    ]);
-    expect(identities.link).not.toHaveBeenCalled();
-    expect(sessionOpener.open).not.toHaveBeenCalled();
-  });
+      expect(await reasonOf(useCase.execute(identity()))).toEqual([
+        'account_not_found',
+        null,
+      ]);
+      expect(identities.link).not.toHaveBeenCalled();
+      expect(sessionOpener.open).not.toHaveBeenCalled();
+    },
+  );
 
   it('should treat an identity whose user is gone as unknown', async () => {
     identities.findUserId.mockResolvedValue('deleted');
@@ -194,6 +205,11 @@ describe('OidcLoginUseCase', () => {
   it.each([
     ['no e-mail', identity({ email: null })],
     ['an unverified e-mail', identity({ emailVerified: false })],
+    // Not trusted for linking, still required to be verified
+    [
+      'an unverified e-mail outside Gmail',
+      identity({ emailVerified: false, trustsEmail: false }),
+    ],
     [
       'no e-mail from a provider that does not vouch for it',
       identity({ email: null, trustsEmail: false }),

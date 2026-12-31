@@ -9,6 +9,7 @@ describe('PrismaExternalIdentityRepository', () => {
       findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
+      deleteMany: vi.fn(),
     },
   };
   const repository = new PrismaExternalIdentityRepository(
@@ -47,19 +48,27 @@ describe('PrismaExternalIdentityRepository', () => {
     await expect(repository.findUserId('google', 'x')).resolves.toBeNull();
   });
 
-  it('should list the providers of a user', async () => {
-    prisma.externalIdentity.findMany.mockResolvedValueOnce([
-      { provider: 'google' },
-      { provider: 'microsoft' },
-    ]);
+  it('should list the provider and e-mail of each identity of a user', async () => {
+    const owned = [
+      { provider: 'google', email: 'a@gmail.com' },
+      { provider: 'microsoft', email: null },
+    ];
+    prisma.externalIdentity.findMany.mockResolvedValueOnce(owned);
 
-    await expect(repository.findProviders('user-1')).resolves.toEqual([
-      'google',
-      'microsoft',
-    ]);
+    await expect(repository.findByUser('user-1')).resolves.toEqual(owned);
     expect(prisma.externalIdentity.findMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
-      select: { provider: true },
+      select: { provider: true, email: true },
+    });
+  });
+
+  it('should unlink the identities of a user at the given providers', async () => {
+    prisma.externalIdentity.deleteMany.mockResolvedValueOnce({ count: 1 });
+
+    await repository.remove('user-1', ['microsoft']);
+
+    expect(prisma.externalIdentity.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', provider: { in: ['microsoft'] } },
     });
   });
 

@@ -4,6 +4,7 @@ import {
   OidcLoginError,
   type OidcProviderKey,
   type VerifiedExternalIdentity,
+  vouchesForEmail,
 } from '@/auth/domain/oidc';
 import { normalizeEmail } from '@/users/domain/value-objects/email';
 import { appleClientSecret } from '@/auth/infrastructure/oidc/apple-client-secret';
@@ -75,7 +76,13 @@ export function oidcProviderSettings(
           scope: 'openid email profile',
           prompt: 'select_account',
         },
-        identify: (claims) => standardIdentity(provider, claims),
+        identify: (claims) => {
+          const identity = standardIdentity(provider, claims);
+          return {
+            ...identity,
+            trustsEmail: vouchesForEmail(provider, identity.email),
+          };
+        },
       };
     case 'google-workspace': {
       const domains = config.getOrThrow<string[]>(

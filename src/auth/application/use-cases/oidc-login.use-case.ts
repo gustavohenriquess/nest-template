@@ -13,6 +13,7 @@ import {
   EMAIL_VOUCHING_PROVIDERS,
   OidcLoginError,
   type VerifiedExternalIdentity,
+  vouchesForEmail,
 } from '@/auth/domain/oidc';
 import {
   USER_AUTH_READER,
@@ -66,7 +67,13 @@ export class OidcLoginUseCase {
     if (known) return known;
 
     const { email } = identity;
-    if (!email || (identity.trustsEmail && !identity.emailVerified)) {
+    // A provider that asserts email_verified must assert it, even when the
+    // e-mail is not trusted for linking (a Google address outside Gmail)
+    if (
+      !email ||
+      (EMAIL_VOUCHING_PROVIDERS.includes(identity.provider) &&
+        !identity.emailVerified)
+    ) {
       throw new OidcLoginError('email_not_verified');
     }
     const data = {
@@ -102,17 +109,17 @@ export class OidcLoginUseCase {
     }
   }
 
-  // Pre-account takeover: an account created by Entra ID (no password, the
-  // e-mail never verified) must not receive the verified login of the real
-  // owner of that e-mail. Not joinable: no password and only identities of
-  // providers that do not vouch for the e-mail. One created another way (an
-  // admin, a seed) has no identity and stays joinable
+  // Pre-account takeover: an account created by Entra ID, or by a Google
+  // address outside Gmail, never proved its e-mail and must not receive the
+  // verified login of the real owner. Not joinable: no password and only
+  // identities that do not vouch for the e-mail (vouchesForEmail). One made
+  // another way (an admin, a seed) has no identity and stays joinable
   private async assertEmailProven(user: User): Promise<void> {
     if (user.password) return;
-    const providers = await this.identities.findProviders(user.id.toString());
+    const identities = await this.identities.findByUser(user.id.toString());
     if (
-      providers.length > 0 &&
-      !providers.some((p) => EMAIL_VOUCHING_PROVIDERS.includes(p))
+      identities.length > 0 &&
+      !identities.some((i) => vouchesForEmail(i.provider, i.email))
     ) {
       throw new ConflictError('The account never proved its e-mail');
     }
