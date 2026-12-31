@@ -1,15 +1,28 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import * as argon2 from 'argon2';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
+  type ReadableSpan,
 } from '@opentelemetry/sdk-trace';
 import {
   createInstrumentations,
   createOtelLifecycle,
 } from '@/core/infrastructure/telemetry/otel-sdk';
 import { register as registerEsmHooks } from 'import-in-the-middle/register-hooks.mjs';
+import type { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
+
+// Everything a span exports: attributes, events and their attributes
+const exported = (spans: ReadableSpan[]) =>
+  JSON.stringify(
+    spans.map((span) => ({
+      name: span.name,
+      attributes: span.attributes,
+      events: span.events,
+    })),
+  );
 
 // NestJS 12 ships @nestjs/core and @nestjs/platform-express as ESM, which the
 // express and Nest instrumentations only patch through the loader hooks that
@@ -27,11 +40,17 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
     startHostMetrics: () => {},
   });
   let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeEach(() => exporter.reset());
 
   beforeAll(async () => {
     otel.start();
     const { E2EHelper } = await import('./utils/e2e-helper.js');
     app = await new E2EHelper().bootstrap();
+    const prismaModule =
+      await import('@/core/infrastructure/persistence/prisma/prisma.service.js');
+    prisma = app.get(prismaModule.PrismaService);
   });
 
   afterAll(async () => {
@@ -52,5 +71,37 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
 
     expect(routeOf('instrumentation-express')).toContain('/api/v1/health');
     expect(routeOf('instrumentation-nestjs-core')).toContain('/api/v1/health');
+  });
+
+  // Debt 140: the login response sets both JWTs as cookies
+  it('keeps the login tokens and cookies out of the spans', async () => {
+    const email = 'otel-login@example.com';
+    const password = 'StrongPassword123!';
+    await prisma.user.deleteMany({ where: { email } });
+    await prisma.user.create({
+      data: {
+        email,
+        name: 'OTel Login',
+        password: await argon2.hash(password),
+        status: 'ACTIVE',
+      },
+    });
+
+    const res = await request(app.getHttpServer() as never)
+      .post('/api/v1/auth/login')
+      .send({ email, password })
+      .expect(200);
+    const { accessToken } = (res.body as { data: { accessToken: string } })
+      .data;
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/auth/sessions')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .set('Cookie', `accessToken=${accessToken}`)
+      .expect(200);
+
+    const spans = exporter.getFinishedSpans();
+    expect(spans.map((span) => span.name)).toContain('POST /api/v1/auth/login');
+    expect(exported(spans)).not.toContain('eyJ');
+    expect(exported(spans)).not.toContain(password);
   });
 });
