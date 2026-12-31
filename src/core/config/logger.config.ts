@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
+import { redactUrlQuery } from '@/core/utils/redact-query.helper';
 import { isOtelEnabled } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
@@ -47,10 +48,22 @@ export const loggerConfig: Params = {
       ],
       censor: '[REDACTED]',
     },
+    serializers: {
+      // A search can carry an e-mail: keep the query keys, hide the values
+      req: (req: { url: string; query?: Record<string, unknown> }) => {
+        req.url = redactUrlQuery(req.url);
+        if (req.query) {
+          req.query = Object.fromEntries(
+            Object.keys(req.query).map((key) => [key, '[REDACTED]']),
+          );
+        }
+        return req;
+      },
+    },
     customSuccessMessage: (req, res, time) =>
-      `${req.method} ${req.url} ${res.statusCode} +${time}ms`,
+      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} +${time}ms`,
     customErrorMessage: (req, res, err) =>
-      `${req.method} ${req.url} ${res.statusCode} - ${err.message}`,
+      `${req.method} ${redactUrlQuery(req.url!)} ${res.statusCode} - ${err.message}`,
     transport: {
       targets: [
         // Dev: pretty, readable logs in the terminal

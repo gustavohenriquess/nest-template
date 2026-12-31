@@ -43,8 +43,16 @@ interface PinoHttpOptions {
  */
 const captureAccessLog = async (
   path: string,
-  headers: Record<string, string> = {},
-  respond: (res: ServerResponse) => void = (res) => res.end(),
+  {
+    headers = {},
+    respond = (res) => res.end(),
+    parseQuery = false,
+  }: {
+    headers?: Record<string, string>;
+    respond?: (res: ServerResponse) => void;
+    // Express parses req.query; plain node:http leaves it undefined
+    parseQuery?: boolean;
+  } = {},
 ): Promise<string[]> => {
   const lines: string[] = [];
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -59,6 +67,13 @@ const captureAccessLog = async (
     }),
   );
   const server = createServer((req, res) => {
+    if (parseQuery) {
+      Object.assign(req, {
+        query: Object.fromEntries(
+          new URL(req.url ?? '/', 'http://localhost').searchParams,
+        ),
+      });
+    }
     logger(req, res);
     respond(res);
   });
@@ -144,17 +159,15 @@ describe('loggerConfig', () => {
 
       // Debt 140: login and refresh logged both JWTs from Set-Cookie
       it('should not log the JWTs of the Set-Cookie response header', async () => {
-        const lines = await captureAccessLog(
-          '/api/v1/auth/login',
-          {},
-          (res) => {
+        const lines = await captureAccessLog('/api/v1/auth/login', {
+          respond: (res) => {
             res.setHeader('Set-Cookie', [
               `accessToken=${jwt}; Path=/; HttpOnly`,
               `refreshToken=${'f'.repeat(64)}; Path=/api/v1/auth; HttpOnly`,
             ]);
             res.end();
           },
-        );
+        });
 
         expect(lines).toHaveLength(1);
         expect(lines[0]).not.toContain('eyJ');
@@ -167,12 +180,58 @@ describe('loggerConfig', () => {
 
       it('should not log the Authorization and Cookie request headers', async () => {
         const lines = await captureAccessLog('/api/v1/users', {
-          authorization: `Bearer ${jwt}`,
-          cookie: `accessToken=${jwt}`,
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            cookie: `accessToken=${jwt}`,
+          },
         });
 
         expect(lines).toHaveLength(1);
         expect(lines[0]).not.toContain('eyJ');
+      });
+    });
+
+    describe('query string', () => {
+      const path = '/api/v1/users?page=1&search=admin%40admin.com';
+
+      // Debt 141: a search by e-mail went to the message, req.url and req.query
+      it.each([
+        ['with req.query (Express)', true],
+        ['without req.query', false],
+      ])(
+        'should keep the e-mail of the query out of the log %s',
+        async (_label, parseQuery) => {
+          const lines = await captureAccessLog(path, { parseQuery });
+
+          expect(lines).toHaveLength(1);
+          expect(lines[0]).not.toMatch(/admin(@|%40)admin\.com/);
+          const logged = JSON.parse(lines[0]) as {
+            msg: string;
+            req: { url: string; query: unknown };
+          };
+          expect(logged.msg).toMatch(
+            /^GET \/api\/v1\/users\?page=REDACTED&search=REDACTED 200 \+\d+ms$/,
+          );
+          expect(logged.req.url).toBe(
+            '/api/v1/users?page=REDACTED&search=REDACTED',
+          );
+          expect(logged.req.query).toEqual(
+            parseQuery
+              ? { page: '[REDACTED]', search: '[REDACTED]' }
+              : undefined,
+          );
+        },
+      );
+
+      it('should hide the query values in the error message', () => {
+        const message = pinoHttp.customErrorMessage!(
+          { ...mockReq, url: path },
+          { statusCode: 500 },
+          new Error('boom'),
+        );
+        expect(message).toBe(
+          'GET /api/v1/users?page=REDACTED&search=REDACTED 500 - boom',
+        );
       });
     });
 

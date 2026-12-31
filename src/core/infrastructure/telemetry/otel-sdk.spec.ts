@@ -6,6 +6,7 @@ import {
   BaggageSpanProcessor,
   createOtelLifecycle,
   DEFAULT_OTLP_ENDPOINT,
+  QueryRedactionSpanProcessor,
 } from './otel-sdk';
 
 const fakeSpan = () =>
@@ -28,6 +29,46 @@ describe('BaggageSpanProcessor', () => {
 
   it('leaves spans outside a request untouched', async () => {
     const span = fakeSpan();
+
+    processor.onStart(span);
+    processor.onEnd();
+    await processor.forceFlush();
+    await processor.shutdown();
+
+    expect(span.setAttribute).not.toHaveBeenCalled();
+  });
+});
+
+// Debt 141: the SERVER span (url.query) and the Nest handler span (url.full)
+// carried the e-mail of a search
+describe('QueryRedactionSpanProcessor', () => {
+  const processor = new QueryRedactionSpanProcessor();
+  const spanWith = (attributes: Record<string, unknown>) =>
+    ({ attributes, setAttribute: vi.fn() }) as unknown as Omit<
+      Span,
+      'setAttribute'
+    > & { setAttribute: Mock };
+
+  it('hides the query values of url.query and url.full', () => {
+    const span = spanWith({
+      'url.query': 'page=1&search=admin%40admin.com',
+      'url.full': '/api/v1/users?search=admin%40admin.com',
+    });
+
+    processor.onStart(span);
+
+    expect(span.setAttribute).toHaveBeenCalledWith(
+      'url.query',
+      'page=REDACTED&search=REDACTED',
+    );
+    expect(span.setAttribute).toHaveBeenCalledWith(
+      'url.full',
+      '/api/v1/users?search=REDACTED',
+    );
+  });
+
+  it('leaves spans without url attributes untouched', async () => {
+    const span = spanWith({ 'http.route': '/api/v1/users' });
 
     processor.onStart(span);
     processor.onEnd();
@@ -108,7 +149,7 @@ describe('createOtelSDK', () => {
   });
 
   // Checks the live SDK without ending (and so exporting) a span
-  it('registers a tracer provider that tags spans with the correlation id', async () => {
+  it('registers a tracer provider that tags spans with the correlation id and hides query values', async () => {
     // Shutdown exports metrics to a closed port; a short timeout stops the
     // exporter retrying for seconds
     process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '100';
@@ -123,6 +164,13 @@ describe('createOtelSDK', () => {
     expect(span.attributes).toMatchObject({
       'correlation.id': 'corr-otel-spec',
     });
+
+    const client = trace.getTracer('otel-sdk-spec').startSpan('GET', {
+      attributes: { 'url.full': 'http://api.local/users?email=a%40b.com' },
+    }) as unknown as ReadableSpan;
+    expect(client.attributes['url.full']).toBe(
+      'http://api.local/users?email=REDACTED',
+    );
     await otel.shutdown();
   });
 });

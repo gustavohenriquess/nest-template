@@ -20,6 +20,7 @@ import {
 import { ErrorCode } from '@/core/errors/error-codes';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { isDatabaseUnavailable } from '@/core/infrastructure/persistence/prisma/database-unavailable';
+import { redactUrlQuery } from '@/core/utils/redact-query.helper';
 
 const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = '5';
 
@@ -92,15 +93,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     // Log error for internal tracking (exclude common user errors from levels like 'error' if desired)
+    // The query values can carry an e-mail (search), so the log hides them
+    const logUrl = redactUrlQuery(request.originalUrl);
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
         { err: exception },
-        `${request.method} ${request.originalUrl} ${status} - ${logMessage}`,
+        `${request.method} ${logUrl} ${status} - ${logMessage}`,
       );
     } else {
-      this.logger.warn(
-        `${request.method} ${request.originalUrl} ${status} - ${logMessage}`,
-      );
+      this.logger.warn(`${request.method} ${logUrl} ${status} - ${logMessage}`);
     }
 
     const customMeta = request.customMeta ?? {};

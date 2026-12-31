@@ -10,6 +10,7 @@ import {
 import {
   createInstrumentations,
   createOtelLifecycle,
+  QueryRedactionSpanProcessor,
 } from '@/core/infrastructure/telemetry/otel-sdk';
 import { register as registerEsmHooks } from 'import-in-the-middle/register-hooks.mjs';
 import type { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -34,7 +35,10 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
     registerEsmHooks,
     buildSdk: () =>
       new NodeSDK({
-        spanProcessors: [new SimpleSpanProcessor({ exporter })],
+        spanProcessors: [
+          new SimpleSpanProcessor({ exporter }),
+          new QueryRedactionSpanProcessor(),
+        ],
         instrumentations: createInstrumentations(),
       }),
     startHostMetrics: () => {},
@@ -103,5 +107,17 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
     expect(spans.map((span) => span.name)).toContain('POST /api/v1/auth/login');
     expect(exported(spans)).not.toContain('eyJ');
     expect(exported(spans)).not.toContain(password);
+  });
+
+  // Debt 141: a search by e-mail went to url.query of the SERVER span
+  it('keeps the query values out of the spans', async () => {
+    await request(app.getHttpServer() as never)
+      .get('/api/v1/health?search=admin%40admin.com')
+      .expect(200);
+
+    const spans = exporter.getFinishedSpans();
+    const server = spans.find((span) => span.name === 'GET /api/v1/health');
+    expect(server?.attributes['url.query']).toBe('search=REDACTED');
+    expect(exported(spans)).not.toMatch(/admin(@|%40)admin\.com/);
   });
 });
