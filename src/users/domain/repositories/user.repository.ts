@@ -36,6 +36,10 @@ export interface UserRepository {
   findActiveByRoleOrEmail(roleName: string, email: string): Promise<User[]>;
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
+  /**
+   * `emailVerifiedAt: null` marks a new e-mail: the user's unused reset and
+   * verification tokens are deleted in the same transaction.
+   */
   update(id: string, data: UpdateUserData): Promise<User>;
   /**
    * Sets emailVerifiedAt to now if it is still unset and activates a PENDING

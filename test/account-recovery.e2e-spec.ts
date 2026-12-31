@@ -235,6 +235,22 @@ describe('Password reset and e-mail verification (e2e)', () => {
       expect(statuses).toEqual([204, 400]);
     });
 
+    it('should leave a single valid token after two concurrent requests', async () => {
+      const user = await createUser('concurrent', 'OldPass123');
+      const email = `concurrent${DOMAIN}`;
+      await Promise.all([
+        http().post('/api/v1/auth/forgot-password').send({ email }).expect(202),
+        http().post('/api/v1/auth/forgot-password').send({ email }).expect(202),
+      ]);
+      await nextMail(email, 1);
+
+      expect(
+        await prisma.accountToken.count({
+          where: { userId: user.id, type: 'PASSWORD_RESET', usedAt: null },
+        }),
+      ).toBe(1);
+    });
+
     it('should refuse the token of a user deleted after the e-mail', async () => {
       const user = await createUser('deleted', 'OldPass123');
       const email = `deleted${DOMAIN}`;
@@ -327,6 +343,59 @@ describe('Password reset and e-mail verification (e2e)', () => {
       await nextMail(`unverified${DOMAIN}`);
       expect(mailTo(`verified${DOMAIN}`)).toHaveLength(0);
       expect(mailTo(`ghost${DOMAIN}`)).toHaveLength(0);
+    });
+
+    it('should void the reset and verification links sent to the old e-mail when it changes', async () => {
+      const oldEmail = `moving${DOMAIN}`;
+      const created = await http()
+        .post('/api/v1/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Moving', email: oldEmail, password: 'Moving123' })
+        .expect(201);
+      const verificationToken = tokenFrom(await nextMail(oldEmail));
+      await http()
+        .post('/api/v1/auth/forgot-password')
+        .send({ email: oldEmail })
+        .expect(202);
+      const resetToken = tokenFrom(await nextMail(oldEmail, 1));
+
+      await http()
+        .patch(`/api/v1/users/${created.body.data.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ email: `moved${DOMAIN}`, status: 'ACTIVE' })
+        .expect(200);
+
+      await http()
+        .post('/api/v1/auth/verify-email')
+        .send({ token: verificationToken })
+        .expect(400);
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token: resetToken, password: 'Hijack123' })
+        .expect(400);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: created.body.data.id },
+      });
+      expect(user.emailVerifiedAt).toBeNull();
+      await login('moved', 'Moving123').expect(200);
+    });
+
+    it('should answer POST /users without waiting for the e-mail', async () => {
+      const email = `slow-mail${DOMAIN}`;
+      let release = (): void => undefined;
+      mailSpy.mockImplementationOnce(
+        () => new Promise<void>((resolve) => (release = resolve)),
+      );
+
+      await http()
+        .post('/api/v1/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Slow', email, password: 'SlowMail123' })
+        .expect(201);
+
+      // Before the fix the response waited for this send, which never ends
+      await nextMail(email);
+      release();
     });
 
     it('should clear emailVerifiedAt when the e-mail changes', async () => {

@@ -21,7 +21,7 @@ describe('AccountEmailService', () => {
   let service: AccountEmailService;
 
   beforeEach(() => {
-    repository = { replace: vi.fn().mockResolvedValue(undefined) };
+    repository = { replace: vi.fn().mockResolvedValue(true) };
     mailer = { send: vi.fn().mockResolvedValue(undefined) };
     logger = { info: vi.fn(), error: vi.fn() };
     service = new AccountEmailService(
@@ -69,6 +69,7 @@ describe('AccountEmailService', () => {
       };
       expect(repository.replace).toHaveBeenCalledWith({
         userId: 'user-1',
+        email: 'john@example.com',
         type,
         tokenHash: hashOpaqueToken(token),
         expiresAt: expect.any(Date) as Date,
@@ -94,6 +95,16 @@ describe('AccountEmailService', () => {
     expect(logger.error).toHaveBeenCalledWith(
       { err: error, userId: 'user-1', type: 'PASSWORD_RESET' },
       'Failed to send account e-mail',
+    );
+  });
+
+  it('should send nothing when the user changed e-mail or was deleted', async () => {
+    repository.replace.mockResolvedValue(false);
+    await service.send('PASSWORD_RESET', user);
+    expect(mailer.send).not.toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledWith(
+      { userId: 'user-1', type: 'PASSWORD_RESET' },
+      'Account e-mail skipped: the user changed e-mail or was deleted',
     );
   });
 

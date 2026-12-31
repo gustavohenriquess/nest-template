@@ -12,18 +12,36 @@ export class PrismaAccountTokenRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
-  async replace(input: {
+  async replace({
+    email,
+    ...token
+  }: {
     userId: string;
+    email: string;
     type: AccountTokenType;
     tokenHash: string;
     expiresAt: Date;
-  }): Promise<void> {
-    await this.prisma.$transaction([
-      this.prisma.accountToken.deleteMany({
-        where: { userId: input.userId, type: input.type, usedAt: null },
-      }),
-      this.prisma.accountToken.create({ data: input }),
-    ]);
+  }): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // Without the lock two calls both delete nothing and both create,
+      // leaving two valid tokens. Released on commit
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`account-token:${token.userId}`}))`;
+      // FOR SHARE makes an e-mail change wait for this commit, and its
+      // token cleanup then deletes this token too; a change that committed
+      // first shows here as another e-mail
+      const [user] = await tx.$queryRaw<{ email: string }[]>`
+        SELECT "email" FROM "auth"."users"
+        WHERE "id" = ${token.userId} AND "deletedAt" IS NULL
+        FOR SHARE`;
+      if (user?.email !== email) {
+        return false;
+      }
+      await tx.accountToken.deleteMany({
+        where: { userId: token.userId, type: token.type, usedAt: null },
+      });
+      await tx.accountToken.create({ data: token });
+      return true;
+    });
   }
 
   async consume(

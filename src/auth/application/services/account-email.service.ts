@@ -55,14 +55,22 @@ export class AccountEmailService {
     const email = EMAILS[type];
     try {
       const { rawToken, tokenHash } = generateOpaqueToken();
-      await this.accountTokenRepository.replace({
+      const stored = await this.accountTokenRepository.replace({
         userId: user.id,
+        email: user.email,
         type,
         tokenHash,
         expiresAt: new Date(
           Date.now() + this.configService.getOrThrow<number>(email.ttlKey),
         ),
       });
+      if (!stored) {
+        this.logger.info(
+          { userId: user.id, type },
+          'Account e-mail skipped: the user changed e-mail or was deleted',
+        );
+        return;
+      }
       const link = new URL(this.configService.getOrThrow<string>(email.urlKey));
       link.searchParams.set('token', rawToken);
       await this.mailer.send({
