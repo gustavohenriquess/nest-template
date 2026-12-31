@@ -8,6 +8,8 @@ import {
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import { context, type Exception } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import {
   DomainError,
   NotFoundError,
@@ -102,6 +104,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         { err: exception },
         `${request.method} ${logUrl} ${status} - ${logMessage}`,
       );
+      this.recordOnServerSpan(exception, code);
     } else {
       this.logger.warn(`${request.method} ${logUrl} ${status} - ${logMessage}`);
     }
@@ -125,6 +128,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         details,
       },
     });
+  }
+
+  // The Nest handler span records the exception, but the SERVER span (the
+  // trace root, the one trace lists and 5xx alerts look at) only got the
+  // status. Without OpenTelemetry there is no RPC metadata and nothing to do
+  private recordOnServerSpan(exception: unknown, code: string): void {
+    const serverSpan = getRPCMetadata(context.active())?.span;
+    serverSpan?.recordException(exception as Exception);
+    serverSpan?.setAttribute('app.error.code', code);
   }
 
   // Names only the violated fields (never the table or constraint). The PG
