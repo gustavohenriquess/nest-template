@@ -148,9 +148,19 @@ services:
       - .env
     environment:
       - TZ=${TZ:-America/Sao_Paulo}
-    command: [ "--config=/etc/otel-collector-config.yml" ]
+      # Read only by overlays/elasticsearch.yml
+      - OTEL_ES_ENDPOINT=${OTEL_ES_ENDPOINT:-http://elasticsearch:9200}
+    # The second config is an overlay: none.yml changes nothing;
+    # make observability-up points it at overlays/elasticsearch.yml
+    command:
+      # 0.167 turns this gate on and then refuses the prometheus exporter's
+      # resource_to_telemetry_conversion; keep the current Prometheus labels
+      - --feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion
+      - --config=/etc/otel-collector-config.yml
+      - --config=${OTEL_COLLECTOR_OVERLAY:-/etc/otelcol/overlays/none.yml}
     volumes:
       - ./otel-collector/otel-collector-config.yml:/etc/otel-collector-config.yml
+      - ./otel-collector/overlays:/etc/otelcol/overlays:ro
     ports:
       - "1888:1888" # pprof extension
       - "13133:13133" # health_check extension
@@ -241,6 +251,143 @@ services:
           cpus: '0.10'
           memory: 128M
 
+  # Observability profile: Elasticsearch, Kibana and ElastAlert 2, self-hosted
+  # on the free Basic license. Off by default; make observability-up starts it
+  # and turns on the Collector overlay. Passwords come from .env (see .env.example)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    container_name: nest-template-elasticsearch
+    profiles: [ "observability" ]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      # Dev only: plain HTTP on 127.0.0.1. Production turns TLS on (docs/guides)
+      - xpack.security.http.ssl.enabled=false
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:${ES_PORT:-9201}:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      # 401 without credentials still means it is up
+      test: [ "CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:9200 | grep -q 401" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 768M
+
+  # ILM, roles and users; runs once and exits
+  es-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/setup/setup.sh", "es" ]
+    environment:
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+      - KIBANA_SYSTEM_PASSWORD=${KIBANA_SYSTEM_PASSWORD:-}
+      - OTEL_ES_PASSWORD=${OTEL_ES_PASSWORD:-}
+      - ELASTALERT_ES_PASSWORD=${ELASTALERT_ES_PASSWORD:-}
+      - ES_RETENTION_DAYS=${ES_RETENTION_DAYS:-7}
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.9@sha256:2755bc73a4e20452cea22e2c5e94e94bd4c3a629bf7390a30fc29f2a767cab02
+    container_name: nest-template-kibana
+    profiles: [ "observability" ]
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - ELASTICSEARCH_USERNAME=kibana_system
+      - ELASTICSEARCH_PASSWORD=${KIBANA_SYSTEM_PASSWORD:-}
+      - TELEMETRY_OPTIN=false
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5602}:5601"
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s http://localhost:5601/api/status -o /dev/null -w '%{http_code}' | grep -qE '200|401'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.10'
+          memory: 512M
+
+  # Data views, saved searches and the overview dashboard; runs once and exits
+  kibana-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/setup/setup.sh", "kibana" ]
+    environment:
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+      - ./kibana/saved-objects.ndjson:/setup/saved-objects.ndjson:ro
+    depends_on:
+      kibana:
+        condition: service_healthy
+
+  # Alerts (Kibana's Slack, e-mail and webhook connectors are paid on Basic)
+  elastalert:
+    image: jertel/elastalert2:2.32.0@sha256:863e1ed13c0cf4b589e89bea3e93f72297f1604f146e9a4df58d58c118da1240
+    container_name: nest-template-elastalert
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/opt/elastalert/entrypoint.sh" ]
+    environment:
+      - ES_HOST=elasticsearch
+      - ES_PORT=9200
+      - ES_USERNAME=elastalert
+      - ES_PASSWORD=${ELASTALERT_ES_PASSWORD:-}
+      - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-nest-template}
+      - ELASTALERT_RUN_EVERY_SECONDS=${ELASTALERT_RUN_EVERY_SECONDS:-60}
+      - ELASTALERT_5XX_THRESHOLD=${ELASTALERT_5XX_THRESHOLD:-10}
+      - ELASTALERT_DB_UNAVAILABLE_THRESHOLD=${ELASTALERT_DB_UNAVAILABLE_THRESHOLD:-3}
+      - ELASTALERT_LOGIN_401_THRESHOLD=${ELASTALERT_LOGIN_401_THRESHOLD:-20}
+      - ELASTALERT_LOCKED_THRESHOLD=${ELASTALERT_LOCKED_THRESHOLD:-5}
+      - ELASTALERT_P95_THRESHOLD_NS=${ELASTALERT_P95_THRESHOLD_NS:-1000000000}
+      - ELASTALERT_WEBHOOK_URL=${ELASTALERT_WEBHOOK_URL:-http://localhost:9/disabled}
+      - ELASTALERT_SLACK_WEBHOOK_URL=${ELASTALERT_SLACK_WEBHOOK_URL:-}
+      - ELASTALERT_SMTP_HOST=${ELASTALERT_SMTP_HOST:-smtp.resend.com}
+      - ELASTALERT_SMTP_PORT=${ELASTALERT_SMTP_PORT:-465}
+      - ELASTALERT_SMTP_USER=${ELASTALERT_SMTP_USER:-resend}
+      - ELASTALERT_SMTP_PASSWORD=${ELASTALERT_SMTP_PASSWORD:-}
+      - ELASTALERT_EMAIL_FROM=${ELASTALERT_EMAIL_FROM:-}
+      - ELASTALERT_EMAIL_TO=${ELASTALERT_EMAIL_TO:-}
+    volumes:
+      - ./elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./elastalert/entrypoint.sh:/opt/elastalert/entrypoint.sh:ro
+      - ./elastalert/rules:/opt/elastalert/rules:ro
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 256M
+        reservations:
+          cpus: '0.05'
+          memory: 64M
+
 volumes:
   postgres_data:
     driver: local
@@ -249,4 +396,6 @@ volumes:
   grafana_data:
     driver: local
   prometheus_data:
+    driver: local
+  es_data:
     driver: local

@@ -1,0 +1,3 @@
+# Default overlay: changes nothing, so the Collector runs the base config as is.
+# make observability-up swaps it for elasticsearch.yml (OTEL_COLLECTOR_OVERLAY)
+{}

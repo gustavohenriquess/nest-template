@@ -1,0 +1,21 @@
+# Overlay for the observability profile: also sends logs, traces and metrics to
+# Elasticsearch, in the OTel-native schema (logs-*.otel-*, traces-*.otel-*,
+# metrics-*.otel-*). Loaded after the base config; the Collector replaces lists
+# when it merges, so each pipeline repeats the base exporters
+exporters:
+  elasticsearch:
+    endpoint: ${env:OTEL_ES_ENDPOINT}
+    user: otel_writer
+    password: ${env:OTEL_ES_PASSWORD}
+    # mapping.mode is gone in contrib 0.167: the first allowed mode is the default
+    mapping:
+      allowed_modes: [ otel ]
+
+service:
+  pipelines:
+    traces:
+      exporters: [ otlp, elasticsearch ]
+    metrics:
+      exporters: [ prometheus, elasticsearch ]
+    logs:
+      exporters: [ otlphttp/loki, elasticsearch ]
