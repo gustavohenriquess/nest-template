@@ -357,6 +357,22 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
+  it('should map ServiceUnavailableError to 503 with its code', () => {
+    filter.catch(new ServiceUnavailableError('down'), mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.SERVICE_UNAVAILABLE,
+          message: 'down',
+        }) as unknown,
+      }) as unknown,
+    );
+  });
+
   it('should map ForbiddenError to 403', () => {
     const error = new ForbiddenError();
     filter.catch(error, mockArgumentsHost);

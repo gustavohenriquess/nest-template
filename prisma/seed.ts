@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { PrismaClient, UserStatus } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -5,10 +6,12 @@ import * as dotenv from 'dotenv';
 import * as argon2 from 'argon2';
 import {
   DEFAULT_ADMIN_EMAIL,
+  DEFAULT_ADMIN_NAME,
   DEFAULT_ADMIN_PASSWORD,
 } from '../src/users/domain/default-admin';
 import { argon2EnvSchema } from '../src/core/config/env.schema';
 import { argon2Options } from '../src/users/infrastructure/crypto/argon2-options';
+import { assertSeedAdminPassword } from '../src/users/infrastructure/seed/seed-admin-password';
 
 dotenv.config();
 
@@ -44,6 +47,12 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log('🌱 Starting database seeding...');
+
+  // Same password policy as the API (PASSWORD_* variables, HIBP included),
+  // before anything is written
+  await assertSeedAdminPassword(adminPlainPassword, process.env, (message) =>
+    console.warn(`⚠️  ${message}`),
+  );
 
   // 1. Create Permission
   const basicViewPermission = await prisma.permission.upsert({
@@ -91,7 +100,7 @@ async function main() {
     update: {},
     create: {
       email: DEFAULT_ADMIN_EMAIL,
-      name: 'Administrator',
+      name: DEFAULT_ADMIN_NAME,
       password: adminPassword,
       status: UserStatus.ACTIVE,
       roles: {

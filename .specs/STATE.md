@@ -50,6 +50,22 @@
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-007
+- **Decision**: Lockout de login por conta nas colunas `failedLoginCount`, `firstFailedAt` e `lockedUntil` de `auth.users` (`LoginLockout` / `PrismaLoginLockout`, um `UPDATE` atômico por falha), backoff dobrando de `AUTH_LOCKOUT_BASE_DURATION` até `AUTH_LOCKOUT_MAX_DURATION`. E-mail inexistente e conta bloqueada não rodam argon2: o mesmo `401` sai após `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA do tempo dos argon2 reais)` mais até 10% (o hash falso saiu; a EMA é por instância, começa num hash de aquecimento no boot e descarta amostras acima de 5x, exceto a 3ª seguida); tentativas bloqueadas gravam `LoginAuditStatus.LOCKED`.
+- **Reason**: O throttler por IP não impede brute force distribuído numa conta. O Postgres é a fonte única (sem depender do Redis) e o lock de linha conta falhas simultâneas; o atraso poupa CPU sob ataque.
+- **Trade-off**: A EMA cobre só o argon2: ponta a ponta sobram ~4–5 ms das consultas do lockout. E-mails inexistentes não são contados. Qualquer um que saiba o e-mail consegue bloquear a conta por até `AUTH_LOCKOUT_MAX_DURATION`. Substitui a primeira versão com o contador no Redis.
+- **Scope**: `src/auth/application/use-cases/login.use-case.ts`, `src/auth/infrastructure/persistence/prisma/`, `src/users/infrastructure/crypto/`, `prisma/schema/auth.prisma`, `src/core/config/env.schema.ts`
+- **Date**: 2027-01-01
+- **Status**: active
+
+### AD-008
+- **Decision**: Uma única `PasswordPolicy` (`src/users/application/services/password-policy.ts`), exportada pelo `UsersModule`, valida toda senha definida (criação, troca, reset e o seed do admin): NIST SP 800-63B com mínimo 8 e máximo 64 (env, decidido pelo usuário), sem composição, recusa igualdade com e-mail/parte local/nome, e HIBP por k-anonymity atrás da porta `BREACHED_PASSWORD_CHECKER` (ligado por padrão, timeout 1500 ms, fail-open por padrão; fail-closed responde 503 `APP-004`).
+- **Reason**: Onda L4; o reset da L2 reutiliza a mesma regra. Todas as decisões confirmadas pelo usuário (HIBP ligado por padrão, 1,5 s, fail-open com warn).
+- **Trade-off**: Fail-open aceita senha vazada enquanto o HIBP estiver fora; quem precisar do contrário usa `PASSWORD_BREACH_CHECK_FAIL_OPEN=false`.
+- **Scope**: `src/users`, `src/core/config/env.schema.ts`, `src/core/errors`
+- **Date**: 2026-12-31
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`

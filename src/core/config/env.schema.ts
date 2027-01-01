@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-// 'true' (any case) is true; anything else, or unset, is false
-const booleanFromEnv = () =>
+// 'true' (any case) is true; anything else is false; unset is defaultValue
+const booleanFromEnv = (defaultValue = false) =>
   z
     .preprocess((val) => {
       if (typeof val === 'string') return val.toLowerCase() === 'true';
       return Boolean(val);
     }, z.boolean())
-    .default(false);
+    .default(defaultValue);
 
 const DURATION_UNIT_MS = {
   s: 1000,
@@ -71,6 +71,24 @@ export const argon2EnvSchema = z.object({
   ARGON2_MAX_QUEUE: z.coerce.number().int().min(0).optional(),
 });
 
+// Also read on its own by the seed (prisma/seed.ts), which runs without the
+// rest of the app env
+export const passwordPolicyEnvSchema = z.object({
+  // Password policy (NIST SP 800-63B): length counted in code points
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
+  PASSWORD_MAX_LENGTH: z.coerce.number().int().min(8).max(1024).default(64),
+  // Refuse passwords found in Have I Been Pwned (only the first 5 hex chars
+  // of the SHA-1 leave the process). FAIL_OPEN accepts the password when the
+  // service is down or slower than the timeout; off, the request gets a 503
+  PASSWORD_BREACH_CHECK_ENABLED: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_FAIL_OPEN: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(1500),
+});
+
 const envObjectSchema = z.object({
   ...argon2EnvSchema.shape,
   // Unset means development once validated (see runsProductionChecks)
@@ -115,9 +133,21 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Per-account login lockout (columns of auth.users): after MAX_ATTEMPTS
+  // failures within WINDOW the account is locked for BASE_DURATION, doubling
+  // on each further failure up to MAX_DURATION
+  AUTH_LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+  AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
+  AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
+  AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
+  // Floor of the wait before refusing an unknown e-mail or a locked account
+  // without argon2: the wait is the average of the real argon2 checks of this
+  // instance, never under this, plus up to 10%
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+  ...passwordPolicyEnvSchema.shape,
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)
@@ -202,6 +232,22 @@ export const envSchema = envObjectSchema
         path: ['AUTH_REFRESH_TOKEN_TTL'],
         message:
           'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+      });
+    }
+    if (env.PASSWORD_MAX_LENGTH < env.PASSWORD_MIN_LENGTH) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PASSWORD_MAX_LENGTH'],
+        message:
+          'PASSWORD_MAX_LENGTH must not be less than PASSWORD_MIN_LENGTH',
+      });
+    }
+    if (env.AUTH_LOCKOUT_MAX_DURATION < env.AUTH_LOCKOUT_BASE_DURATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_LOCKOUT_MAX_DURATION'],
+        message:
+          'AUTH_LOCKOUT_MAX_DURATION must not be shorter than AUTH_LOCKOUT_BASE_DURATION',
       });
     }
     const gcpEnabled =

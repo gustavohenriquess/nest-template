@@ -19,6 +19,7 @@ import {
 } from '@/auth/application/ports/access-token-codec.port';
 import { ConfigService } from '@nestjs/config';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import { LoginRejectDelay } from '@/auth/application/services/login-reject-delay.service';
 import {
   EVENT_PUBLISHER,
   type EventPublisher,
@@ -47,7 +48,15 @@ import {
   LOGIN_ATTEMPTED_EVENT,
   LoginAttemptedEvent,
 } from '@/auth/domain/events';
-import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+import {
+  UnauthorizedError,
+  ForbiddenError,
+  ServiceUnavailableError,
+} from '@/core/errors/domain.error';
+import {
+  LOGIN_LOCKOUT,
+  type LoginLockout,
+} from '@/auth/application/ports/login-lockout.port';
 
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -77,10 +86,12 @@ describe('LoginUseCase', () => {
   let configService: Mocked<ConfigService>;
   let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<PinoLogger>;
+  let loginLockout: Mocked<LoginLockout>;
   let passwordRehasher: Mocked<UserPasswordRehasher>;
+  let module: TestingModule;
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         {
           provide: AUTH_TOKEN_TTL,
@@ -90,7 +101,16 @@ describe('LoginUseCase', () => {
           },
         },
         TokenIssuerService,
+        LoginRejectDelay,
         LoginUseCase,
+        {
+          provide: LOGIN_LOCKOUT,
+          useValue: {
+            isLocked: vi.fn().mockResolvedValue(false),
+            registerFailure: vi.fn().mockResolvedValue(null),
+            reset: vi.fn().mockResolvedValue(undefined),
+          },
+        },
         {
           provide: USER_AUTH_READER,
           useValue: {
@@ -100,7 +120,13 @@ describe('LoginUseCase', () => {
         },
         {
           provide: PASSWORD_HASHER,
-          useValue: { hash: vi.fn(), verify: vi.fn(), needsRehash: vi.fn() },
+          useValue: {
+            hash: vi.fn(),
+            verify: vi.fn(),
+            needsRehash: vi.fn(),
+            // The real hasher queues the task; here it just runs it
+            runInQueue: vi.fn((task: () => Promise<void>) => task()),
+          },
         },
         {
           provide: USER_PASSWORD_REHASHER,
@@ -142,6 +168,8 @@ describe('LoginUseCase', () => {
           provide: ConfigService,
           useValue: {
             get: vi.fn(),
+            // AUTH_LOGIN_REJECT_DELAY_MS: no wait unless a test sets one
+            getOrThrow: vi.fn().mockReturnValue(0),
           },
         },
         {
@@ -171,6 +199,7 @@ describe('LoginUseCase', () => {
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
     logger = module.get(getLoggerToken(LoginUseCase.name));
+    loginLockout = module.get(LOGIN_LOCKOUT);
     passwordRehasher = module.get(USER_PASSWORD_REHASHER);
 
     configService.get.mockImplementation((key: string) => {
@@ -258,6 +287,7 @@ describe('LoginUseCase', () => {
     expect(passwordHasher.verify).toHaveBeenCalledWith(
       'hashed-password',
       'password123',
+      expect.any(Function),
     );
 
     const signedPayload = jwtService.sign.mock.calls[0][0];
@@ -336,10 +366,8 @@ describe('LoginUseCase', () => {
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
     );
-    expect(passwordHasher.verify).toHaveBeenCalledWith(
-      undefined,
-      loginDto.password,
-    );
+    expect(passwordHasher.verify).not.toHaveBeenCalled();
+    expect(loginLockout.registerFailure).not.toHaveBeenCalled();
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -560,6 +588,191 @@ describe('LoginUseCase', () => {
     );
   });
 
+  describe('per-account lockout', () => {
+    const lockedUntil = new Date('2027-01-01T12:01:00.000Z');
+    const lastEvent = () =>
+      eventPublisher.publish.mock.calls.at(-1)?.[0] as LoginAttemptedEvent;
+
+    it('refuses a locked account like a wrong password, without the hash, and audits LOCKED', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      loginLockout.isLocked.mockResolvedValue(true);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        new UnauthorizedError('Incorrect email or password'),
+      );
+
+      expect(loginLockout.isLocked).toHaveBeenCalledWith('user-id-1');
+      expect(passwordHasher.verify).not.toHaveBeenCalled();
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+      expect(lastEvent()).toMatchObject({
+        status: 'LOCKED',
+        userId: 'user-id-1',
+        jti: null,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+      });
+    });
+
+    it('counts a wrong password without logging a lock under the limit', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(false);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        'Incorrect email or password',
+      );
+
+      expect(loginLockout.registerFailure).toHaveBeenCalledWith('user-id-1');
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(lastEvent().status).toBe('FAILED');
+      expect(loginLockout.reset).not.toHaveBeenCalled();
+    });
+
+    it('logs the lock a failure started with the user id and no e-mail', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(false);
+      loginLockout.registerFailure.mockResolvedValue(lockedUntil);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        { userId: 'user-id-1', lockedUntil },
+        'Account locked after repeated login failures',
+      );
+    });
+
+    it('does not count an inactive user with the right password', async () => {
+      userReader.findForLogin.mockResolvedValue(
+        testUser({ ...mockUserData, status: UserStatus.INACTIVE }),
+      );
+      passwordHasher.verify.mockResolvedValue(true);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        ForbiddenError,
+      );
+
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+      expect(loginLockout.reset).not.toHaveBeenCalled();
+    });
+
+    it('resets the counter on a successful login', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
+      passwordHasher.verify.mockResolvedValue(true);
+      jwtService.sign.mockReturnValue('mocked-jwt-token');
+      jwtService.decode.mockReturnValue({ exp: 1 });
+
+      await useCase.execute(loginDto, metadata);
+
+      expect(loginLockout.reset).toHaveBeenCalledWith('user-id-1');
+      expect(loginLockout.registerFailure).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['a wrong password', false],
+    ['a successful login', true],
+  ])('feeds the refusal delay with the argon2 time of %s', async (_, valid) => {
+    const record = vi.spyOn(module.get(LoginRejectDelay), 'record');
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    // The hasher reports the argon2 time measured inside the queue slot
+    passwordHasher.verify.mockImplementation((_hash, _password, onArgon2Ms) => {
+      onArgon2Ms?.(12);
+      return Promise.resolve(valid);
+    });
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    jwtService.decode.mockReturnValue({ exp: 1 });
+
+    await useCase.execute(loginDto, metadata).catch(() => undefined);
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(12);
+  });
+
+  it.each([
+    ['an unknown e-mail', null, false],
+    ['a locked account', 'user', true],
+  ])(
+    'waits in the argon2 queue before refusing %s, and gets its 503 when it is full',
+    async (_, found, locked) => {
+      userReader.findForLogin.mockResolvedValue(found ? mockUser : null);
+      loginLockout.isLocked.mockResolvedValue(locked);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(passwordHasher.runInQueue).toHaveBeenCalledTimes(1);
+
+      passwordHasher.runInQueue.mockRejectedValueOnce(
+        new ServiceUnavailableError('busy', 1),
+      );
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        ServiceUnavailableError,
+      );
+    },
+  );
+
+  it('does not feed the delay when refusing without argon2', async () => {
+    const record = vi.spyOn(module.get(LoginRejectDelay), 'record');
+    userReader.findForLogin.mockResolvedValue(null);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  describe('delay before refusing an unknown e-mail or a locked account', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      configService.getOrThrow.mockReturnValue(100);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Settles the promise, recording whether it did
+    const track = (promise: Promise<unknown>) => {
+      const state = { settled: false };
+      promise.catch(() => undefined).finally(() => (state.settled = true));
+      return state;
+    };
+
+    it.each([
+      {
+        name: 'an unknown e-mail',
+        arrange: () => userReader.findForLogin.mockResolvedValue(null),
+      },
+      {
+        name: 'a locked account',
+        arrange: () => {
+          userReader.findForLogin.mockResolvedValue(mockUser);
+          loginLockout.isLocked.mockResolvedValue(true);
+        },
+      },
+    ])(
+      'waits AUTH_LOGIN_REJECT_DELAY_MS plus up to 10% for $name',
+      async ({ arrange }) => {
+        arrange();
+        const login = useCase.execute(loginDto, metadata);
+        const state = track(login);
+
+        await vi.advanceTimersByTimeAsync(99);
+        expect(state.settled).toBe(false);
+        // randomInt(11) adds at most 10ms
+        await vi.advanceTimersByTimeAsync(11);
+        await expect(login).rejects.toThrow(
+          new UnauthorizedError('Incorrect email or password'),
+        );
+        expect(configService.getOrThrow).toHaveBeenCalledWith(
+          'AUTH_LOGIN_REJECT_DELAY_MS',
+        );
+        expect(passwordHasher.verify).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it('should rehash the verified password after the session is created', async () => {
     userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
@@ -640,6 +853,7 @@ describe('LoginUseCase', () => {
       expect(passwordHasher.verify).toHaveBeenLastCalledWith(
         'current-hash',
         'password123',
+        expect.any(Function),
       );
       const calls = sessionRepository.createWithinLimit.mock.calls;
       expect(calls.map(([, limit]) => limit.verifiedPasswordHash)).toEqual([

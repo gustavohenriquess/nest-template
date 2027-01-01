@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { availableParallelism } from 'node:os';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,8 +22,6 @@ export function defaultArgon2Concurrency(
 export class Argon2PasswordHasher implements PasswordHasher {
   private readonly options: argon2.HashOptions;
   private readonly limiter: ConcurrencyLimiter;
-  // Hash of a discarded random value, with the same parameters as new hashes
-  private dummyHash?: Promise<string>;
 
   constructor(configService: ConfigService) {
     this.options = argon2Options({
@@ -41,32 +38,39 @@ export class Argon2PasswordHasher implements PasswordHasher {
     );
   }
 
-  hash(password: string): Promise<string> {
-    return this.limiter.run(() => argon2.hash(password, this.options));
+  hash(password: string, onArgon2Ms?: (ms: number) => void): Promise<string> {
+    return this.timed(() => argon2.hash(password, this.options), onArgon2Ms);
   }
 
   async verify(
     hash: string | null | undefined,
     password: string,
+    onArgon2Ms?: (ms: number) => void,
   ): Promise<boolean> {
-    const isValid = await this.limiter.run(async () =>
-      argon2.verify(hash || (await this.dummy()), password),
-    );
-    return Boolean(hash) && isValid;
+    if (!hash) return false;
+    return this.timed(() => argon2.verify(hash, password), onArgon2Ms);
+  }
+
+  runInQueue(task: () => Promise<void>): Promise<void> {
+    return this.limiter.run(task);
   }
 
   needsRehash(hash: string): boolean {
     return argon2.needsRehash(hash, this.options);
   }
 
-  private dummy(): Promise<string> {
-    // A failure is not cached: the next call tries again
-    this.dummyHash ??= argon2
-      .hash(randomBytes(16).toString('hex'), this.options)
-      .catch((error: unknown) => {
-        this.dummyHash = undefined;
-        throw error;
-      });
-    return this.dummyHash;
+  // The clock starts once the slot is taken: the wait in the queue is left out
+  private timed<T>(
+    run: () => Promise<T>,
+    onArgon2Ms?: (ms: number) => void,
+  ): Promise<T> {
+    return this.limiter.run(async () => {
+      const startedAt = performance.now();
+      try {
+        return await run();
+      } finally {
+        onArgon2Ms?.(performance.now() - startedAt);
+      }
+    });
   }
 }

@@ -44,11 +44,14 @@ export class ForbiddenError extends DomainError {
   }
 }
 
-/** Overloaded; the client may retry after `retryAfterSeconds` (503). */
+/**
+ * A dependency is down or too slow, or the instance is overloaded; retrying
+ * may work, after `retryAfterSeconds` when given (Retry-After header)
+ */
 export class ServiceUnavailableError extends DomainError {
   constructor(
     message: string,
-    public readonly retryAfterSeconds: number,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message, ErrorCode.SERVICE_UNAVAILABLE);
   }

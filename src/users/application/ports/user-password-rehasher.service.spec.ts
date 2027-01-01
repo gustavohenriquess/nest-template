@@ -14,7 +14,7 @@ describe('UserPasswordRehasherService', () => {
     replacePasswordHash.mockResolvedValue(true);
     rehasher = new UserPasswordRehasherService(
       { replacePasswordHash } as unknown as UserRepository,
-      { hash, verify: vi.fn(), needsRehash },
+      { hash, verify: vi.fn(), needsRehash, runInQueue: vi.fn() },
     );
   });
 

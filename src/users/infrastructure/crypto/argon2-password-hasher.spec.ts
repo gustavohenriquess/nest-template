@@ -7,12 +7,6 @@ import {
 } from './argon2-password-hasher';
 import { argon2Options } from './argon2-options';
 
-// The real argon2, with hash replaceable per test
-vi.mock('argon2', async (importOriginal) => {
-  const actual = await importOriginal<typeof argon2>();
-  return { ...actual, hash: vi.fn(actual.hash) };
-});
-
 const config = (values: Record<string, number> = {}) =>
   new ConfigService({
     ARGON2_MEMORY_KIB: 19456,
@@ -57,31 +51,56 @@ describe('Argon2PasswordHasher', () => {
     expect(hasher.verify(hash, 'password123')).resolves.toBe(false),
   );
 
-  it('should check a missing hash against a dummy hash as expensive as a real one', async () => {
-    await hasher.verify(undefined, 'password123');
-    const dummy = await hasher['dummy']();
-
-    expect(parameters(dummy)).toEqual(
-      parameters(await hasher.hash('password123')),
+  it('should report only the argon2 time, without the wait in the queue', async () => {
+    const single = new Argon2PasswordHasher(
+      config({ ARGON2_MAX_CONCURRENCY: 1, ARGON2_MAX_QUEUE: 1 }),
     );
-    await expect(hasher['dummy']()).resolves.toBe(dummy);
+    let release!: () => void;
+    const holding = single.runInQueue(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const hash = await hasher.hash('password123');
+    const samples: number[] = [];
+    const queued = single.verify(hash, 'password123', (ms) => samples.push(ms));
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await holding;
+
+    await expect(queued).resolves.toBe(true);
+    expect(samples).toHaveLength(1);
+    expect(samples[0]).toBeGreaterThan(0);
+    expect(samples[0]).toBeLessThan(300);
+    const hashed: number[] = [];
+    await single.hash('password123', (ms) => hashed.push(ms));
+    expect(hashed).toHaveLength(1);
   });
 
-  it('should not keep a failed dummy hash', async () => {
-    const fresh = new Argon2PasswordHasher(config());
-    vi.mocked(argon2.hash).mockRejectedValueOnce(new Error('out of memory'));
+  it('should run a task in the same queue and refuse it with a 503 when full', async () => {
+    const limited = new Argon2PasswordHasher(
+      config({ ARGON2_MAX_CONCURRENCY: 1, ARGON2_MAX_QUEUE: 0 }),
+    );
+    const running = limited.hash('password123');
 
-    await expect(fresh.verify(undefined, 'x')).rejects.toThrow('out of memory');
-    await expect(fresh.verify(undefined, 'x')).resolves.toBe(false);
+    const task = vi.fn(() => Promise.resolve());
+
+    await expect(limited.runInQueue(task)).rejects.toThrow(
+      ServiceUnavailableError,
+    );
+    expect(task).not.toHaveBeenCalled();
+    await running;
+    await limited.runInQueue(task);
+    expect(task).toHaveBeenCalledTimes(1);
   });
 
   it('should refuse a hash beyond the queue with a 503 error', async () => {
     const limited = new Argon2PasswordHasher(
       config({ ARGON2_MAX_CONCURRENCY: 1, ARGON2_MAX_QUEUE: 0 }),
     );
+    const hash = await hasher.hash('x');
     const running = limited.hash('password123');
 
-    await expect(limited.verify(undefined, 'x')).rejects.toThrow(
+    await expect(limited.verify(hash, 'x')).rejects.toThrow(
       ServiceUnavailableError,
     );
     await running;

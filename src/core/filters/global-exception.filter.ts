@@ -72,7 +72,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       code = exception.code;
       message = exception.message;
       logMessage = message;
-      if (exception instanceof ServiceUnavailableError) {
+      if (
+        exception instanceof ServiceUnavailableError &&
+        exception.retryAfterSeconds !== undefined
+      ) {
         response.header('Retry-After', String(exception.retryAfterSeconds));
       }
     } else if (

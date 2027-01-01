@@ -29,11 +29,15 @@ Este arquivo documenta o fluxo lógico executado durante a tentativa de login de
 
 ```mermaid
 flowchart TD
-    Start(["Início: LoginUseCase.execute(input, metadata)"]) --> FindUser["UserRepository.findWithRolesAndPermissions por e-mail"]
-    FindUser --> Verify["PasswordHasher.verify (usa hash dummy se não houver usuário ou senha)"]
+    Start(["Início: LoginUseCase.execute(input, metadata)"]) --> FindUser["UserAuthReader.findForLogin por e-mail"]
+    FindUser --> Exists{"Usuário existe?"}
+    Exists -- "Não" --> AuditUnknown["Emite LoginAttemptedEvent FAILED (sem userId)"] --> Delay
+    Exists -- "Sim" --> IsLocked{"LoginLockout.isLocked: lockedUntil no futuro?"}
+    IsLocked -- "Sim" --> AuditLocked["Emite LoginAttemptedEvent LOCKED com userId"] --> Delay["Espera max(AUTH_LOGIN_REJECT_DELAY_MS, EMA do argon2) + até 10% (sem argon2)"] --> ErrDelay["Throw UnauthorizedError (mesma mensagem da senha errada)"]
+    IsLocked -- "Não" --> Verify["PasswordHasher.verify (argon2 com o hash real; o tempo entra na EMA do LoginRejectDelay)"]
 
-    Verify --> CheckCredentials{"Usuário existe e senha confere?"}
-    CheckCredentials -- "Não" --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Log error + Throw UnauthorizedError"]
+    Verify --> CheckCredentials{"Senha confere?"}
+    CheckCredentials -- "Não" --> CountFailure["LoginLockout.registerFailure: um UPDATE atômico em auth.users conta a falha; no limite grava lockedUntil (backoff dobrando até o máximo) e loga warn"] --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Throw UnauthorizedError"]
     CheckCredentials -- "Sim" --> CheckStatus{"Status é ACTIVE?"}
 
     CheckStatus -- "Não" --> Audit2["Emite LoginAttemptedEvent FAILED"] --> Err2["Log error + Throw ForbiddenError"]
@@ -45,7 +49,7 @@ flowchart TD
     CheckLimit -- "Não" --> CreateSession["Cria Session (7 dias) e faz commit, liberando o lock"]
 
     CreateSession --> Issue["TokenIssuerService.issue: assina JWT (sub, email, jti, sid, roles, permissions) e persiste o hash do refresh token"]
-    Issue --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]
+    Issue --> Reset["LoginLockout.reset: zera failedLoginCount, firstFailedAt e lockedUntil"] --> Audit3["Emite LoginAttemptedEvent SUCCESS com jti"]
     Audit3 --> End(["Fim: Retorna { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt }"])
 ```
 

@@ -7,6 +7,10 @@ import { waitFor } from './utils/wait-for';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 import { ErrorCode } from '@/core/errors/error-codes';
+import {
+  PASSWORD_HASHER,
+  type PasswordHasher,
+} from '@/users/domain/password-hasher';
 
 // One hash at a time and no queue, so a burst fills it at once.
 // ConfigModule reads process.env when AppModule is imported, hence hoisted
@@ -18,6 +22,7 @@ vi.hoisted(() => {
 const PASSWORD = 'Capacity123';
 const LEGACY = 'legacy@argon2-capacity.test';
 const CURRENT = 'current@argon2-capacity.test';
+const LOCKED = 'locked@argon2-capacity.test';
 
 describe('argon2 cost and saturation (e2e)', () => {
   const helper = new E2EHelper();
@@ -58,6 +63,13 @@ describe('argon2 cost and saturation (e2e)', () => {
           email: CURRENT,
           password: await hashPassword(PASSWORD),
           status: 'ACTIVE',
+        },
+        {
+          name: 'Locked',
+          email: LOCKED,
+          password: await hashPassword(PASSWORD),
+          status: 'ACTIVE',
+          lockedUntil: new Date(Date.now() + 60 * 60 * 1000),
         },
       ],
     });
@@ -117,5 +129,24 @@ describe('argon2 cost and saturation (e2e)', () => {
       .get('/api/v1/health')
       .expect((res) => expect(res.status).toBeLessThan(500));
     await login(CURRENT).expect(200);
+  });
+
+  // A refusal without argon2 waits in the same queue: with it full, an
+  // unknown e-mail and a locked account get the 503 a real account gets
+  it('should answer 503 to an unknown e-mail and a locked account while the queue is full, 401 once it frees', async () => {
+    let release!: () => void;
+    const holding = app
+      .get<PasswordHasher>(PASSWORD_HASHER)
+      .runInQueue(() => new Promise<void>((resolve) => (release = resolve)));
+
+    for (const email of ['nobody@argon2-capacity.test', LOCKED, CURRENT]) {
+      const res = await login(email).expect(503);
+      expect(res.headers['retry-after']).toBe('1');
+    }
+
+    release();
+    await holding;
+    await login('nobody@argon2-capacity.test').expect(401);
+    await login(LOCKED).expect(401);
   });
 });

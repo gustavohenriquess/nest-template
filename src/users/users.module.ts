@@ -14,6 +14,9 @@ import { UserAuthReaderService } from './application/ports/user-auth-reader.serv
 import { USER_PASSWORD_REHASHER } from './application/ports/user-password-rehasher.port';
 import { UserPasswordRehasherService } from './application/ports/user-password-rehasher.service';
 import { DefaultAdminPasswordCheck } from './application/services/default-admin-password.check';
+import { PasswordPolicy } from './application/services/password-policy';
+import { BREACHED_PASSWORD_CHECKER } from './domain/breached-password-checker';
+import { HibpBreachedPasswordChecker } from './infrastructure/hibp/hibp-breached-password-checker';
 
 @Module({
   controllers: [UsersController],
@@ -34,9 +37,20 @@ import { DefaultAdminPasswordCheck } from './application/services/default-admin-
     { provide: USER_AUTH_READER, useClass: UserAuthReaderService },
     { provide: USER_PASSWORD_REHASHER, useClass: UserPasswordRehasherService },
     DefaultAdminPasswordCheck,
+    {
+      provide: BREACHED_PASSWORD_CHECKER,
+      useClass: HibpBreachedPasswordChecker,
+    },
+    PasswordPolicy,
   ],
   // Auth reads users only through USER_AUTH_READER (and refreshes a password
-  // hash through USER_PASSWORD_REHASHER)
-  exports: [USER_AUTH_READER, USER_PASSWORD_REHASHER, PASSWORD_HASHER],
+  // hash through USER_PASSWORD_REHASHER). PasswordPolicy is the check for any
+  // other place that sets a password (password reset)
+  exports: [
+    USER_AUTH_READER,
+    USER_PASSWORD_REHASHER,
+    PASSWORD_HASHER,
+    PasswordPolicy,
+  ],
 })
 export class UsersModule {}

@@ -64,6 +64,44 @@ describe('envSchema', () => {
     );
   });
 
+  it('should default the password policy to NIST lengths and the breach check on, failing open', () => {
+    expect(validate(validConfig)).toMatchObject({
+      PASSWORD_MIN_LENGTH: 8,
+      PASSWORD_MAX_LENGTH: 64,
+      PASSWORD_BREACH_CHECK_ENABLED: true,
+      PASSWORD_BREACH_CHECK_FAIL_OPEN: true,
+      PASSWORD_BREACH_CHECK_TIMEOUT_MS: 1500,
+    });
+    expect(
+      validate({
+        ...validConfig,
+        PASSWORD_MIN_LENGTH: '15',
+        PASSWORD_MAX_LENGTH: '128',
+        PASSWORD_BREACH_CHECK_ENABLED: 'false',
+        PASSWORD_BREACH_CHECK_FAIL_OPEN: 'false',
+        PASSWORD_BREACH_CHECK_TIMEOUT_MS: '500',
+      }),
+    ).toMatchObject({
+      PASSWORD_MIN_LENGTH: 15,
+      PASSWORD_MAX_LENGTH: 128,
+      PASSWORD_BREACH_CHECK_ENABLED: false,
+      PASSWORD_BREACH_CHECK_FAIL_OPEN: false,
+      PASSWORD_BREACH_CHECK_TIMEOUT_MS: 500,
+    });
+  });
+
+  it.each([
+    [{ PASSWORD_MIN_LENGTH: '7' }],
+    [{ PASSWORD_MIN_LENGTH: '65' }],
+    [{ PASSWORD_MAX_LENGTH: '1025' }],
+    [{ PASSWORD_MIN_LENGTH: '20', PASSWORD_MAX_LENGTH: '19' }],
+    [{ PASSWORD_BREACH_CHECK_TIMEOUT_MS: '0' }],
+  ])('should reject the password policy env %o', (env) => {
+    expect(() => validate({ ...validConfig, ...env })).toThrow(
+      'Invalid environment variables',
+    );
+  });
+
   it('should coerce LOGIN_AUDIT_RETENTION_DAYS and reject non-positive values', () => {
     expect(
       validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '30' })
@@ -135,6 +173,64 @@ describe('envSchema', () => {
       ).toThrow('Invalid environment variables');
     },
   );
+
+  it('should default the login lockout to 5 attempts in 15m, locking 1m up to 15m', () => {
+    const defaults = validate(validConfig);
+    expect(defaults.AUTH_LOCKOUT_MAX_ATTEMPTS).toBe(5);
+    expect(defaults.AUTH_LOCKOUT_WINDOW).toBe(15 * 60 * 1000);
+    expect(defaults.AUTH_LOCKOUT_BASE_DURATION).toBe(60 * 1000);
+    expect(defaults.AUTH_LOCKOUT_MAX_DURATION).toBe(15 * 60 * 1000);
+
+    const custom = validate({
+      ...validConfig,
+      AUTH_LOCKOUT_MAX_ATTEMPTS: '3',
+      AUTH_LOCKOUT_WINDOW: '1h',
+      AUTH_LOCKOUT_BASE_DURATION: '30s',
+      AUTH_LOCKOUT_MAX_DURATION: '30s',
+    });
+    expect(custom.AUTH_LOCKOUT_MAX_ATTEMPTS).toBe(3);
+    expect(custom.AUTH_LOCKOUT_WINDOW).toBe(60 * 60 * 1000);
+    expect(custom.AUTH_LOCKOUT_BASE_DURATION).toBe(30 * 1000);
+    expect(custom.AUTH_LOCKOUT_MAX_DURATION).toBe(30 * 1000);
+  });
+
+  it.each(['0', '-1', '1.5'])(
+    'should reject AUTH_LOCKOUT_MAX_ATTEMPTS %p',
+    (value) => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_LOCKOUT_MAX_ATTEMPTS: value }),
+      ).toThrow('Invalid environment variables');
+    },
+  );
+
+  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 18 and accept 0', () => {
+    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(18);
+    expect(
+      validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: '0' })
+        .AUTH_LOGIN_REJECT_DELAY_MS,
+    ).toBe(0);
+  });
+
+  it.each(['-1', '1.5', 'abc'])(
+    'should reject AUTH_LOGIN_REJECT_DELAY_MS %p',
+    (value) => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: value }),
+      ).toThrow('Invalid environment variables');
+    },
+  );
+
+  it('should reject a lockout max duration shorter than the base one', () => {
+    expect(() =>
+      validate({
+        ...validConfig,
+        AUTH_LOCKOUT_BASE_DURATION: '10m',
+        AUTH_LOCKOUT_MAX_DURATION: '5m',
+      }),
+    ).toThrow(
+      'AUTH_LOCKOUT_MAX_DURATION must not be shorter than AUTH_LOCKOUT_BASE_DURATION',
+    );
+  });
 
   it('should reject a refresh token TTL that does not outlive the access token', () => {
     expect(() =>
