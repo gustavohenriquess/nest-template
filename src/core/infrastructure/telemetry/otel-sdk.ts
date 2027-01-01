@@ -1,4 +1,5 @@
 import { ServerResponse } from 'node:http';
+import { diag } from '@opentelemetry/api';
 import {
   getNumberFromEnv,
   W3CTraceContextPropagator,
@@ -137,6 +138,17 @@ export const metricViews: ViewOptions[] = [
   },
 ];
 
+// Like NodeSDK's getNonNegativeNumberFromEnv: 0 or a negative value warns
+// and falls back to the SDK default
+export const positiveNumberFromEnv = (key: string): number | undefined => {
+  const value = getNumberFromEnv(key);
+  if (value === undefined || value > 0) return value;
+  diag.warn(
+    `${key} (${value}) is invalid, expected a number greater than 0, using the default`,
+  );
+  return undefined;
+};
+
 export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
   const traceExporter = new OTLPTraceExporter({
     url: `${otlpEndpoint}/v1/traces`,
@@ -160,10 +172,12 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
       // NodeSDK reads OTEL_BSP_* only for the processor it builds itself
       new BatchSpanProcessor({
         exporter: traceExporter,
-        maxQueueSize: getNumberFromEnv('OTEL_BSP_MAX_QUEUE_SIZE'),
-        maxExportBatchSize: getNumberFromEnv('OTEL_BSP_MAX_EXPORT_BATCH_SIZE'),
-        scheduledDelayMillis: getNumberFromEnv('OTEL_BSP_SCHEDULE_DELAY'),
-        exportTimeoutMillis: getNumberFromEnv('OTEL_BSP_EXPORT_TIMEOUT'),
+        maxQueueSize: positiveNumberFromEnv('OTEL_BSP_MAX_QUEUE_SIZE'),
+        maxExportBatchSize: positiveNumberFromEnv(
+          'OTEL_BSP_MAX_EXPORT_BATCH_SIZE',
+        ),
+        scheduledDelayMillis: positiveNumberFromEnv('OTEL_BSP_SCHEDULE_DELAY'),
+        exportTimeoutMillis: positiveNumberFromEnv('OTEL_BSP_EXPORT_TIMEOUT'),
       }),
       new BaggageSpanProcessor(),
       new QueryRedactionSpanProcessor(),

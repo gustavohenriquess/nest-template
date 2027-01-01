@@ -103,10 +103,22 @@ services:
       OTEL_ES_PASSWORD: test-otel-pw
     volumes:
       - ./otel-collector/edot-gateway.yml:/etc/edot/gateway.yml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       es-setup:
         condition: service_completed_successfully
+      docker-socket-proxy:
+        condition: service_started
+
+  # Same read-only Docker API as the dev stack (GET on containers and events)
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      PING: 0
+      VERSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
 
   elastalert:
     image: jertel/elastalert2:2.32.0@sha256:863e1ed13c0cf4b589e89bea3e93f72297f1604f146e9a4df58d58c118da1240

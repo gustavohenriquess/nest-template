@@ -5,15 +5,16 @@
 # the spans, and the elasticapm connector aggregates them into
 # metrics-service_*.otel-* data streams. Logs and metrics stay on the contrib
 # Collector (overlays/elasticsearch.yml), which sends the traces here. It
-# also reads the CPU, memory, disk and network of the containers from the
-# Docker socket (no host metrics)
+# also reads the CPU, memory, disk and network of the containers through a
+# read-only Docker API proxy (no host metrics)
 receivers:
   otlp:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
   docker_stats:
-    endpoint: unix:///var/run/docker.sock
+    # docker-socket-proxy in docker-compose.yml: GET on containers and events only
+    endpoint: tcp://docker-socket-proxy:2375
     collection_interval: 30s
 
 connectors:

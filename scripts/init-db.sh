@@ -25,7 +25,8 @@ if [ -n "$POSTGRESQL_MULTIPLE_DATABASES" ]; then
 fi
 
 # The Collector's postgresql receiver reads the top queries of every database
-# from pg_stat_statements in the postgres database
+# from pg_stat_statements in the postgres database. Only a superuser creates
+# it, and POSTGRESQL_USERNAME is not one unless it is postgres
 echo "Creating extension pg_stat_statements in database 'postgres'..."
-PGPASSWORD="$POSTGRESQL_PASSWORD" psql -v ON_ERROR_STOP=1 --username "$POSTGRESQL_USERNAME" --dbname postgres \
+PGPASSWORD="${POSTGRESQL_POSTGRES_PASSWORD:-$POSTGRESQL_PASSWORD}" psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
 	-c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"

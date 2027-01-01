@@ -69,6 +69,9 @@ services:
       - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRESQL_DATABASE=${POSTGRES_DB}
       - POSTGRESQL_MULTIPLE_DATABASES=${POSTGRES_DB_SHADOW}
+      # Password of the postgres superuser (init-db.sh creates pg_stat_statements
+      # with it); defaults to the app user's. Ignored when POSTGRES_USER is postgres
+      - POSTGRESQL_POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD:-${POSTGRES_PASSWORD}}
       # pgaudit is the Bitnami default; pg_stat_statements feeds the top
       # queries of the Kibana PostgreSQL OTel dashboards
       - POSTGRESQL_SHARED_PRELOAD_LIBRARIES=pgaudit,pg_stat_statements
@@ -200,9 +203,9 @@ services:
       - OTEL_ES_PASSWORD=${OTEL_ES_PASSWORD:-}
     volumes:
       - ./otel-collector/edot-gateway.yml:/etc/edot/gateway.yml:ro
-      # docker_stats: container metrics (the image user is in group 0)
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
+      docker-socket-proxy:
+        condition: service_started
       # The ES exporter reads the Elasticsearch version only at start
       es-setup:
         condition: service_completed_successfully
@@ -211,6 +214,28 @@ services:
         limits:
           cpus: '0.50'
           memory: 256M
+
+  # Read-only Docker API for docker_stats in edot-collector: GET on
+  # /containers, plus /events, which the receiver watches to follow containers
+  # that start or stop (without it, it logs an error every 3 s and misses new
+  # containers). POST and every other section off, no published port. The
+  # collector never sees the socket, so its user needs no docker group
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    container_name: nest-template-docker-socket-proxy
+    profiles: [ "observability" ]
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      PING: 0
+      VERSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    deploy:
+      resources:
+        limits:
+          cpus: '0.10'
+          memory: 64M
 
   loki:
     image: grafana/loki:3.7
