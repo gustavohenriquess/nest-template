@@ -7,6 +7,7 @@ const createPrismaMock = () => {
     deleteMany: vi.fn(),
     create: vi.fn(),
     updateManyAndReturn: vi.fn(),
+    findFirst: vi.fn(),
   };
   const tx = {
     accountToken,
@@ -104,6 +105,30 @@ describe('PrismaAccountTokenRepository', () => {
       null,
     );
   });
+
+  it.each([
+    [{ userId: 'user-1' }, 'user-1'],
+    [null, null],
+  ])(
+    'should find an active token without using it (%o)',
+    async (row, userId) => {
+      prisma.accountToken.findFirst.mockResolvedValue(row);
+      await expect(
+        repository.findActive('hash', 'PASSWORD_RESET'),
+      ).resolves.toBe(userId);
+      expect(prisma.accountToken.findFirst).toHaveBeenCalledWith({
+        where: {
+          tokenHash: 'hash',
+          type: 'PASSWORD_RESET',
+          usedAt: null,
+          expiresAt: { gt: expect.any(Date) },
+          user: { deletedAt: null },
+        },
+        select: { userId: true },
+      });
+      expect(prisma.accountToken.updateManyAndReturn).not.toHaveBeenCalled();
+    },
+  );
 
   it('should delete expired and used tokens', async () => {
     prisma.accountToken.deleteMany.mockResolvedValue({ count: 3 });

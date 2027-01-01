@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { CacheService } from '@/core/cache/cache.service';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -46,7 +46,7 @@ describe('Cache single-flight (e2e)', () => {
       data: {
         email: 'cache_sf@example.com',
         name: 'Cache Admin',
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
         roles: {
           connectOrCreate: {

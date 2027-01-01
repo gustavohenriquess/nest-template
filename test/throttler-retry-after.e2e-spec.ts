@@ -1,5 +1,5 @@
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -33,7 +33,7 @@ describe('Throttler Retry-After (e2e)', () => {
       data: {
         name: 'Retry',
         email: EMAIL,
-        password: await argon2.hash(PASSWORD),
+        password: await hashPassword(PASSWORD),
         status: 'ACTIVE',
       },
     });

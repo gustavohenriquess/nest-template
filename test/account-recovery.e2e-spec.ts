@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import type { MockInstance } from 'vitest';
 import request from 'supertest';
-import * as argon2 from 'argon2';
 import { type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { E2EHelper } from './utils/e2e-helper';
+import { hashPassword } from './utils/hash-password';
 import { waitFor } from './utils/wait-for';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
@@ -35,7 +35,7 @@ describe('Password reset and e-mail verification (e2e)', () => {
       data: {
         name: local,
         email: `${local}${DOMAIN}`,
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: data.status ?? 'ACTIVE',
         ...(data.admin && {
           roles: {
@@ -183,6 +183,38 @@ describe('Password reset and e-mail verification (e2e)', () => {
         .post('/api/v1/auth/reset-password')
         .send({ token: second, password: 'NewPass123' })
         .expect(204);
+    });
+
+    it('should refuse a password the policy rejects and keep the token for another try', async () => {
+      const user = await createUser('policy-reset', 'OldPass123');
+      const email = `policy-reset${DOMAIN}`;
+      await http().post('/api/v1/auth/forgot-password').send({ email });
+      const token = tokenFrom(await nextMail(email));
+
+      for (const [password, message] of [
+        [email, 'Password must not match your email or name'],
+        ['policy-reset', 'Password must not match your email or name'],
+        ['short', 'Password must be at least 8 characters'],
+        ['', 'Password must be at least 8 characters'],
+      ]) {
+        const res = await http()
+          .post('/api/v1/auth/reset-password')
+          .send({ token, password })
+          .expect(400);
+        expect(res.body.error.message).toBe(message);
+      }
+      expect(
+        await prisma.accountToken.count({
+          where: { userId: user.id, usedAt: null },
+        }),
+      ).toBe(1);
+      await login('policy-reset', 'OldPass123').expect(200);
+
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token, password: 'NewPass123' })
+        .expect(204);
+      await login('policy-reset', 'NewPass123').expect(200);
     });
 
     it('should refuse an expired token and a verification token', async () => {

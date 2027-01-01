@@ -323,6 +323,24 @@ describe('PrismaUserRepository', () => {
     ).rejects.toThrow(NotFoundError);
   });
 
+  it.each([
+    [1, true],
+    [0, false],
+  ])(
+    'should replace the hash only while it is the verified one (%i rows)',
+    async (count, replaced) => {
+      prismaService.user.updateMany.mockResolvedValue({ count });
+
+      await expect(
+        repository.replacePasswordHash('1', 'old-hash', 'new-hash'),
+      ).resolves.toBe(replaced);
+      expect(prismaService.user.updateMany).toHaveBeenCalledWith({
+        where: { id: '1', password: 'old-hash', deletedAt: null },
+        data: { password: 'new-hash' },
+      });
+    },
+  );
+
   it('should soft delete user', async () => {
     prismaService.user.update.mockResolvedValue(mockPrismaUser);
     await repository.delete('1');

@@ -85,9 +85,10 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 1. **RESET-01** WHEN `POST /api/v1/auth/forgot-password` recebe um e-mail THEN o sistema SHALL responder `202` com o mesmo corpo, exista ou não o usuário.
 2. **RESET-02** WHEN o e-mail pertence a um usuário não removido THEN o sistema SHALL gerar um token opaco, guardar só o SHA-256 com `expiresAt = agora + AUTH_PASSWORD_RESET_TOKEN_TTL` (padrão 30 min), invalidar os tokens de reset anteriores do usuário e enviar o link pelo `MailerPort`.
 3. **RESET-03** WHEN o e-mail não existe THEN o sistema SHALL não gravar token e não enviar e-mail.
-4. **RESET-04** WHEN `POST /api/v1/auth/reset-password` recebe token válido e nova senha THEN o sistema SHALL trocar a senha (argon2), marcar o token como usado, revogar todas as sessões, refresh tokens e access tokens do usuário e responder `204`.
+4. **RESET-04** WHEN `POST /api/v1/auth/reset-password` recebe token válido e nova senha aceita pela `PasswordPolicy` (com o e-mail e o nome do usuário) THEN o sistema SHALL trocar a senha (argon2, pela fila do `PasswordHasher`), marcar o token como usado, revogar todas as sessões, refresh tokens e access tokens do usuário e responder `204`.
 5. **RESET-05** WHEN o token não existe, expirou, já foi usado ou é de outro tipo THEN o sistema SHALL responder `400` com a mesma mensagem e não mudar a senha.
 6. **RESET-06** WHEN o reset é concluído THEN o sistema SHALL gravar `emailVerifiedAt` se nulo e mudar `PENDING` para `ACTIVE`.
+7. **RESET-07** WHEN a `PasswordPolicy` recusa a nova senha (`400`), o HIBP em fail-closed responde `503` ou a fila do argon2 está cheia (`503` com `Retry-After`) THEN o sistema SHALL responder o erro sem marcar o token como usado e sem mudar a senha.
 
 ### P1: Verificação de e-mail ⭐ MVP
 
@@ -128,7 +129,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 | Requirement ID | Story | Status |
 | --- | --- | --- |
 | MAIL-01..04 | P1: Porta de e-mail | Verified |
-| RESET-01..06 | P1: Reset | Verified |
+| RESET-01..07 | P1: Reset | Verified |
 | VERIFY-01..06 | P1: Verificação | Verified |
 | LOGIN-01..02 | P1: Flag de login | Verified |
 | RL-01 | P1: Rate limit | Verified |

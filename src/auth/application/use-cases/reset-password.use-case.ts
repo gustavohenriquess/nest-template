@@ -20,13 +20,30 @@ export class ResetPasswordUseCase {
   ) {}
 
   async execute(token: string, password: string): Promise<void> {
-    const userId = await this.accountTokenRepository.consume(
-      hashOpaqueToken(token),
+    const tokenHash = hashOpaqueToken(token);
+    const userId = await this.accountTokenRepository.findActive(
+      tokenHash,
       'PASSWORD_RESET',
     );
-    if (!userId) {
-      throw new BusinessRuleError('Invalid or expired token');
+    if (!userId) throw invalidToken();
+    // The token is spent only after the policy and the hash (503 when the
+    // argon2 queue is full) pass, so the same link can be tried again
+    const passwordHash = await this.userWriter.hashNewPassword(
+      userId,
+      password,
+    );
+    if (
+      !passwordHash ||
+      (await this.accountTokenRepository.consume(
+        tokenHash,
+        'PASSWORD_RESET',
+      )) !== userId
+    ) {
+      throw invalidToken();
     }
-    await this.userWriter.resetPassword(userId, password);
+    await this.userWriter.resetPassword(userId, passwordHash);
   }
 }
+
+const invalidToken = (): BusinessRuleError =>
+  new BusinessRuleError('Invalid or expired token');

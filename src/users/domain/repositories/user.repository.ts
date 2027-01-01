@@ -46,5 +46,11 @@ export interface UserRepository {
    * user; an INACTIVE one stays inactive.
    */
   markEmailVerified(id: string): Promise<void>;
+  /** Only while the stored hash is still `currentHash`; false otherwise. */
+  replacePasswordHash(
+    id: string,
+    currentHash: string,
+    newHash: string,
+  ): Promise<boolean>;
   delete(id: string): Promise<void>;
 }

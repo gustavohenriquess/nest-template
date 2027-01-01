@@ -32,6 +32,12 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Opcional: devolve e aceita o refresh token no body (veja abaixo)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Opcional: bloqueio por conta e atraso da recusa sem hash (veja abaixo)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=12
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -127,6 +133,27 @@ Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para ro
 
 `npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo, ou qualquer outro usuário ativo com o papel `ADMIN` (o admin do seed renomeado, por exemplo), aceita `admin123` e, se algum aceitar, recusa subir. Troque essa senha ou desative o usuário.
 
+## Política de Senha
+
+Toda definição de senha passa pela mesma `PasswordPolicy` (`src/users/application/services/password-policy.ts`): criação de usuário (`POST /api/v1/users`), troca de senha (`PATCH /api/v1/users/:id` com `password`) e o reset de senha (`POST /api/v1/auth/reset-password`, pelo `USER_ACCOUNT_WRITER`, com o e-mail e o nome atuais do usuário) e qualquer fluxo novo que defina senha (a `PasswordPolicy` é exportada pelo `UsersModule`; chame `assertAcceptable(senha, { email, name })` antes do hash). As regras seguem o NIST SP 800-63B:
+
+- tamanho entre `PASSWORD_MIN_LENGTH` (padrão `8`; o NIST rev. 4 pede `15` quando a senha é o único fator, ajuste se for o caso) e `PASSWORD_MAX_LENGTH` (padrão `64`), contado em code points Unicode (um emoji vale 1);
+- sem regra de composição (maiúscula, dígito, símbolo); espaços valem;
+- não pode ser igual, sem diferenciar maiúsculas e ignorando espaços nas pontas, ao e-mail, à parte antes do `@` ou ao nome; na troca vale o nome/e-mail que o usuário terá depois do `PATCH`;
+- não pode aparecer no Have I Been Pwned (Pwned Passwords).
+
+A consulta ao HIBP usa k-anonymity: o SHA-1 da senha é calculado localmente, só os 5 primeiros caracteres hex vão para `https://api.pwnedpasswords.com/range/{prefixo}` (com `Add-Padding: true`) e o sufixo é comparado na aplicação. As regras locais rodam antes, então senha curta ou igual ao e-mail nunca gera chamada.
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `PASSWORD_MIN_LENGTH` | `8` | 8 a 64 |
+| `PASSWORD_MAX_LENGTH` | `64` | até 1024; não pode ser menor que o mínimo |
+| `PASSWORD_BREACH_CHECK_ENABLED` | `true` | `false` não faz nenhuma chamada de rede |
+| `PASSWORD_BREACH_CHECK_TIMEOUT_MS` | `1500` | prazo da chamada ao HIBP |
+| `PASSWORD_BREACH_CHECK_FAIL_OPEN` | `true` | HIBP fora, lento ou com resposta não-2xx: `true` aceita a senha e loga `warn` (sem senha, hash nem prefixo); `false` responde `503` |
+
+Erros: `400` com `APP-300` e uma mensagem por regra (`Password must be at least 8 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; a contagem de vazamentos nunca é revelada). Com fail-closed, `503` `APP-004` (`Password breach check unavailable; try again later`). A política vale só quando uma senha é definida: senhas antigas continuam entrando no login. O seed (`prisma/seed.ts`) valida `SEED_ADMIN_PASSWORD` (ou `admin123`) com a mesma política e as mesmas variáveis `PASSWORD_*`, e falha com `Refusing to seed admin@admin.com: <motivo>` se ela for recusada; com o HIBP ligado (padrão quando a variável não existe), `admin123` é recusada por estar vazada, por isso o `.env.example` desliga a checagem. `PATCH` com `password` vazio recebe `400`. Os testes nunca chamam o HIBP real (`test/.env.e2e` e `vitest.setup.ts` desligam a checagem; `test/password-policy.e2e-spec.ts` substitui o `fetch`).
+
 ## Revogação de Sessões ao Trocar Credenciais
 
 Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`. Reapresentar um refresh token de uma sessão revogada (logout, troca de senha, desativação, evicção) recebe `401` sem a cascata da detecção de reuso, então quem guarda um token antigo não consegue deslogar o usuário das sessões abertas depois; um token rotacionado reusado com a sessão ainda ativa continua revogando todas as sessões do usuário.
@@ -138,7 +165,7 @@ Rotas públicas em `AccountController` (`src/auth/interface/controllers`). Os li
 | Rota | Resposta | Efeito |
 |---|---|---|
 | `POST /api/v1/auth/forgot-password` `{ email }` | `202`, sempre a mesma mensagem | Se o e-mail é de um usuário não removido (qualquer status), envia o link de `AUTH_PASSWORD_RESET_URL` com `?token=`, válido por `AUTH_PASSWORD_RESET_TOKEN_TTL` (padrão `30m`) |
-| `POST /api/v1/auth/reset-password` `{ token, password }` | `204`, ou `400` `Invalid or expired token` | Troca a senha, encerra todas as sessões (como no `PATCH` de senha), grava `emailVerifiedAt` e ativa um usuário `PENDING` |
+| `POST /api/v1/auth/reset-password` `{ token, password }` | `204`; `400` `Invalid or expired token`; `400` da `PasswordPolicy`; `503` com `Retry-After` se a fila do argon2 estiver cheia | Troca a senha, encerra todas as sessões (como no `PATCH` de senha), grava `emailVerifiedAt` e ativa um usuário `PENDING`. A senha passa pela `PasswordPolicy` e o hash pela fila do argon2 antes de o token ser gasto: recusa da política, `503` do HIBP em fail-closed ou da fila mantêm o link válido para outra tentativa. Não mexe no bloqueio por falhas de login (`lockedUntil`) |
 | `POST /api/v1/auth/verify-email` `{ token }` | `204`, ou `400` | Grava `emailVerifiedAt` e ativa um usuário `PENDING`; um `INACTIVE` continua inativo |
 | `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, sempre a mesma mensagem | Se o usuário existe e não está verificado, envia o link de `AUTH_EMAIL_VERIFICATION_URL`, válido por `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (padrão `12h`) |
 
@@ -173,9 +200,73 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
+## Bloqueio por Conta (Lockout)
+
+Além do throttler por IP, o login conta as falhas de senha por conta em `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), então muitos IPs não conseguem testar senhas de uma mesma conta sem limite:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (padrão `5`) senhas erradas dentro de `AUTH_LOCKOUT_WINDOW` (padrão `15m`, contado da primeira falha) bloqueiam a conta por `AUTH_LOCKOUT_BASE_DURATION` (padrão `1m`).
+- Cada falha depois de um bloqueio (dentro da janela, que recomeça no fim do bloqueio) dobra a duração (1m, 2m, 4m...), até `AUTH_LOCKOUT_MAX_DURATION` (padrão `15m`, nunca menor que a base).
+- Cada falha é um único `UPDATE ... RETURNING` na linha do usuário: falhas simultâneas esperam o lock da linha e todas são contadas.
+- Durante o bloqueio, qualquer login (inclusive com a senha certa) recebe o mesmo `401 Incorrect email or password` da senha errada, sem verificar o hash, e não conta como falha.
+- O login com sucesso zera as três colunas. Usuário inativo com a senha certa (`403`) não conta. Um login social futuro não deve consultar nem contar o bloqueio.
+- Tentativas recusadas pelo bloqueio vão para `auth.login_audits` com status `LOCKED` e o `userId`; a falha que inicia um bloqueio gera um log `warn` com o `userId` e o `lockedUntil`, sem o e-mail.
+
+### Atraso no lugar do hash falso
+
+E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai, por `setTimeout`, depois de `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais até 10% aleatórios. Essa espera roda dentro da fila do argon2 (`PasswordHasher.runInQueue`, veja [Custo do argon2 e Saturação do Login](#custo-do-argon2-e-saturação-do-login)): espera a mesma fila, ocupa o slot pelo tempo de uma verificação e recebe o mesmo `503` quando a fila está cheia, então sob carga a recusa direta não se distingue de uma conta real. Senha errada numa conta existente continua verificando o hash real.
+
+A EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) é a média móvel exponencial (alpha 0,1), em memória por instância, do tempo de cada `argon2.verify` real, medido dentro do slot da fila (sem a espera na fila, que sob carga inflaria a média): senhas erradas e logins com sucesso, sem hash extra. No boot um único hash de uma senha aleatória, com os parâmetros atuais, dá o valor inicial. Uma amostra acima de 5x a EMA (pausa de GC) é descartada; a 3ª seguida é aceita, para a EMA voltar a subir se o valor inicial foi baixo demais. `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `12`) é só o piso. Nos testes o piso é `0` (`test/.env.e2e`) e o serviço é testado com fake timers e relógio simulado.
+
+O piso padrão vem da medição do `argon2.verify` com os parâmetros anteriores (`m=65536,t=3,p=4`), 40 rodadas após aquecimento; com os atuais (m=19456, t=2, p=1) o argon2 custa menos e a EMA acompanha sozinha (medição abaixo):
+
+| Ambiente | p50 | p90 | máx. |
+| --- | --- | --- | --- |
+| Apple M5, host | 18,5 ms | 19,9 ms | 24,1 ms |
+| Apple M5, Docker `node:26-alpine` | 18,4 ms | 19,1 ms | 22,6 ms |
+| Apple M5, Docker `node:26-alpine` com `--cpus=1` | 99,9 ms | 103,6 ms | 106,3 ms |
+
+Ponta a ponta com o atraso adaptativo (M5 com carga de fundo, Postgres local, 200 amostras intercaladas; a EMA no app ficou em ~47 ms):
+
+| Piso | Senha errada p50 / p95 | E-mail inexistente p50 / p95 | Conta bloqueada p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62,7 / 71,1 ms | 57,2 / 63,1 ms | 61,3 / 67,4 ms |
+| 0 ms | 58,1 / 65,4 ms | 53,1 / 57,4 ms | 56,5 / 61,3 ms |
+
+A EMA cobre só o argon2: as consultas do lockout (a checagem do bloqueio e o `UPDATE` da contagem, que o e-mail inexistente não faz) deixam ~4–5 ms de diferença, mensurável com dezenas de amostras. O throttler por IP e o próprio bloqueio limitam o número de amostras por conta.
+
+Com os parâmetros atuais (imagem de produção, `--cpus 2`, Postgres e Redis descartáveis, sem carga, 200 amostras intercaladas de cada; `argon2.verify` p50 13,3 ms no container) o piso padrão passou a `12`, logo abaixo do `verify`, para a EMA decidir:
+
+| Piso | Senha errada p50 / p95 | E-mail inexistente p50 / p95 | Conta bloqueada p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms (anterior) | 19,5 / 23,8 ms | 23,1 / 26,1 ms | 23,5 / 26,3 ms |
+| 12 ms (padrão) | 18,0 / 21,5 ms | 19,7 / 22,8 ms | 20,0 / 23,5 ms |
+| 0 ms | 18,0 / 21,9 ms | 19,7 / 22,4 ms | 19,6 / 23,0 ms |
+
+Com o piso antigo de 18 ms, acima do argon2 novo, a recusa direta ficava ~3,6 ms mais lenta que a senha errada; com 12 ms a diferença é ~1,7 ms (os até 10% aleatórios e o `UPDATE` do lockout).
+
 ## Retenção da Auditoria de Login
 
 Cada tentativa de login grava uma linha em `auth.login_audits` com o IP e o User-Agent, que são dados pessoais. O `PrismaLoginAuditRepository` está entre os `CLEANABLE_TOKEN_REPOSITORIES`, então o job de limpeza do auth (o scheduler e o `POST /api/v1/auth/cleanup`) apaga as tentativas com mais de `LOGIN_AUDIT_RETENTION_DAYS` dias (padrão `90`, inteiro positivo). Aumente o valor se uma investigação ou uma regra legal exigir um histórico maior.
+
+## Custo do argon2 e Saturação do Login
+
+As senhas usam argon2id com o mínimo da OWASP por padrão: `ARGON2_MEMORY_KIB=19456` (19 MiB), `ARGON2_TIME_COST=2`, `ARGON2_PARALLELISM=1` (`Argon2PasswordHasher`, `src/users/infrastructure/crypto`); abaixo de m=19456 ou t=2 a aplicação não sobe. O seed (`prisma/seed.ts`) e os testes (`test/utils/hash-password.ts`) usam os mesmos valores. Um hash guardado com outros parâmetros (o padrão anterior era m=64 MiB, t=3, p=4) continua valendo: depois de um login com sucesso, o `LoginUseCase` chama o `USER_PASSWORD_REHASHER` do Users, que regrava o hash com os parâmetros atuais só se o hash guardado ainda for o verificado (`updateMany` com o hash antigo no `where`), para não desfazer uma troca de senha concorrente. O rehash roda em background depois da criação da sessão, sem atrasar a resposta; uma falha (fila cheia, por exemplo) só gera um log de erro e fica para o próximo login. Se outro login simultâneo do mesmo usuário já regravou o hash verificado, a checagem da sessão recusa o hash antigo; então o login relê o hash guardado e, se ele já tem os parâmetros atuais e aceita a senha, tenta a sessão mais uma vez com ele. E-mail desconhecido e conta bloqueada esperam a EMA dentro da mesma fila (seção anterior); até o primeiro login com sucesso, uma conta com hash antigo custa o preço antigo (~4×) e se distingue pelo tempo.
+
+Cada instância calcula no máximo `ARGON2_MAX_CONCURRENCY` hashes ao mesmo tempo (padrão: as CPUs disponíveis, `os.availableParallelism()`, que respeita o `--cpus` do container, limitado a `UV_THREADPOOL_SIZE - 1`) e enfileira até `ARGON2_MAX_QUEUE` (padrão: 16 × a concorrência, uma espera de cerca de 16 hashes). Com a fila cheia, login, criação e troca de senha recebem na hora `503` `APP-004` com `Retry-After: 1`, sem calcular hash; e-mail existente, desconhecido e conta bloqueada passam pela mesma fila, então o `503` não revela contas. O limite é por processo: com várias réplicas, a capacidade soma.
+
+`UV_THREADPOOL_SIZE`: o argon2 roda no pool de threads do libuv (padrão 4), o mesmo do `dns.lookup` (que o pg usa para conectar pelo nome do host), do `fs` e do crypto assíncrono. Com o limite abaixo do pool sobra pelo menos uma thread para eles, então em 2 vCPU (concorrência 2) não é preciso mudar nada. Em máquinas com mais CPUs, para usar todas, suba o pool antes de o Node iniciar, por exemplo `UV_THREADPOOL_SIZE=<CPUs + 2>` no ambiente do container. Sem limite, no teste de carga original (p=4), 10 logins simultâneos ocupavam o pool e as CPUs e o pg-pool dava timeout ao abrir conexões.
+
+Teste de carga (imagem de produção, `--cpus 2 --memory 2g`, Postgres e Redis descartáveis, k6 com VUs em laço fechado, timeout de 5 s, 2000 usuários):
+
+| Cenário | Antes (develop, m=64 MiB, t=3, p=4) | Depois (m=19 MiB, t=2, p=1, fila) |
+|---|---|---|
+| 10 VUs, 100% senha certa | 11,5 RPS, p50 819 ms, p95 1090 ms | 101 RPS, p50 96 ms, p95 123 ms |
+| 25 VUs, 100% senha certa | 11,2 RPS, p95 2694 ms, 4,1% timeout | 107 RPS, p50 228 ms, p95 273 ms, 0 erro |
+| 25 VUs, 20% senha errada | (10 VUs: 11,5 RPS, p95 1009 ms) | 91,5 RPS, p95 384 ms, 0 erro |
+| 10 VUs, primeiro login de hashes antigos (rehash) | — | 13 RPS, p95 922 ms, 0 erro; os 525 usuários que entraram ficaram com m=19456,t=2,p=1 |
+| 50 / 100 VUs | (não sustentado: timeouts de 5 s a partir de 15 VUs) | cerca de 65 logins/s com sucesso; o resto recebe `503` em p50 9 ms / 75 ms, sem timeout nem 500; `GET /health` durante 50 VUs: p95 41 ms (antes, com 25 VUs: 76 ms) |
+
+Sob fila cheia, um cliente que repete na hora sem respeitar o `Retry-After` ainda custa cerca de 1 ms de CPU por `503` (a busca do usuário e a resposta), e com 50 VUs em laço fechado isso tira cerca de 40% da vazão de logins; o throttler por IP (`THROTTLE_LIMIT`, desligado no teste) é a defesa contra esse volume.
 
 ## Gerando um JWT para Desenvolvimento
 

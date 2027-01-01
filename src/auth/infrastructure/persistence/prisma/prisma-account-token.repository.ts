@@ -44,18 +44,23 @@ export class PrismaAccountTokenRepository
     });
   }
 
+  async findActive(
+    tokenHash: string,
+    type: AccountTokenType,
+  ): Promise<string | null> {
+    const token = await this.prisma.accountToken.findFirst({
+      where: activeToken(tokenHash, type),
+      select: { userId: true },
+    });
+    return token?.userId ?? null;
+  }
+
   async consume(
     tokenHash: string,
     type: AccountTokenType,
   ): Promise<string | null> {
     const [token] = await this.prisma.accountToken.updateManyAndReturn({
-      where: {
-        tokenHash,
-        type,
-        usedAt: null,
-        expiresAt: { gt: new Date() },
-        user: { deletedAt: null },
-      },
+      where: activeToken(tokenHash, type),
       data: { usedAt: new Date() },
       select: { userId: true },
     });
@@ -70,4 +75,14 @@ export class PrismaAccountTokenRepository
     });
     return result.count;
   }
+}
+
+function activeToken(tokenHash: string, type: AccountTokenType) {
+  return {
+    tokenHash,
+    type,
+    usedAt: null,
+    expiresAt: { gt: new Date() },
+    user: { deletedAt: null },
+  };
 }

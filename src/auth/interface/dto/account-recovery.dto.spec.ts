@@ -20,7 +20,7 @@ describe('account recovery DTOs', () => {
     },
   );
 
-  it('should accept a 64-hex token and a password of 8+ characters', () => {
+  it('should accept a 64-hex token and any password string', () => {
     expect(
       ResetPasswordSchema.safeParse({ token: TOKEN, password: 'NewPass1' })
         .success,
@@ -37,10 +37,10 @@ describe('account recovery DTOs', () => {
     },
   );
 
-  it('should reject a password shorter than 8 characters', () => {
+  it('should leave the password length to PasswordPolicy but require a string', () => {
     expect(
-      ResetPasswordSchema.safeParse({ token: TOKEN, password: 'short' })
-        .success,
-    ).toBe(false);
+      ResetPasswordSchema.safeParse({ token: TOKEN, password: '' }).success,
+    ).toBe(true);
+    expect(ResetPasswordSchema.safeParse({ token: TOKEN }).success).toBe(false);
   });
 });

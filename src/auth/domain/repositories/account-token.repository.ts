@@ -16,6 +16,8 @@ export interface AccountTokenRepository {
     tokenHash: string;
     expiresAt: Date;
   }): Promise<boolean>;
+  /** The token's user, under the same rules as consume, without using it. */
+  findActive(tokenHash: string, type: AccountTokenType): Promise<string | null>;
   /**
    * Marks the token used and returns its user, or null when it does not
    * exist, is of another type, expired, was used or its user was deleted.

@@ -29,10 +29,17 @@ Troca de senha com o token do e-mail (`POST /api/v1/auth/reset-password`).
 
 ```mermaid
 flowchart TD
-    Start(["Início: ResetPasswordUseCase.execute(token, password)"]) --> Consume["AccountTokenRepository.consume(SHA-256, PASSWORD_RESET): updateManyAndReturn onde não usado, não expirado e usuário não removido"]
-    Consume --> Found{"Token consumido?"}
+    Start(["Início: ResetPasswordUseCase.execute(token, password)"]) --> Find["AccountTokenRepository.findActive(SHA-256, PASSWORD_RESET): não usado, não expirado e usuário não removido (sem gastar)"]
+    Find --> Found{"Token ativo?"}
     Found -- "Não" --> Err(["BusinessRuleError: Invalid or expired token (400)"])
-    Found -- "Sim" --> Update["UserAccountWriter.resetPassword → UpdateUserUseCase (argon2)"]
+    Found -- "Sim" --> Policy["UserAccountWriter.hashNewPassword: PasswordPolicy.assertAcceptable(senha, { email, name })"]
+    Policy -- "Recusada" --> PolicyErr(["400 da política ou 503 do HIBP fail-closed; token continua válido"])
+    Policy -- "Aceita" --> Hash["PasswordHasher.hash na fila do argon2"]
+    Hash -- "Fila cheia" --> Busy(["ServiceUnavailableError: 503 com Retry-After; token continua válido"])
+    Hash -- "Hash pronto" --> Consume["AccountTokenRepository.consume: updateManyAndReturn atômico"]
+    Consume --> Won{"Consumido por este pedido?"}
+    Won -- "Não (outro reset venceu)" --> Err
+    Won -- "Sim" --> Update["UserAccountWriter.resetPassword: UserRepository.update(password)"]
     Update --> Event["users.user.credentials-changed → LogoutAllUseCase (todas as sessões)"]
     Event --> Verify["UserRepository.markEmailVerified: emailVerifiedAt se nulo e PENDING → ACTIVE"]
     Verify --> End(["Fim: void (204)"])

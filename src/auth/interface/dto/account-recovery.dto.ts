@@ -13,8 +13,9 @@ const tokenSchema = z
 
 export const ResetPasswordSchema = z.object({
   token: tokenSchema,
-  // Same rule as CreateUserSchema
-  password: z.string().min(8),
+  // Length and the other password rules live in PasswordPolicy only, checked
+  // before the token is spent
+  password: z.string(),
 });
 
 export const VerifyEmailSchema = z.object({ token: tokenSchema });
@@ -30,7 +31,11 @@ export class ResetPasswordDto {
   @ApiProperty({ description: 'Token from the e-mail link' })
   token!: string;
 
-  @ApiProperty({ example: 'StrongPass123!', minLength: 8 })
+  @ApiProperty({
+    description:
+      'New password, same rules as on user creation (PasswordPolicy); a refused one keeps the token valid',
+    example: 'correct horse battery staple',
+  })
   password!: string;
 }
 

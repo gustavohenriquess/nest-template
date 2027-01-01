@@ -43,6 +43,7 @@ describe('DeleteUserUseCase', () => {
       markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      replacePasswordHash: vi.fn(),
     };
     eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
     useCase = new DeleteUserUseCase(userRepository, eventPublisher);
