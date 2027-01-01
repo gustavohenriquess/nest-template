@@ -9,7 +9,8 @@ x-passwords: &passwords
   ELASTIC_PASSWORD: test-elastic-pw
   KIBANA_SYSTEM_PASSWORD: test-kibana-pw
   OTEL_ES_PASSWORD: test-otel-pw
-  ELASTALERT_ES_PASSWORD: test-elastalert-pw
+  # Quote and backslash: the setup must escape them in JSON
+  ELASTALERT_ES_PASSWORD: 'test-ea-"pw\x'
 
 services:
   elasticsearch:
@@ -100,7 +101,7 @@ services:
       ES_HOST: elasticsearch
       ES_PORT: "9200"
       ES_USERNAME: elastalert
-      ES_PASSWORD: test-elastalert-pw
+      ES_PASSWORD: 'test-ea-"pw\x'
       OTEL_SERVICE_NAME: nest-template
       ELASTALERT_RUN_EVERY_SECONDS: "5"
       ELASTALERT_5XX_THRESHOLD: "10"

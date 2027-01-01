@@ -18,6 +18,9 @@ require() {
       echo "$var is empty: set it in .env (see .env.example)" >&2
       exit 1
     fi
+    case "$value" in
+      *[[:cntrl:]]*) echo "$var has a control character" >&2; exit 1 ;;
+    esac
   done
 }
 
@@ -31,6 +34,12 @@ call() {
     echo "$method $url -> $out: $(cat /tmp/setup-response)" >&2
     exit 1
   fi
+}
+
+# A value as a JSON string: escapes backslashes and quotes (the image has no
+# jq); require() already refused control characters
+json_string() {
+  printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
 }
 
 wait_for() {
@@ -51,7 +60,7 @@ setup_es() {
   wait_for Elasticsearch "$ES_URL/_cluster/health" '"status":"(green|yellow)"'
 
   call POST "$ES_URL/_security/user/kibana_system/_password" \
-    "{\"password\":\"${KIBANA_SYSTEM_PASSWORD}\"}"
+    "{\"password\":$(json_string "$KIBANA_SYSTEM_PASSWORD")}"
 
   # ILM-01: one policy per signal. The built-in logs, metrics and
   # traces@lifecycle policies never delete; the @custom component templates
@@ -60,22 +69,31 @@ setup_es() {
     call PUT "$ES_URL/_ilm/policy/nest-$signal" "{\"policy\":{\"phases\":{
       \"hot\":{\"actions\":{\"rollover\":{\"max_primary_shard_size\":\"1gb\",\"max_age\":\"1d\"}}},
       \"delete\":{\"min_age\":\"${RETENTION_DAYS}d\",\"actions\":{\"delete\":{}}}}}}"
+    mappings='{}'
+    # errorCode stays a keyword: if the first value seen were an object, the
+    # dynamic mapping would make it flattened and drop every later string code
+    if [ "$signal" = logs ]; then
+      mappings='{"properties":{"attributes.errorCode":{"type":"keyword","ignore_above":1024}}}'
+    fi
     call PUT "$ES_URL/_component_template/$signal-otel@custom" \
-      "{\"template\":{\"settings\":{\"index.lifecycle.name\":\"nest-$signal\"}}}"
+      "{\"template\":{\"settings\":{\"index.lifecycle.name\":\"nest-$signal\"},\"mappings\":$mappings}}"
   done
 
-  # SEC-02: the Collector only creates documents (monitor: it reads the version)
-  call PUT "$ES_URL/_security/role/otel_writer" '{"cluster":["monitor"],
+  # SEC-02: the Collector only creates documents. cluster:monitor/main is
+  # GET /, where the exporter reads the version (not the whole monitor)
+  call PUT "$ES_URL/_security/role/otel_writer" '{"cluster":["cluster:monitor/main"],
     "indices":[{"names":["logs-*","traces-*","metrics-*"],"privileges":["auto_configure","create_doc"]}]}'
   call PUT "$ES_URL/_security/user/otel_writer" \
-    "{\"password\":\"${OTEL_ES_PASSWORD}\",\"roles\":[\"otel_writer\"]}"
+    "{\"password\":$(json_string "$OTEL_ES_PASSWORD"),\"roles\":[\"otel_writer\"]}"
 
-  # SEC-03: ElastAlert reads the telemetry and writes only its own indices
-  call PUT "$ES_URL/_security/role/elastalert" '{"cluster":["monitor"],
+  # SEC-03: ElastAlert reads the telemetry and writes only its own indices.
+  # cluster:monitor/main is GET /: without it ElastAlert cannot read the
+  # version and fails at start (403)
+  call PUT "$ES_URL/_security/role/elastalert" '{"cluster":["cluster:monitor/main"],
     "indices":[{"names":["logs-*","traces-*","metrics-*"],"privileges":["read","view_index_metadata"]},
                {"names":["elastalert*"],"privileges":["all"]}]}'
   call PUT "$ES_URL/_security/user/elastalert" \
-    "{\"password\":\"${ELASTALERT_ES_PASSWORD}\",\"roles\":[\"elastalert\"]}"
+    "{\"password\":$(json_string "$ELASTALERT_ES_PASSWORD"),\"roles\":[\"elastalert\"]}"
 
   echo "Elasticsearch setup done"
 }

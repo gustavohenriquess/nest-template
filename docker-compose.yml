@@ -351,6 +351,10 @@ services:
     container_name: nest-template-elastalert
     profiles: [ "observability" ]
     entrypoint: [ "sh", "/opt/elastalert/entrypoint.sh" ]
+    # The default webhook points at the host; Docker Desktop resolves
+    # host.docker.internal on its own, Linux needs this
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - ES_HOST=elasticsearch
       - ES_PORT=9200

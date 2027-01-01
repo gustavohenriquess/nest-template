@@ -33,7 +33,7 @@ pass "es-setup (ILM, templates, roles, users)"
 # SEC-01..03
 [ "$(status "$ES")" = 401 ] || fail "ES answers without credentials"
 [ "$(status -u otel_writer:test-otel-pw "$ES/logs-*/_search")" = 403 ] || fail "otel_writer can search"
-[ "$(status -u elastalert:test-elastalert-pw -H 'Content-Type: application/json' \
+[ "$(status -u 'elastalert:test-ea-"pw\x' -H 'Content-Type: application/json' \
   -X POST "$ES/logs-generic.otel-default/_doc" -d '{"@timestamp":"2027-01-01T00:00:00Z"}')" = 403 ] \
   || fail "elastalert can write to logs-*"
 pass "security: 401 without credentials, otel_writer cannot read, elastalert cannot write"
@@ -76,6 +76,16 @@ post_otlp() {
   fail "Collector refused $signal (HTTP $code)"
 }
 
+# errorCode as an object first (a health report), then a string: the
+# string must still be indexed (review of #244)
+error_log() {
+  echo '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"nest-template"}}]},
+"scopeLogs":[{"logRecords":[{"timeUnixNano":"'"$(now_ns)"'","severityText":"error","body":{"stringValue":"GET /x 503 - e2e"},
+"attributes":[{"key":"errorCode","value":'"$1"'}]}]}]}]}'
+}
+post_otlp logs "$(error_log '{"kvlistValue":{"values":[{"key":"prisma_default","value":{"stringValue":"down"}}]}}')"
+sleep 3
+post_otlp logs "$(error_log '{"stringValue":"APP-004"}')"
 for i in 1 2 3 4 5 6; do post_otlp logs "$(access_log "$i")"; done
 post_otlp logs "$reuse_log"
 post_otlp traces "$span"
@@ -94,6 +104,19 @@ for signal in logs traces metrics; do
   [ "$policy" = "\"ilm_policy\":\"nest-$signal\"" ] || fail "$signal data stream missing or ILM is '$policy'"
   pass "$signal-generic.otel-default uses ILM nest-$signal"
 done
+
+# ERR-01: attributes.errorCode stays a keyword and APP-004 is searchable
+app004=0
+for _ in $(seq 1 20); do
+  app004=$(es -X POST "$ES/logs-*/_count" -d '{"query":{"term":{"attributes.errorCode":"APP-004"}}}' \
+    | grep -o '"count":[0-9]*' | grep -o '[0-9]*$' || echo 0)
+  [ "$app004" -ge 1 ] && break
+  sleep 2
+done
+[ "$app004" -ge 1 ] || fail "APP-004 log not searchable after an object errorCode"
+es "$ES/logs-generic.otel-default/_mapping/field/attributes.errorCode" | grep -q '"type":"keyword"' \
+  || fail "attributes.errorCode is not a keyword"
+pass "attributes.errorCode is a keyword; APP-004 indexed after an object errorCode"
 
 # ALERT-03 and ALERT-04 on the local webhook
 for rule in "Login brute force by IP" "Refresh token reuse"; do
