@@ -30,3 +30,11 @@ fi
 echo "Creating extension pg_stat_statements in database 'postgres'..."
 PGPASSWORD="${POSTGRESQL_POSTGRES_PASSWORD:-$POSTGRESQL_PASSWORD}" psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
 	-c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+
+# The superuser password was only needed for the line above: without it,
+# postgres cannot log in over TCP with the dev password. Skipped when
+# postgres is also the app user
+if [ "$POSTGRESQL_USERNAME" != "postgres" ]; then
+	PGPASSWORD="${POSTGRESQL_POSTGRES_PASSWORD:-$POSTGRESQL_PASSWORD}" psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
+		-c "ALTER ROLE postgres PASSWORD NULL;"
+fi

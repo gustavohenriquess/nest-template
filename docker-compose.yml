@@ -69,8 +69,9 @@ services:
       - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRESQL_DATABASE=${POSTGRES_DB}
       - POSTGRESQL_MULTIPLE_DATABASES=${POSTGRES_DB_SHADOW}
-      # Password of the postgres superuser (init-db.sh creates pg_stat_statements
-      # with it); defaults to the app user's. Ignored when POSTGRES_USER is postgres
+      # Password of the postgres superuser on a new volume, only while init-db.sh
+      # creates pg_stat_statements; it then sets PASSWORD NULL (no TCP login).
+      # Defaults to the app user's. Ignored when POSTGRES_USER is postgres
       - POSTGRESQL_POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD:-${POSTGRES_PASSWORD}}
       # pgaudit is the Bitnami default; pg_stat_statements feeds the top
       # queries of the Kibana PostgreSQL OTel dashboards
@@ -197,6 +198,7 @@ services:
     image: docker.elastic.co/elastic-agent/elastic-otel-collector:9.5.9@sha256:97984b929987d08c5d55d71ccf494c1faefecdace2592eb9e658150e5a329b98
     container_name: nest-template-edot-collector
     profiles: [ "observability" ]
+    restart: unless-stopped
     command: [ "--config=/etc/edot/gateway.yml" ]
     environment:
       - OTEL_ES_ENDPOINT=${OTEL_ES_ENDPOINT:-http://elasticsearch:9200}
