@@ -178,6 +178,14 @@ export class LoginUseCase {
       throw new ForbiddenError('Inactive or pending user');
     }
 
+    if (
+      this.configService.get<boolean>('AUTH_REQUIRE_VERIFIED_EMAIL') === true &&
+      !user.emailVerifiedAt
+    ) {
+      this.emitAuditEvent('FAILED', user.id.toString(), null, metadata);
+      throw new ForbiddenError('Email not verified');
+    }
+
     const maxActiveSessions =
       this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
       DEFAULT_MAX_ACTIVE_SESSIONS;

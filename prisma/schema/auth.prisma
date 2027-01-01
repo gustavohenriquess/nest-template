@@ -33,6 +33,8 @@ model User {
   lockedUntil      DateTime?
   refreshTokens    RefreshToken[]
   sessions         Session[]
+  emailVerifiedAt  DateTime?
+  accountTokens    AccountToken[]
 
   @@index([deletedAt, createdAt])
   @@map("users")

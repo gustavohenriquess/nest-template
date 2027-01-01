@@ -9,6 +9,7 @@ import {
   CLEANABLE_TOKEN_REPOSITORIES,
   type CleanableRepository,
 } from '@/auth/domain/repositories';
+import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
@@ -45,5 +46,6 @@ export const cleanableTokenRepositoriesProvider: FactoryProvider<
     PrismaRefreshTokenRepository,
     PrismaSessionRepository,
     PrismaLoginAuditRepository,
+    PrismaAccountTokenRepository,
   ],
 };

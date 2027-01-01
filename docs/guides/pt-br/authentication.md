@@ -135,7 +135,7 @@ Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para ro
 
 ## Política de Senha
 
-Toda definição de senha passa pela mesma `PasswordPolicy` (`src/users/application/services/password-policy.ts`): criação de usuário (`POST /api/v1/users`), troca de senha (`PATCH /api/v1/users/:id` com `password`) e qualquer fluxo novo que defina senha (o reset injeta a `PasswordPolicy`, exportada pelo `UsersModule`, e chama `assertAcceptable(senha, { email, name })` antes do hash). As regras seguem o NIST SP 800-63B:
+Toda definição de senha passa pela mesma `PasswordPolicy` (`src/users/application/services/password-policy.ts`): criação de usuário (`POST /api/v1/users`), troca de senha (`PATCH /api/v1/users/:id` com `password`) e o reset de senha (`POST /api/v1/auth/reset-password`, pelo `USER_ACCOUNT_WRITER`, com o e-mail e o nome atuais do usuário) e qualquer fluxo novo que defina senha (a `PasswordPolicy` é exportada pelo `UsersModule`; chame `assertAcceptable(senha, { email, name })` antes do hash). As regras seguem o NIST SP 800-63B:
 
 - tamanho entre `PASSWORD_MIN_LENGTH` (padrão `8`; o NIST rev. 4 pede `15` quando a senha é o único fator, ajuste se for o caso) e `PASSWORD_MAX_LENGTH` (padrão `64`), contado em code points Unicode (um emoji vale 1);
 - sem regra de composição (maiúscula, dígito, símbolo); espaços valem;
@@ -157,6 +157,30 @@ Erros: `400` com `APP-300` e uma mensagem por regra (`Password must be at least 
 ## Revogação de Sessões ao Trocar Credenciais
 
 Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`. Reapresentar um refresh token de uma sessão revogada (logout, troca de senha, desativação, evicção) recebe `401` sem a cascata da detecção de reuso, então quem guarda um token antigo não consegue deslogar o usuário das sessões abertas depois; um token rotacionado reusado com a sessão ainda ativa continua revogando todas as sessões do usuário.
+
+## Reset de Senha e Verificação de E-mail
+
+Rotas públicas em `AccountController` (`src/auth/interface/controllers`). Os links levam um token opaco de 32 bytes em hex; o banco (`auth.account_tokens`) guarda só o SHA-256. Cada token tem uso único (consumo atômico: de duas chamadas com o mesmo token só uma passa), um novo token invalida os anteriores do mesmo tipo e o job de limpeza do auth apaga os expirados e usados.
+
+| Rota | Resposta | Efeito |
+|---|---|---|
+| `POST /api/v1/auth/forgot-password` `{ email }` | `202`, sempre a mesma mensagem | Se o e-mail é de um usuário não removido (qualquer status), envia o link de `AUTH_PASSWORD_RESET_URL` com `?token=`, válido por `AUTH_PASSWORD_RESET_TOKEN_TTL` (padrão `30m`) |
+| `POST /api/v1/auth/reset-password` `{ token, password }` | `204`; `400` `Invalid or expired token`; `400` da `PasswordPolicy`; `503` com `Retry-After` se a fila do argon2 estiver cheia | Troca a senha, encerra todas as sessões (como no `PATCH` de senha), grava `emailVerifiedAt` e ativa um usuário `PENDING`. A senha passa pela `PasswordPolicy` e o hash pela fila do argon2 antes de o token ser gasto: recusa da política, `503` do HIBP em fail-closed ou da fila mantêm o link válido para outra tentativa. Não mexe no bloqueio por falhas de login (`lockedUntil`) |
+| `POST /api/v1/auth/verify-email` `{ token }` | `204`, ou `400` | Grava `emailVerifiedAt` e ativa um usuário `PENDING`; um `INACTIVE` continua inativo |
+| `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, sempre a mesma mensagem | Se o usuário existe e não está verificado, envia o link de `AUTH_EMAIL_VERIFICATION_URL`, válido por `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (padrão `12h`) |
+
+- O `POST /api/v1/users` envia o e-mail de verificação ao novo usuário (`users.user.created` → `UserCreatedListener`) sem esperar o envio.
+- Trocar o e-mail pelo `PATCH /api/v1/users/:id` zera `emailVerifiedAt` e, na mesma transação, apaga os tokens de reset e verificação ainda não usados: um link enviado ao endereço antigo deixa de valer. Um token sendo gerado durante a troca espera por ela (lock por usuário e `FOR SHARE`) e não é enviado ao e-mail antigo.
+- `forgot-password`, `reset-password`, `verify-email` e `verify-email/resend` aceitam 5 chamadas a cada 15 min por IP (por usuário, se autenticado); depois, `429` com `Retry-After`.
+- Para não revelar quais e-mails existem, `forgot-password` e o reenvio não esperam o envio, e uma falha no envio só vai para o log.
+- `AUTH_REQUIRE_VERIFIED_EMAIL=true` faz o login de um usuário sem `emailVerifiedAt` responder `403` `Email not verified`. Desligado por padrão.
+
+**E-mail.** O envio passa pela porta `MAILER` (`src/core/mail/mailer.port.ts`), escolhida por `MAIL_DRIVER`:
+
+| `MAIL_DRIVER` | Adapter | Uso |
+|---|---|---|
+| `log` (padrão) | `LogMailer` | Dev e testes: nada sai do processo. Loga o destinatário mascarado e o assunto; fora de produção, também o corpo com o link |
+| `resend` | `ResendMailer` | Produção: `POST https://api.resend.com/emails` com `RESEND_API_KEY` (obrigatória com esse driver) e remetente `MAIL_FROM`, num domínio verificado no Resend |
 
 ## Transporte do Refresh Token
 

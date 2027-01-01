@@ -66,6 +66,14 @@
 - **Date**: 2026-12-31
 - **Status**: active
 
+### AD-009
+- **Decision**: Reset de senha e verificação de e-mail com tokens opacos de uso único em `auth.account_tokens` (só o SHA-256, TTL por env, um token novo invalida os anteriores do tipo, lock por usuário na emissão) e envio pela porta `MAILER` (`log` em dev e testes, Resend em produção). O reset passa pela `PasswordPolicy` e pelo hash na fila do argon2 (`UserAccountWriter.hashNewPassword`) antes de gastar o token (`findActive`, depois `consume` atômico), então uma senha recusada ou um `503` mantêm o link válido.
+- **Reason**: Onda L2. Reaproveita a política única da L4 (AD-008) e o limitador da fila do argon2 (#161); gastar o token antes obrigaria o usuário a pedir outro e-mail a cada senha recusada.
+- **Trade-off**: A senha é verificada e o hash é calculado antes de saber se este pedido vence a corrida pelo token: dois resets simultâneos com o mesmo link gastam dois hashes e um recebe `400`. O reset não limpa o bloqueio de login (AD-007).
+- **Scope**: `src/auth` (`AccountController`, use cases de conta, `PrismaAccountTokenRepository`), `src/users/application/ports/user-account-writer.*`, `src/core/mail`, `prisma/schema/account-tokens.prisma`
+- **Date**: 2027-01-01
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`

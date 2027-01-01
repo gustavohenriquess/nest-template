@@ -11,6 +11,8 @@ import type { PasswordHasher } from '@/users/domain/password-hasher';
 import { UserStatus } from '@/users/domain/entities/user.entity';
 import { CreateUserUseCase } from './create-user.use-case';
 import { BusinessRuleError, ConflictError } from '@/core/errors/domain.error';
+import type { EventPublisher } from '@/core/events/event-publisher.port';
+import { UserCreatedEvent } from '@/users/domain/events/user-created.event';
 import type { PasswordPolicy } from '@/users/application/services/password-policy';
 
 // A User with defaults for the fields a test does not care about
@@ -32,6 +34,7 @@ describe('CreateUserUseCase', () => {
   let useCase: CreateUserUseCase;
   let userRepository: Mocked<UserRepository>;
   let passwordHasher: Mocked<PasswordHasher>;
+  let eventPublisher: Mocked<EventPublisher>;
   let passwordPolicy: Mocked<Pick<PasswordPolicy, 'assertAcceptable'>>;
 
   beforeEach(() => {
@@ -42,6 +45,7 @@ describe('CreateUserUseCase', () => {
       findWithRolesAndPermissions: vi.fn(),
       findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
+      markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
       replacePasswordHash: vi.fn(),
@@ -52,10 +56,12 @@ describe('CreateUserUseCase', () => {
       needsRehash: vi.fn(),
       runInQueue: vi.fn(),
     };
+    eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
     passwordPolicy = { assertAcceptable: vi.fn().mockResolvedValue(undefined) };
     useCase = new CreateUserUseCase(
       userRepository,
       passwordHasher,
+      eventPublisher,
       passwordPolicy as unknown as PasswordPolicy,
     );
   });
@@ -71,6 +77,7 @@ describe('CreateUserUseCase', () => {
     expect(passwordPolicy.assertAcceptable).toHaveBeenCalledWith('p', input);
     expect(passwordHasher.hash).not.toHaveBeenCalled();
     expect(userRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).not.toHaveBeenCalled();
   });
 
   it('should throw ConflictError if email is already in use', async () => {
@@ -84,6 +91,7 @@ describe('CreateUserUseCase', () => {
       }),
     ).rejects.toThrow(ConflictError);
     expect(userRepository.create).not.toHaveBeenCalled();
+    expect(eventPublisher.publish).not.toHaveBeenCalled();
   });
 
   it('should successfully create a user', async () => {
@@ -110,6 +118,9 @@ describe('CreateUserUseCase', () => {
     expect(passwordHasher.hash).toHaveBeenCalledWith('password');
     expect(userRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ avatarUrl: null, status: 'PENDING' }),
+    );
+    expect(eventPublisher.publish).toHaveBeenCalledWith(
+      new UserCreatedEvent('1', 'test@test.com'),
     );
   });
 

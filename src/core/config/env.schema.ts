@@ -133,6 +133,22 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Password reset and e-mail verification links: the token goes in ?token=
+  AUTH_PASSWORD_RESET_URL: z
+    .url()
+    .default('http://localhost:3000/reset-password'),
+  AUTH_PASSWORD_RESET_TOKEN_TTL: durationMsFromEnv('30m'),
+  AUTH_EMAIL_VERIFICATION_URL: z
+    .url()
+    .default('http://localhost:3000/verify-email'),
+  AUTH_EMAIL_VERIFICATION_TOKEN_TTL: durationMsFromEnv('12h'),
+  // Login refuses users whose e-mail is not verified
+  AUTH_REQUIRE_VERIFIED_EMAIL: booleanFromEnv(),
+  // 'log' writes the e-mail to the log instead of sending it (dev, tests);
+  // 'resend' sends it through the Resend API with RESEND_API_KEY
+  MAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
+  MAIL_FROM: z.string().min(1).default('no-reply@localhost'),
+  RESEND_API_KEY: z.string().min(1).optional(),
   // Per-account login lockout (columns of auth.users): after MAX_ATTEMPTS
   // failures within WINDOW the account is locked for BASE_DURATION, doubling
   // on each further failure up to MAX_DURATION
@@ -232,6 +248,13 @@ export const envSchema = envObjectSchema
         path: ['AUTH_REFRESH_TOKEN_TTL'],
         message:
           'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+      });
+    }
+    if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RESEND_API_KEY'],
+        message: 'RESEND_API_KEY is required when MAIL_DRIVER=resend',
       });
     }
     if (env.PASSWORD_MAX_LENGTH < env.PASSWORD_MIN_LENGTH) {
