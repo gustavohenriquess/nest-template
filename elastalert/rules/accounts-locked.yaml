@@ -1,0 +1,19 @@
+# ALERT-07: accounts locked by repeated login failures. Depends on PR #240
+# (login lockout), which logs this warn when it locks an account; the LOCKED
+# audit status itself is in Postgres, out of ElastAlert's reach
+name: Accounts locked
+# The webhook gets the matched document plus the rule name
+http_post2_payload: { rule: "Accounts locked" }
+import: /tmp/elastalert/destinations.yaml
+index: logs-*
+timestamp_field: "@timestamp"
+# The OTel-native mapping keeps @timestamp as epoch millis in _source
+timestamp_type: unix_ms
+type: frequency
+num_events: $ELASTALERT_LOCKED_THRESHOLD
+timeframe:
+  minutes: 5
+filter:
+  - match_phrase:
+      body.text: Account locked after repeated login failures
+include: [ body.text, attributes.userId, attributes.lockedUntil ]

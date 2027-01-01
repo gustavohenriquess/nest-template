@@ -1,0 +1,16 @@
+# ElastAlert 2 global config. ES_HOST, ES_PORT, ES_USERNAME and ES_PASSWORD
+# come from the environment (docker-compose.yml); $VARS here are expanded by
+# ElastAlert itself when it reads the file
+rules_folder: /opt/elastalert/rules
+run_every:
+  seconds: $ELASTALERT_RUN_EVERY_SECONDS
+buffer_time:
+  minutes: 15
+es_host: elasticsearch
+es_port: 9200
+writeback_index: elastalert
+alert_time_limit:
+  days: 1
+# Default silence after an alert; rules that must fire every time set realert 0
+realert:
+  minutes: 15

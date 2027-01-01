@@ -1,0 +1,23 @@
+# ALERT-08: p95 latency of a route, from the server spans
+name: High p95 latency by route
+# The webhook gets the matched document plus the rule name
+http_post2_payload: { rule: "High p95 latency by route" }
+import: /tmp/elastalert/destinations.yaml
+index: traces-*
+timestamp_field: "@timestamp"
+# The OTel-native mapping keeps @timestamp as epoch millis in _source
+timestamp_type: unix_ms
+type: metric_aggregation
+metric_agg_key: duration
+metric_agg_type: percentiles
+percentile_range: 95
+# duration is in nanoseconds
+max_threshold: $ELASTALERT_P95_THRESHOLD_NS
+query_key: attributes.http.route
+bucket_interval:
+  minutes: 5
+buffer_time:
+  minutes: 5
+filter:
+  - term:
+      kind: Server

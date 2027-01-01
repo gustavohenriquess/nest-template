@@ -1,0 +1,16 @@
+# ALERT-06: the app sent no log for 10 minutes (down or not exporting)
+name: App silent
+# The webhook gets the matched document plus the rule name
+http_post2_payload: { rule: "App silent" }
+import: /tmp/elastalert/destinations.yaml
+index: logs-*
+timestamp_field: "@timestamp"
+# The OTel-native mapping keeps @timestamp as epoch millis in _source
+timestamp_type: unix_ms
+type: flatline
+threshold: 1
+timeframe:
+  minutes: 10
+filter:
+  - term:
+      resource.attributes.service.name: $OTEL_SERVICE_NAME

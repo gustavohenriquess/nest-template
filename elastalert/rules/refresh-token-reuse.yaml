@@ -1,0 +1,16 @@
+# ALERT-04: refresh token reuse, every occurrence
+name: Refresh token reuse
+# The webhook gets the matched document plus the rule name
+http_post2_payload: { rule: "Refresh token reuse" }
+import: /tmp/elastalert/destinations.yaml
+index: logs-*
+timestamp_field: "@timestamp"
+# The OTel-native mapping keeps @timestamp as epoch millis in _source
+timestamp_type: unix_ms
+type: any
+realert:
+  minutes: 0
+filter:
+  - match_phrase:
+      body.text: Refresh token reuse detected
+include: [ body.text, attributes.userId, attributes.revokedSessionCount, attributes.correlationId, trace_id ]
