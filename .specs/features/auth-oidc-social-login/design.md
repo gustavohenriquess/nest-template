@@ -9,7 +9,7 @@ Mudanças em relação ao rascunho, todas para reduzir código ou dependências;
 
 | Rascunho | Implementado | Por quê |
 | --- | --- | --- |
-| Transação no Redis (`oidc:tx:<txId>`, `GETDEL`) | Transação inteira no cookie `oidc_tx`, um JWT HS256 assinado com chave derivada do `JWT_SECRET` (`HMAC(JWT_SECRET, 'oidc-transaction')`), `aud=oidc-transaction`, `exp = OIDC_TRANSACTION_TTL` | O Redis é opcional no template (`CACHE_ENABLED=false` por padrão, `CacheService` sem cliente); depender dele quebraria o login social na configuração padrão. A chave derivada impede usar o cookie como access token. Reuso do callback é barrado pelo `jti` da transação, consumido no Redis com `SET NX PX` (`DistributedLock.acquireLock`) quando `CACHE_ENABLED=true`; sem Redis (só fora de produção: o boot de produção com login social exige `CACHE_ENABLED=true`), só pelo cookie apagado e pelo `code`/PKCE de uso único do provedor; Redis ligado e indisponível falha fechado (`provider_unavailable`) (ajustes de revisão do #238). |
+| Transação no Redis (`oidc:tx:<txId>`, `GETDEL`) | Transação inteira no cookie `oidc_tx`, um JWT HS256 assinado com chave derivada do `JWT_SECRET` (`HMAC(JWT_SECRET, 'oidc-transaction')`), `aud=oidc-transaction`, `exp = OIDC_TRANSACTION_TTL` | O Redis é opcional no template (`CACHE_ENABLED=false` por padrão, `CacheService` sem cliente); depender dele quebraria o login social na configuração padrão. A chave derivada impede usar o cookie como access token. Reuso do callback é barrado pelo `jti` da transação, inserido em `auth.oidc_consumed_transactions` (PK `jti`, `expiresAt`) antes da troca do `code`: `P2002` vira `invalid_state`, outra falha do banco falha fechado. Fica no Postgres, não no Redis, por custo (decisão do dono, revisão do #238); o `AuthCleanupService` apaga as linhas vencidas. |
 | `OIDC_DEFAULT_ROLE` | Removido | D-02: usuário criado sem role. |
 | `UserProvisioner.createFromExternalIdentity({..., roleName})` | `UserProvisioner.createWithExternalIdentity({ name, email, identity })`: um `prisma.user.create` com a identidade aninhada (atômico) | Sem role, não há o que conectar; o create aninhado dispensa transação explícita. |
 | `lastLoginAt` na identidade | Removido | Nada lê o campo; a auditoria de login já registra cada entrada. |
@@ -90,7 +90,7 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 | Sistema | Como |
 | --- | --- |
 | Postgres | Nova tabela `auth.external_identities` + `users.password` anulável, em **migration própria**. |
-| Redis | Chave `oidc:tx:<txId>`, TTL `OIDC_TRANSACTION_TTL`. |
+| Postgres (uso único) | Tabela `auth.oidc_consumed_transactions` (`jti` PK, `expiresAt`), em migration própria; limpa pelo `AuthCleanupService`. Sem Redis (ver decisão na tabela do topo). |
 | Módulo `users` | Criação de usuário JIT por nova porta `UserProvisioner` exportada por `UsersModule` (Auth não escreve direto em `users`, como já é hoje). |
 
 ---
@@ -134,6 +134,9 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 - **Interface**: `sign(): string` — JWT ES256, `iss=TEAM_ID`, `sub=CLIENT_ID`, `aud=https://appleid.apple.com`, `kid=KEY_ID`, `exp = agora + 5 min`.
 
 ### `OidcTransactionStore`
+
+> Substituído na implementação: a transação vai no cookie `oidc_tx` e só o `jti` usado é gravado, por `PrismaOidcTransactionRepository.consume(jti, expiresAt)` (`CleanableRepository`). O desenho original abaixo fica como histórico.
+
 - **Local**: porta `src/auth/domain/repositories/oidc-transaction.repository.ts`; implementação `src/auth/infrastructure/persistence/redis/redis-oidc-transaction.repository.ts`.
 - **Interface**: `save(txId, tx, ttlMs): Promise<void>`; `take(txId): Promise<OidcTransaction | null>` (`GETDEL`, uso único).
 - Sem `CleanableRepository`: o TTL do Redis limpa (AD-002 permite).
