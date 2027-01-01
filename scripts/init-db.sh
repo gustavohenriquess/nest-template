@@ -23,3 +23,9 @@ if [ -n "$POSTGRESQL_MULTIPLE_DATABASES" ]; then
 	done
 	echo "Multiple databases created"
 fi
+
+# The Collector's postgresql receiver reads the top queries of every database
+# from pg_stat_statements in the postgres database
+echo "Creating extension pg_stat_statements in database 'postgres'..."
+PGPASSWORD="$POSTGRESQL_PASSWORD" psql -v ON_ERROR_STOP=1 --username "$POSTGRESQL_USERNAME" --dbname postgres \
+	-c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"

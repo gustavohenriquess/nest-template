@@ -69,6 +69,9 @@ services:
       - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRESQL_DATABASE=${POSTGRES_DB}
       - POSTGRESQL_MULTIPLE_DATABASES=${POSTGRES_DB_SHADOW}
+      # pgaudit is the Bitnami default; pg_stat_statements feeds the top
+      # queries of the Kibana PostgreSQL OTel dashboards
+      - POSTGRESQL_SHARED_PRELOAD_LIBRARIES=pgaudit,pg_stat_statements
     volumes:
       - postgres_data:/bitnami/postgresql
       - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh

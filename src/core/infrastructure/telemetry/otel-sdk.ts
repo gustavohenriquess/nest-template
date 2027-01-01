@@ -1,5 +1,8 @@
 import { ServerResponse } from 'node:http';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import {
+  getNumberFromEnv,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   defaultResource,
@@ -154,7 +157,14 @@ export const createOtelSDK = (otlpEndpoint: string): NodeSDK => {
       resourceFromAttributes(otelResourceAttributes()),
     ),
     spanProcessors: [
-      new BatchSpanProcessor({ exporter: traceExporter }),
+      // NodeSDK reads OTEL_BSP_* only for the processor it builds itself
+      new BatchSpanProcessor({
+        exporter: traceExporter,
+        maxQueueSize: getNumberFromEnv('OTEL_BSP_MAX_QUEUE_SIZE'),
+        maxExportBatchSize: getNumberFromEnv('OTEL_BSP_MAX_EXPORT_BATCH_SIZE'),
+        scheduledDelayMillis: getNumberFromEnv('OTEL_BSP_SCHEDULE_DELAY'),
+        exportTimeoutMillis: getNumberFromEnv('OTEL_BSP_EXPORT_TIMEOUT'),
+      }),
       new BaggageSpanProcessor(),
       new QueryRedactionSpanProcessor(),
     ],

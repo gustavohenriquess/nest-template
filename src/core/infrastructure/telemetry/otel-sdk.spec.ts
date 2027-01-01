@@ -242,6 +242,24 @@ describe('createOtelSDK', () => {
     },
   );
 
+  // NodeSDK skips OTEL_BSP_* when it gets its own span processors
+  it('sizes the batch span processor from OTEL_BSP_*', () => {
+    process.env.OTEL_BSP_MAX_QUEUE_SIZE = '8192';
+    process.env.OTEL_BSP_MAX_EXPORT_BATCH_SIZE = '1024';
+    process.env.OTEL_BSP_SCHEDULE_DELAY = '1000';
+    process.env.OTEL_BSP_EXPORT_TIMEOUT = '3000';
+    const sdk = createOtelSDK('http://127.0.0.1:1') as unknown as {
+      _configuration: { spanProcessors: Record<string, unknown>[] };
+    };
+
+    expect(sdk._configuration.spanProcessors[0]).toMatchObject({
+      _maxQueueSize: 8192,
+      _maxExportBatchSize: 1024,
+      _scheduledDelayMillis: 1000,
+      _exportTimeoutMillis: 3000,
+    });
+  });
+
   // What an incoming request carries on to the outgoing calls it makes
   const forwardedHeaders = () => {
     const incoming = propagation.extract(context.active(), {

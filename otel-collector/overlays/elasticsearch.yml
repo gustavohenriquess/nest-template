@@ -20,10 +20,12 @@ receivers:
       postgresql.tup_returned: { enabled: true }
       postgresql.tup_updated: { enabled: true }
       postgresql.database.locks: { enabled: true }
-    # Sessions from pg_stat_activity, as log events. db.server.top_query stays
-    # off: it needs pg_stat_statements in shared_preload_libraries
+    # Sessions from pg_stat_activity and the top queries of pg_stat_statements
+    # (preloaded by the postgres service, extension created in the postgres
+    # database by init-db.sh), as log events
     events:
       db.server.query_sample: { enabled: true }
+      db.server.top_query: { enabled: true }
   redis:
     metrics:
       redis.maxmemory: { enabled: true }
@@ -36,6 +38,13 @@ exporters:
     # mapping.mode is gone in contrib 0.167: the first allowed mode is the default
     mapping:
       allowed_modes: [ otel ]
+    # The default queue holds 10 requests, and the batch processor sends at
+    # most 100 items each: above about 1000 spans/s the OTLP receiver stops
+    # answering, the SDK export times out and the app drops spans. 20000 items
+    # held 6000 spans/s at about 80 MiB
+    sending_queue:
+      sizer: items
+      queue_size: 20000
 
 service:
   pipelines:
