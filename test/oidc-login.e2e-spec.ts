@@ -8,17 +8,16 @@ import { E2EHelper } from './utils/e2e-helper';
 import { waitFor } from './utils/wait-for';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
-import { CacheService } from '@/core/cache/cache.service';
 
 // ConfigModule reads process.env when AppModule is imported, hence hoisted.
 // Every provider is on; their endpoints are served by the fake below, so the
-// suite never leaves the machine. The cache (the disposable redis-test service
-// from test/.env.e2e) records each used state
+// suite never leaves the machine. Each used state is recorded in Postgres, so
+// the suite runs without Redis here and with it in oidc-login-redis.e2e-spec
 const keys = vi.hoisted(() => {
   const crypto = process.getBuiltinModule('node:crypto');
   const apple = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   Object.assign(process.env, {
-    CACHE_ENABLED: 'true',
+    CACHE_ENABLED: process.env.OIDC_E2E_CACHE_ENABLED ?? 'false',
     OIDC_GOOGLE_ENABLED: 'true',
     OIDC_GOOGLE_WORKSPACE_ENABLED: 'true',
     OIDC_APPLE_ENABLED: 'true',
@@ -163,11 +162,6 @@ describe('Social login via OIDC (e2e)', () => {
     );
     app = await helper.bootstrap();
     prisma = app.get(PrismaService);
-    // Until Redis is ready the callback fails closed (provider_unavailable)
-    const redis = app.get(CacheService).getClient()!;
-    await waitFor(() =>
-      Promise.resolve(redis.status === 'ready' ? true : null),
-    );
     throttleSpy = vi
       .spyOn(CustomThrottlerGuard.prototype, 'canActivate')
       .mockResolvedValue(true);
