@@ -318,8 +318,12 @@ describe('GlobalExceptionFilter', () => {
         }) as unknown,
       }) as unknown,
     );
+    // ERR-01: the code goes to the log too, so an alert can match APP-004
     expect(logError).toHaveBeenCalledWith(
-      { err: expect.any(Error) as unknown },
+      {
+        err: expect.any(Error) as unknown,
+        errorCode: ErrorCode.SERVICE_UNAVAILABLE,
+      },
       'GET /test 503 - timeout exceeded when trying to connect',
     );
   });
@@ -459,7 +463,9 @@ describe('GlobalExceptionFilter', () => {
         meta: expect.objectContaining({ path: '/api/v1/nope' }) as unknown,
       }) as unknown,
     );
+    // ERR-01: the warn carries the same code as the response
     expect(logWarn).toHaveBeenCalledWith(
+      { errorCode: 'Not Found' },
       'GET /api/v1/nope 404 - Cannot GET /api/v1/nope',
     );
   });
@@ -498,6 +504,7 @@ describe('GlobalExceptionFilter', () => {
     filter.catch(new NotFoundException(`Cannot GET ${url}`), mockArgumentsHost);
 
     expect(logWarn).toHaveBeenLastCalledWith(
+      { errorCode: 'Not Found' },
       'GET /api/v1/nope/123?email=REDACTED 404 - Cannot GET /api/v1/nope/123?email=REDACTED',
     );
     expect(JSON.stringify(logWarn.mock.lastCall)).not.toContain('nfcanary');

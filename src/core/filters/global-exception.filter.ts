@@ -106,14 +106,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // also where the message repeats the URL (the router 404)
     const logUrl = redactUrlQuery(request.originalUrl);
     logMessage = logMessage.replaceAll(request.originalUrl, logUrl);
+    // errorCode lets log searches and alerts match a code (e.g. APP-004)
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        { err: exception },
+        { err: exception, errorCode: code },
         `${request.method} ${logUrl} ${status} - ${logMessage}`,
       );
       this.recordOnServerSpan(exception, code);
     } else {
-      this.logger.warn(`${request.method} ${logUrl} ${status} - ${logMessage}`);
+      this.logger.warn(
+        { errorCode: code },
+        `${request.method} ${logUrl} ${status} - ${logMessage}`,
+      );
     }
 
     const customMeta = request.customMeta ?? {};
