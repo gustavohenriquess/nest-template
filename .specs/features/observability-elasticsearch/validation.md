@@ -14,7 +14,7 @@
 | ES-02 | e2e: `logs-`, `traces-` e `metrics-generic.otel-default` criados a partir de OTLP; smoke com o app real (`node dist/main`) mostrou `trace_id`, `span_id`, `service.name` e os atributos do pino |
 | ES-03 | `docker compose config --services` sem profile: os 7 serviços de antes; `otelcol validate` base + `none.yml` OK |
 | ES-04 | e2e: com o ES parado o Collector responde 200 ao OTLP |
-| ES-05 | smoke: `req.headers` sem `authorization`/`cookie` e a URL do banco mascarada (`databaseUrl`); a redação é a do pino, inalterada |
+| ES-05 | A redação é a do pino, inalterada e coberta por `logger.config.spec.ts`; o ES recebe o mesmo OTLP que o Loki. Smoke: URL do banco chega mascarada (`databaseUrl`). O smoke não enviou cabeçalho de auth, então não há evidência direta de `[REDACTED]` no ES |
 | SEC-01..03 | e2e: 401 sem credencial, 403 na busca do `otel_writer`, 403 na escrita do `elastalert` |
 | SEC-04 | `.env.example`: só placeholders (`change-me-*`, `<placeholder>`) |
 | SEC-05 | `docker-compose.yml` e `docker-compose.observability-test.yml`: ES, Kibana, ElastAlert e o webhook em `tag@sha256` |
