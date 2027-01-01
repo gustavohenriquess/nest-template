@@ -1,0 +1,141 @@
+# Throwaway stack for `make test-observability`: the observability profile
+# (same images, setup script, Collector overlay, rules and Kibana objects) plus
+# a local webhook that records the alerts. No published ports and no
+# container_name: every run is its own compose project (-p), so it never
+# touches the dev stack or another run, and the script removes it at the end.
+# Test-only passwords, never used outside this stack
+x-es-image: &es-image docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+x-passwords: &passwords
+  ELASTIC_PASSWORD: test-elastic-pw
+  KIBANA_SYSTEM_PASSWORD: test-kibana-pw
+  OTEL_ES_PASSWORD: test-otel-pw
+  ELASTALERT_ES_PASSWORD: test-elastalert-pw
+
+services:
+  elasticsearch:
+    image: *es-image
+    environment:
+      <<: *passwords
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    tmpfs:
+      - /usr/share/elasticsearch/data
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:9200 | grep -q 401" ]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  es-setup:
+    image: *es-image
+    entrypoint: [ "sh", "/setup/setup.sh", "es" ]
+    environment:
+      <<: *passwords
+      ES_RETENTION_DAYS: "7"
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.9@sha256:2755bc73a4e20452cea22e2c5e94e94bd4c3a629bf7390a30fc29f2a767cab02
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: test-kibana-pw
+      TELEMETRY_OPTIN: "false"
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s http://localhost:5601/api/status -o /dev/null -w '%{http_code}' | grep -qE '200|401'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+
+  kibana-setup:
+    image: *es-image
+    entrypoint: [ "sh", "/setup/setup.sh", "kibana" ]
+    environment:
+      <<: *passwords
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+      - ./kibana/saved-objects.ndjson:/setup/saved-objects.ndjson:ro
+    depends_on:
+      kibana:
+        condition: service_healthy
+
+  # The real base config plus the overlay; Jaeger, Loki and Prometheus are not
+  # here, so those exporters only log export errors
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command:
+      - --feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion
+      - --config=/etc/otel-collector-config.yml
+      - --config=/etc/otelcol/overlays/elasticsearch.yml
+    environment:
+      OTEL_ES_ENDPOINT: http://elasticsearch:9200
+      OTEL_ES_PASSWORD: test-otel-pw
+      JAEGER_URL: jaeger:4317
+      LOKI_OTLP_ENDPOINT: http://loki:3100/otlp
+      PROMETHEUS_ENDPOINT: 0.0.0.0:8889
+      POSTGRES_USER: none
+      POSTGRES_PASSWORD: none
+      POSTGRES_DB: none
+      REDIS_PASSWORD: none
+    volumes:
+      - ./otel-collector/otel-collector-config.yml:/etc/otel-collector-config.yml:ro
+      - ./otel-collector/overlays:/etc/otelcol/overlays:ro
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+
+  elastalert:
+    image: jertel/elastalert2:2.32.0@sha256:863e1ed13c0cf4b589e89bea3e93f72297f1604f146e9a4df58d58c118da1240
+    entrypoint: [ "sh", "/opt/elastalert/entrypoint.sh" ]
+    environment:
+      ES_HOST: elasticsearch
+      ES_PORT: "9200"
+      ES_USERNAME: elastalert
+      ES_PASSWORD: test-elastalert-pw
+      OTEL_SERVICE_NAME: nest-template
+      ELASTALERT_RUN_EVERY_SECONDS: "5"
+      ELASTALERT_5XX_THRESHOLD: "10"
+      ELASTALERT_DB_UNAVAILABLE_THRESHOLD: "3"
+      ELASTALERT_LOGIN_401_THRESHOLD: "5"
+      ELASTALERT_LOCKED_THRESHOLD: "5"
+      ELASTALERT_P95_THRESHOLD_NS: "1000000000"
+      ELASTALERT_WEBHOOK_URL: http://webhook:8080/alerts
+    volumes:
+      - ./elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./elastalert/entrypoint.sh:/opt/elastalert/entrypoint.sh:ro
+      - ./elastalert/rules:/opt/elastalert/rules:ro
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+
+  # Local webhook: prints every alert body on one line of its stdout
+  webhook:
+    image: python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
+    command:
+      - python
+      - -u
+      - -c
+      - |
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers['Content-Length']))
+                print('ALERT ' + body.decode(), flush=True)
+                self.send_response(200); self.end_headers()
+            def log_message(self, *args):
+                pass
+        HTTPServer(('', 8080), H).serve_forever()
+
+  # Runs the script's curl checks inside the network (no host ports)
+  probe:
+    image: *es-image
+    entrypoint: [ "sleep", "infinity" ]

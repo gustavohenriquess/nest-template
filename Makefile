@@ -1,4 +1,4 @@
-.PHONY: setup install sys-up sys-down sys-reset prisma-gen prisma-migrate prisma-seed test build start clean help rebuild auth-token test-docker
+.PHONY: setup install sys-up sys-down sys-reset prisma-gen prisma-migrate prisma-seed test build start clean help rebuild auth-token test-docker observability-up observability-down test-observability
 
 # Default target
 help:
@@ -17,6 +17,9 @@ help:
 	@echo "  test        Run tests with coverage"
 	@echo "  test-docker Run lint, typecheck, build and the tests in Docker with their own Postgres and Redis, then remove them"
 	@echo "              SUITE=lint|typecheck|build|unit|cov|e2e|all (default all), FILTER=<file>, NAME=<test name pattern>"
+	@echo "  observability-up   Start the stack plus Elasticsearch, Kibana and ElastAlert 2 (profile observability)"
+	@echo "  observability-down Stop the observability profile, keeping its data volume"
+	@echo "  test-observability Run the observability e2e in a throwaway compose project, then remove it"
 	@echo "  build       Build the application"
 	@echo "  start       Start application in development mode"
 	@echo "  clean       Remove dist and coverage folders"
@@ -82,6 +85,22 @@ test-docker:
 	trap "$$compose down -v --remove-orphans --rmi local >/dev/null 2>&1" EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; \
 	$$compose run --rm --build tests sh -c "$(TEST_CMD_$(SUITE))" & wait $$!
+
+# The overlay makes the Collector send logs, traces and metrics to
+# Elasticsearch too; without it the Collector runs the base config only
+OBSERVABILITY_COMPOSE := OTEL_COLLECTOR_OVERLAY=/etc/otelcol/overlays/elasticsearch.yml docker compose --profile observability
+
+observability-up:
+	$(OBSERVABILITY_COMPOSE) up -d
+
+# Recreates the Collector without the overlay
+observability-down:
+	docker compose --profile observability stop elasticsearch kibana elastalert
+	docker compose --profile observability rm -f elasticsearch es-setup kibana kibana-setup elastalert
+	docker compose up -d otel-collector
+
+test-observability:
+	./scripts/test-observability.sh
 
 build:
 	npm run build
