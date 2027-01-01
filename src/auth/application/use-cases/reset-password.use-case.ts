@@ -7,6 +7,10 @@ import {
   USER_ACCOUNT_WRITER,
   type UserAccountWriter,
 } from '@/users/application/ports/user-account-writer.port';
+import {
+  LOGIN_LOCKOUT,
+  type LoginLockout,
+} from '@/auth/application/ports/login-lockout.port';
 import { BusinessRuleError } from '@/core/errors/domain.error';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
 
@@ -17,6 +21,8 @@ export class ResetPasswordUseCase {
     private readonly accountTokenRepository: AccountTokenRepository,
     @Inject(USER_ACCOUNT_WRITER)
     private readonly userWriter: UserAccountWriter,
+    @Inject(LOGIN_LOCKOUT)
+    private readonly loginLockout: LoginLockout,
   ) {}
 
   async execute(token: string, password: string): Promise<void> {
@@ -42,6 +48,8 @@ export class ResetPasswordUseCase {
       throw invalidToken();
     }
     await this.userWriter.resetPassword(userId, passwordHash);
+    // Whoever holds the link proved the e-mail, so the account lockout ends
+    await this.loginLockout.reset(userId);
   }
 }
 
