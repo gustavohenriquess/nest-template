@@ -99,9 +99,9 @@ const envObjectSchema = z.object({
   AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
   AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
   AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
-  // Wait (plus up to 10%) before refusing an unknown e-mail or a locked
-  // account, in place of argon2. The default is the argon2 verify p50 with
-  // the current parameters on 4+ cores; measure on the production hardware
+  // Floor of the wait before refusing an unknown e-mail or a locked account
+  // without argon2: the wait is the average of the real argon2 checks of this
+  // instance, never under this, plus up to 10%
   AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job

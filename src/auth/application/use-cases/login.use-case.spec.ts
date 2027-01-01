@@ -15,6 +15,7 @@ import {
 } from '@/auth/application/ports/access-token-codec.port';
 import { ConfigService } from '@nestjs/config';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import { LoginRejectDelay } from '@/auth/application/services/login-reject-delay.service';
 import {
   EVENT_PUBLISHER,
   type EventPublisher,
@@ -78,9 +79,10 @@ describe('LoginUseCase', () => {
   let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<PinoLogger>;
   let loginLockout: Mocked<LoginLockout>;
+  let module: TestingModule;
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         {
           provide: AUTH_TOKEN_TTL,
@@ -90,6 +92,7 @@ describe('LoginUseCase', () => {
           },
         },
         TokenIssuerService,
+        LoginRejectDelay,
         LoginUseCase,
         {
           provide: LOGIN_LOCKOUT,
@@ -643,6 +646,32 @@ describe('LoginUseCase', () => {
       expect(loginLockout.reset).toHaveBeenCalledWith('user-id-1');
       expect(loginLockout.registerFailure).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['a wrong password', false],
+    ['a successful login', true],
+  ])('feeds the refusal delay with the argon2 time of %s', async (_, valid) => {
+    const record = vi.spyOn(module.get(LoginRejectDelay), 'record');
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(valid);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    jwtService.decode.mockReturnValue({ exp: 1 });
+
+    await useCase.execute(loginDto, metadata).catch(() => undefined);
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0][0]).toBeGreaterThanOrEqual(0);
+  });
+
+  it('does not feed the delay when refusing without argon2', async () => {
+    const record = vi.spyOn(module.get(LoginRejectDelay), 'record');
+    userReader.findForLogin.mockResolvedValue(null);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(record).not.toHaveBeenCalled();
   });
 
   describe('delay before refusing an unknown e-mail or a locked account', () => {

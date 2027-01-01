@@ -1,9 +1,9 @@
-import { randomInt, randomUUID } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 import { Injectable, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import { LoginRejectDelay } from '@/auth/application/services/login-reject-delay.service';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -64,6 +64,7 @@ export class LoginUseCase {
     private readonly tokenTtl: AuthTokenTtl,
     @Inject(LOGIN_LOCKOUT)
     private readonly loginLockout: LoginLockout,
+    private readonly rejectDelay: LoginRejectDelay,
   ) {}
 
   private emitAuditEvent(
@@ -88,12 +89,8 @@ export class LoginUseCase {
       });
   }
 
-  // AUTH_LOGIN_REJECT_DELAY_MS plus up to 10% more, as argon2 times vary
   private async rejectAfterDelay(): Promise<never> {
-    const delayMs = this.configService.getOrThrow<number>(
-      'AUTH_LOGIN_REJECT_DELAY_MS',
-    );
-    await sleep(delayMs + randomInt(Math.floor(delayMs / 10) + 1));
+    await this.rejectDelay.wait();
     throw new UnauthorizedError('Incorrect email or password');
   }
 
@@ -120,9 +117,8 @@ export class LoginUseCase {
       return this.rejectAfterDelay();
     }
 
-    const isPasswordValid = await this.passwordHasher.verify(
-      user.password,
-      input.password,
+    const isPasswordValid = await this.rejectDelay.time(() =>
+      this.passwordHasher.verify(user.password, input.password),
     );
 
     if (!isPasswordValid) {
