@@ -1,6 +1,6 @@
 import * as argon2 from 'argon2';
 import { argon2EnvSchema } from '@/core/config/env.schema';
-import { argon2Options } from '@/users/infrastructure/crypto/argon2-password-hasher';
+import { argon2Options } from '@/users/infrastructure/crypto/argon2-options';
 
 /** A hash with the parameters the app uses, as a seeded user would have. */
 export const hashPassword = (password: string): Promise<string> =>

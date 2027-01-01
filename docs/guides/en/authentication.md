@@ -153,6 +153,26 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 
 Every login attempt writes a row to `auth.login_audits` with the IP and the User-Agent, which are personal data. `PrismaLoginAuditRepository` is one of the `CLEANABLE_TOKEN_REPOSITORIES`, so the auth cleanup job (the scheduler and `POST /api/v1/auth/cleanup`) deletes attempts older than `LOGIN_AUDIT_RETENTION_DAYS` (default `90`, a positive integer). Raise it if an investigation or a legal rule needs a longer history.
 
+## argon2 Cost and Login Saturation
+
+Passwords use argon2id with the OWASP minimum by default: `ARGON2_MEMORY_KIB=19456` (19 MiB), `ARGON2_TIME_COST=2`, `ARGON2_PARALLELISM=1` (`Argon2PasswordHasher`, `src/users/infrastructure/crypto`). The seed (`prisma/seed.ts`) and the tests (`test/utils/hash-password.ts`) use the same values. A hash stored with other parameters (the previous default was m=64 MiB, t=3, p=4) still works: after a successful login, `LoginUseCase` calls the Users `USER_PASSWORD_REHASHER`, which stores a hash with the current parameters only while the stored hash is still the verified one (`updateMany` with the old hash in the `where`), so a concurrent password change is never undone. The rehash runs after the session is created and a failure (a full queue, for one) only logs a warn and waits for the next login. An unknown e-mail is checked against a throwaway hash made with the current parameters, so it costs the same as a real account.
+
+Each instance computes at most `ARGON2_MAX_CONCURRENCY` hashes at a time (default: the available CPUs, `os.availableParallelism()`, which follows the container `--cpus`, capped at `UV_THREADPOOL_SIZE - 1`) and queues up to `ARGON2_MAX_QUEUE` more (default: 16 x the concurrency, a wait of about 16 hashes). With the queue full, login, user creation and password change get `503` `APP-004` with `Retry-After: 1` at once, without hashing; known and unknown e-mails go through the same queue, so the `503` reveals no account. The limit is per process: with several replicas the capacity adds up.
+
+`UV_THREADPOOL_SIZE`: argon2 runs on the libuv thread pool (default 4), the one `dns.lookup` (used by pg to connect by host name), `fs` and async crypto also use. With the limit below the pool size at least one thread stays free for them, so on 2 vCPU (concurrency 2) nothing needs changing. On machines with more CPUs, to use them all, raise the pool before Node starts, e.g. `UV_THREADPOOL_SIZE=<CPUs + 2>` in the container environment. Without a limit, in the original load test (p=4), 10 concurrent logins took the pool and the CPUs and the pg pool timed out opening connections.
+
+Load test (production image, `--cpus 2 --memory 2g`, throwaway Postgres and Redis, k6 closed-loop VUs, 5 s timeout, 2000 users):
+
+| Scenario | Before (develop, m=64 MiB, t=3, p=4) | After (m=19 MiB, t=2, p=1, queue) |
+|---|---|---|
+| 10 VUs, all correct passwords | 11.5 RPS, p50 819 ms, p95 1090 ms | 101 RPS, p50 96 ms, p95 123 ms |
+| 25 VUs, all correct passwords | 11.2 RPS, p95 2694 ms, 4.1% timeouts | 107 RPS, p50 228 ms, p95 273 ms, no errors |
+| 25 VUs, 20% wrong passwords | (10 VUs: 11.5 RPS, p95 1009 ms) | 91.5 RPS, p95 384 ms, no errors |
+| 10 VUs, first login of old hashes (rehash) | — | 13 RPS, p95 922 ms, no errors; the 525 users who logged in now have m=19456,t=2,p=1 |
+| 50 / 100 VUs | (not sustained: 5 s timeouts from 15 VUs) | about 65 successful logins/s; the rest get `503` at p50 9 ms / 75 ms, no timeouts or 500s; `GET /health` during 50 VUs: p95 41 ms (before, at 25 VUs: 76 ms) |
+
+With the queue full, a client retrying at once without honoring `Retry-After` still costs about 1 ms of CPU per `503` (the user lookup and the response), and 50 closed-loop VUs take about 40% of the login throughput that way; the per-IP throttler (`THROTTLE_LIMIT`, off in the test) is the defense against that volume.
+
 ## Generating a JWT for Development
 
 A small helper script is provided at `scripts/generate-token.ts`. It is also available via the Makefile:

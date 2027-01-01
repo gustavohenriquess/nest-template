@@ -153,6 +153,26 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 
 Cada tentativa de login grava uma linha em `auth.login_audits` com o IP e o User-Agent, que são dados pessoais. O `PrismaLoginAuditRepository` está entre os `CLEANABLE_TOKEN_REPOSITORIES`, então o job de limpeza do auth (o scheduler e o `POST /api/v1/auth/cleanup`) apaga as tentativas com mais de `LOGIN_AUDIT_RETENTION_DAYS` dias (padrão `90`, inteiro positivo). Aumente o valor se uma investigação ou uma regra legal exigir um histórico maior.
 
+## Custo do argon2 e Saturação do Login
+
+As senhas usam argon2id com o mínimo da OWASP por padrão: `ARGON2_MEMORY_KIB=19456` (19 MiB), `ARGON2_TIME_COST=2`, `ARGON2_PARALLELISM=1` (`Argon2PasswordHasher`, `src/users/infrastructure/crypto`). O seed (`prisma/seed.ts`) e os testes (`test/utils/hash-password.ts`) usam os mesmos valores. Um hash guardado com outros parâmetros (o padrão anterior era m=64 MiB, t=3, p=4) continua valendo: depois de um login com sucesso, o `LoginUseCase` chama o `USER_PASSWORD_REHASHER` do Users, que regrava o hash com os parâmetros atuais só se o hash guardado ainda for o verificado (`updateMany` com o hash antigo no `where`), para não desfazer uma troca de senha concorrente. O rehash roda depois da criação da sessão e uma falha dele (fila cheia, por exemplo) só gera um warn e fica para o próximo login. E-mail desconhecido verifica contra um hash descartável gerado com os parâmetros atuais, então custa o mesmo que uma conta real.
+
+Cada instância calcula no máximo `ARGON2_MAX_CONCURRENCY` hashes ao mesmo tempo (padrão: as CPUs disponíveis, `os.availableParallelism()`, que respeita o `--cpus` do container, limitado a `UV_THREADPOOL_SIZE - 1`) e enfileira até `ARGON2_MAX_QUEUE` (padrão: 16 × a concorrência, uma espera de cerca de 16 hashes). Com a fila cheia, login, criação e troca de senha recebem na hora `503` `APP-004` com `Retry-After: 1`, sem calcular hash; e-mail existente e desconhecido passam pela mesma fila, então o `503` não revela contas. O limite é por processo: com várias réplicas, a capacidade soma.
+
+`UV_THREADPOOL_SIZE`: o argon2 roda no pool de threads do libuv (padrão 4), o mesmo do `dns.lookup` (que o pg usa para conectar pelo nome do host), do `fs` e do crypto assíncrono. Com o limite abaixo do pool sobra pelo menos uma thread para eles, então em 2 vCPU (concorrência 2) não é preciso mudar nada. Em máquinas com mais CPUs, para usar todas, suba o pool antes de o Node iniciar, por exemplo `UV_THREADPOOL_SIZE=<CPUs + 2>` no ambiente do container. Sem limite, no teste de carga original (p=4), 10 logins simultâneos ocupavam o pool e as CPUs e o pg-pool dava timeout ao abrir conexões.
+
+Teste de carga (imagem de produção, `--cpus 2 --memory 2g`, Postgres e Redis descartáveis, k6 com VUs em laço fechado, timeout de 5 s, 2000 usuários):
+
+| Cenário | Antes (develop, m=64 MiB, t=3, p=4) | Depois (m=19 MiB, t=2, p=1, fila) |
+|---|---|---|
+| 10 VUs, 100% senha certa | 11,5 RPS, p50 819 ms, p95 1090 ms | 101 RPS, p50 96 ms, p95 123 ms |
+| 25 VUs, 100% senha certa | 11,2 RPS, p95 2694 ms, 4,1% timeout | 107 RPS, p50 228 ms, p95 273 ms, 0 erro |
+| 25 VUs, 20% senha errada | (10 VUs: 11,5 RPS, p95 1009 ms) | 91,5 RPS, p95 384 ms, 0 erro |
+| 10 VUs, primeiro login de hashes antigos (rehash) | — | 13 RPS, p95 922 ms, 0 erro; os 525 usuários que entraram ficaram com m=19456,t=2,p=1 |
+| 50 / 100 VUs | (não sustentado: timeouts de 5 s a partir de 15 VUs) | cerca de 65 logins/s com sucesso; o resto recebe `503` em p50 9 ms / 75 ms, sem timeout nem 500; `GET /health` durante 50 VUs: p95 41 ms (antes, com 25 VUs: 76 ms) |
+
+Sob fila cheia, um cliente que repete na hora sem respeitar o `Retry-After` ainda custa cerca de 1 ms de CPU por `503` (a busca do usuário e a resposta), e com 50 VUs em laço fechado isso tira cerca de 40% da vazão de logins; o throttler por IP (`THROTTLE_LIMIT`, desligado no teste) é a defesa contra esse volume.
+
 ## Gerando um JWT para Desenvolvimento
 
 Um pequeno script utilitário foi disponibilizado em `scripts/generate-token.ts`. Ele também pode ser executado via Makefile:

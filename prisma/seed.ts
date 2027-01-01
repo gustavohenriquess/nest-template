@@ -8,7 +8,7 @@ import {
   DEFAULT_ADMIN_PASSWORD,
 } from '../src/users/domain/default-admin';
 import { argon2EnvSchema } from '../src/core/config/env.schema';
-import { argon2Options } from '../src/users/infrastructure/crypto/argon2-password-hasher';
+import { argon2Options } from '../src/users/infrastructure/crypto/argon2-options';
 
 dotenv.config();
 

@@ -3,9 +3,9 @@ import * as argon2 from 'argon2';
 import { ServiceUnavailableError } from '@/core/errors/domain.error';
 import {
   Argon2PasswordHasher,
-  argon2Options,
   defaultArgon2Concurrency,
 } from './argon2-password-hasher';
+import { argon2Options } from './argon2-options';
 
 const config = (values: Record<string, number> = {}) =>
   new ConfigService({

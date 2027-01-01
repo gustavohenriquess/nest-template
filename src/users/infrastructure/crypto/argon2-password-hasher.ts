@@ -3,30 +3,13 @@ import { availableParallelism } from 'node:os';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
-import type { z } from 'zod';
 import type { PasswordHasher } from '@/users/domain/password-hasher';
-import type { argon2EnvSchema } from '@/core/config/env.schema';
 import { ConcurrencyLimiter } from '@/core/utils/concurrency-limiter';
-
-type Argon2Env = z.infer<typeof argon2EnvSchema>;
+import { argon2Options } from './argon2-options';
 
 // libuv default. argon2 runs on its pool, shared with dns.lookup (the pg
 // connection), fs and async crypto, so the default leaves one thread for them
 const DEFAULT_UV_THREADPOOL_SIZE = 4;
-
-export function argon2Options(
-  env: Pick<
-    Argon2Env,
-    'ARGON2_MEMORY_KIB' | 'ARGON2_TIME_COST' | 'ARGON2_PARALLELISM'
-  >,
-): argon2.HashOptions {
-  return {
-    type: argon2.argon2id,
-    memoryCost: env.ARGON2_MEMORY_KIB,
-    timeCost: env.ARGON2_TIME_COST,
-    parallelism: env.ARGON2_PARALLELISM,
-  };
-}
 
 export function defaultArgon2Concurrency(
   cpus = availableParallelism(),
