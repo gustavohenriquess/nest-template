@@ -169,6 +169,13 @@ services:
     depends_on:
       jaeger:
         condition: service_started
+      # With the observability profile, wait for Elasticsearch and its users:
+      # the ES exporter reads the version only at start, and without it drops
+      # every cumulative histogram for the Collector's whole life. Ignored
+      # when the profile is off
+      es-setup:
+        condition: service_completed_successfully
+        required: false
     deploy:
       resources:
         limits:
