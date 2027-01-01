@@ -168,12 +168,12 @@ Cada regra: limiar e janela com padrão e env para ajustar; `realert` de 15 min 
 
 | Requirement ID | Story | Task | Status |
 | --- | --- | --- | --- |
-| ERR-01 (D9) | P1 Alertas (ALERT-02) | T2 | Pending |
-| ES-01..05, SEC-01..06, ILM-01..03 | P1/P2 | T3 | Pending |
-| KIB-01..04 | P1 Kibana | T4 | Pending |
-| ALERT-01..09 | P1 Alertas | T5 | Pending |
-| E2E-01 | P2 E2E | T6 | Pending |
-| DOC-01 | P3 Guia | T7 | Pending |
+| ERR-01 (D9) | P1 Alertas (ALERT-02) | T2 | Verified |
+| ES-01..05, SEC-01..06, ILM-01..03 | P1/P2 | T3 | Verified |
+| KIB-01..04 | P1 Kibana | T4 | Verified |
+| ALERT-01..09 | P1 Alertas | T5 | Verified |
+| E2E-01 | P2 E2E | T6 | Verified |
+| DOC-01 | P3 Guia | T7 | Verified |
 
 **ERR-01** WHEN o `GlobalExceptionFilter` loga um erro ou aviso THEN o objeto do log SHALL ter `errorCode` igual ao `code` da resposta (ex.: `APP-004` no 503 do banco).
 
