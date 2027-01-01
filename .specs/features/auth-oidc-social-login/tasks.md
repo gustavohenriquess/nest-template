@@ -8,7 +8,7 @@ Gate de cada tarefa: `npm run lint`, `npm run typecheck`, `npm run test:cov` (10
 
 | ID | Tarefa | Requisitos | Arquivos principais | Verificação |
 | --- | --- | --- | --- | --- |
-| T1 | Schema: `auth.external_identities` e `users.password` anulável, em migration própria | OIDC-20, OIDC-27, D-06 | `prisma/schema/auth.prisma`, `prisma/schema/migrations/20261231120000_auth_external_identities/` | `prisma migrate deploy` no banco de teste; typecheck |
+| T1 | Schema: `auth.external_identities` e `users.password` anulável, em migration própria | OIDC-20, OIDC-27, D-06 | `prisma/schema/auth.prisma`, `prisma/schema/migrations/20270101140000_auth_external_identities/` | `prisma migrate deploy` no banco de teste; typecheck |
 | T2 | Env: flags estritas por tipo de login, variáveis por provedor, regras de boot | OIDC-11, OIDC-16, OIDC-17, OIDC-30, D-07 | `src/core/config/env.schema.ts`, `.env.example`, `test/.env.e2e` | `env.schema.spec.ts` |
 | T3 | Flag da senha e listagem de tipos | OIDC-12, OIDC-14, OIDC-15 | `auth.controller.ts`, `login-methods.ts` | unit + e2e `login-methods.e2e-spec.ts` |
 | T4 | `SessionOpenerService` extraído do `LoginUseCase`; `verifiedPasswordHash` opcional | OIDC-04 | `session-opener.service.ts`, `login.use-case.ts`, `prisma-session.repository.ts` | specs do login seguem verdes |

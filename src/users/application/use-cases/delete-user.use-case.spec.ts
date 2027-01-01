@@ -41,8 +41,10 @@ describe('DeleteUserUseCase', () => {
       findWithRolesAndPermissions: vi.fn(),
       findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
+      markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      replacePasswordHash: vi.fn(),
     };
     eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
     useCase = new DeleteUserUseCase(userRepository, eventPublisher);

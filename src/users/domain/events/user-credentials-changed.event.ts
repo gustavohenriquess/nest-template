@@ -8,7 +8,10 @@ export class UserCredentialsChangedEvent implements DomainEvent {
 
   constructor(
     public readonly userId: string,
-    /** An admin set the password: the account becomes joinable by e-mail */
+    /**
+     * A new password was set (by an admin or a password reset): the account
+     * becomes joinable by e-mail
+     */
     public readonly passwordSet = false,
   ) {}
 }

@@ -57,6 +57,7 @@ export class PrismaUserRepository implements UserRepository {
           name: user.name,
           email: user.email,
           status: user.status,
+          emailVerifiedAt: user.emailVerifiedAt ?? null,
           externalIdentities: { create: identity },
         },
         omit: { password: true },
@@ -144,20 +145,58 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async update(id: string, user: UpdateUserData): Promise<User> {
-    const updated = await this.prisma.user
-      .update({
-        where: { id, deletedAt: null },
-        data: {
-          name: user.name,
-          email: user.email,
-          password: user.password,
-          avatarUrl: user.avatarUrl,
-          status: user.status,
-        },
-        omit: { password: true },
-      })
-      .catch(rethrowNotFound('User not found'));
+    const update = this.prisma.user.update({
+      where: { id, deletedAt: null },
+      data: {
+        name: user.name,
+        email: user.email,
+        password: user.password,
+        avatarUrl: user.avatarUrl,
+        status: user.status,
+        emailVerifiedAt: user.emailVerifiedAt,
+      },
+      omit: { password: true },
+    });
+    // A new e-mail (emailVerifiedAt: null) voids the reset and verification
+    // links sent to the old one, in the same transaction
+    const updated = await (
+      user.emailVerifiedAt === null
+        ? this.prisma
+            .$transaction([
+              update,
+              this.prisma.accountToken.deleteMany({
+                where: { userId: id, usedAt: null },
+              }),
+            ])
+            .then(([row]) => row)
+        : update
+    ).catch(rethrowNotFound('User not found'));
     return this.mapToDomain(updated);
+  }
+
+  async markEmailVerified(id: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { id, deletedAt: null, emailVerifiedAt: null },
+        data: { emailVerifiedAt: new Date() },
+      }),
+      this.prisma.user.updateMany({
+        where: { id, deletedAt: null, status: 'PENDING' },
+        data: { status: 'ACTIVE' },
+      }),
+    ]);
+  }
+
+  async replacePasswordHash(
+    id: string,
+    currentHash: string,
+    newHash: string,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id, password: currentHash, deletedAt: null },
+      data: { password: newHash },
+    });
+    return count > 0;
   }
 
   async delete(id: string): Promise<void> {
@@ -181,6 +220,7 @@ export class PrismaUserRepository implements UserRepository {
         password: prismaUser.password ?? undefined,
         avatarUrl: prismaUser.avatarUrl,
         status: prismaUser.status as UserStatus,
+        emailVerifiedAt: prismaUser.emailVerifiedAt,
         roles: prismaUser.roles?.map((role) =>
           Role.create(
             { ...role, permissions: role.permissions?.map(toPermission) },

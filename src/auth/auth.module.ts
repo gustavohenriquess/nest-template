@@ -4,7 +4,17 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UsersModule } from '@/users/users.module';
+import { MailModule } from '@/core/infrastructure/mail/mail.module';
+import { AccountController } from '@/auth/interface/controllers/account.controller';
+import { AccountEmailService } from '@/auth/application/services/account-email.service';
+import { ForgotPasswordUseCase } from '@/auth/application/use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from '@/auth/application/use-cases/reset-password.use-case';
+import { VerifyEmailUseCase } from '@/auth/application/use-cases/verify-email.use-case';
+import { ResendEmailVerificationUseCase } from '@/auth/application/use-cases/resend-email-verification.use-case';
+import { UserCreatedListener } from '@/auth/infrastructure/listeners/user-created.listener';
+import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import {
+  ACCOUNT_TOKEN_REPOSITORY,
   BLACKLIST_REPOSITORY,
   EXTERNAL_IDENTITY_REPOSITORY,
   LOGIN_AUDIT_REPOSITORY,
@@ -22,6 +32,8 @@ import { JwtAccessTokenVerifier } from '@/auth/infrastructure/strategies/jwt-acc
 import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verifier.interface';
 import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.port';
 import { JwtAccessTokenCodec } from '@/auth/infrastructure/tokens/jwt-access-token.codec';
+import { LOGIN_LOCKOUT } from '@/auth/application/ports/login-lockout.port';
+import { PrismaLoginLockout } from '@/auth/infrastructure/persistence/prisma/prisma-login-lockout.repository';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { SessionOpenerService } from '@/auth/application/services/session-opener.service';
@@ -29,6 +41,7 @@ import { OidcLoginUseCase } from '@/auth/application/use-cases/oidc-login.use-ca
 import { OidcClientService } from '@/auth/infrastructure/oidc/oidc-client.service';
 import { OidcTransactionCodec } from '@/auth/infrastructure/oidc/oidc-transaction.codec';
 import { OidcController } from '@/auth/interface/controllers/oidc.controller';
+import { LoginRejectDelay } from '@/auth/application/services/login-reject-delay.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
 import { LoginAuditListener } from '@/auth/infrastructure/listeners/login-audit.listener';
 import { UserDeletedListener } from '@/auth/infrastructure/listeners/user-deleted.listener';
@@ -54,13 +67,19 @@ import {
 @Module({
   imports: [
     UsersModule,
+    MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       useFactory: jwtModuleOptionsFactory,
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, AuthCleanupController, OidcController],
+  controllers: [
+    AuthController,
+    AuthCleanupController,
+    AccountController,
+    OidcController,
+  ],
   providers: [
     // Global guards protect every route by default, so other modules do not
     // import AuthModule. They run in this order, after the AppModule throttler
@@ -73,6 +92,8 @@ import {
     { provide: ACCESS_TOKEN_CODEC, useClass: JwtAccessTokenCodec },
     TokenIssuerService,
     SessionOpenerService,
+    LoginRejectDelay,
+    { provide: LOGIN_LOCKOUT, useClass: PrismaLoginLockout },
     LoginUseCase,
     OidcLoginUseCase,
     OidcClientService,
@@ -111,6 +132,17 @@ import {
       provide: LOGIN_AUDIT_REPOSITORY,
       useExisting: PrismaLoginAuditRepository,
     },
+    PrismaAccountTokenRepository,
+    {
+      provide: ACCOUNT_TOKEN_REPOSITORY,
+      useExisting: PrismaAccountTokenRepository,
+    },
+    AccountEmailService,
+    ForgotPasswordUseCase,
+    ResetPasswordUseCase,
+    VerifyEmailUseCase,
+    ResendEmailVerificationUseCase,
+    UserCreatedListener,
     cleanableTokenRepositoriesProvider,
     AuthCleanupService,
     AuthCleanupScheduler,

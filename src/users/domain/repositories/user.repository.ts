@@ -9,7 +9,10 @@ import {
 import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 
 export type UpdateUserData = Partial<
-  Pick<CreateUserProps, 'name' | 'email' | 'password' | 'avatarUrl' | 'status'>
+  Pick<
+    CreateUserProps,
+    'name' | 'email' | 'password' | 'avatarUrl' | 'status' | 'emailVerifiedAt'
+  >
 >;
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
@@ -42,6 +45,21 @@ export interface UserRepository {
   findActiveByRoleOrEmail(roleName: string, email: string): Promise<User[]>;
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
+  /**
+   * `emailVerifiedAt: null` marks a new e-mail: the user's unused reset and
+   * verification tokens are deleted in the same transaction.
+   */
   update(id: string, data: UpdateUserData): Promise<User>;
+  /**
+   * Sets emailVerifiedAt to now if it is still unset and activates a PENDING
+   * user; an INACTIVE one stays inactive.
+   */
+  markEmailVerified(id: string): Promise<void>;
+  /** Only while the stored hash is still `currentHash`; false otherwise. */
+  replacePasswordHash(
+    id: string,
+    currentHash: string,
+    newHash: string,
+  ): Promise<boolean>;
   delete(id: string): Promise<void>;
 }

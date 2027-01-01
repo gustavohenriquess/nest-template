@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -47,7 +47,7 @@ describe('Update racing a delete in Roles and Permissions (e2e)', () => {
       data: {
         name: 'Race Admin',
         email: 'admin@race.test',
-        password: await argon2.hash('Admin123!'),
+        password: await hashPassword('Admin123!'),
         status: 'ACTIVE',
         roles: {
           connectOrCreate: {

@@ -32,6 +32,12 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Optional: return and accept the refresh token in the body (see below)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Optional: per-account lockout and the delay of a refusal without a hash (see below)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=12
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -127,9 +133,54 @@ With `NODE_ENV` unset the error also says so; set `NODE_ENV=development` for a l
 
 `npx prisma db seed` creates `admin@admin.com` with `SEED_ADMIN_PASSWORD` (default `admin123`, for local development). With `NODE_ENV=production` it stops before connecting unless `SEED_ADMIN_PASSWORD` is set to something else. A seed run elsewhere (a laptop, CI) still creates the admin with `admin123`, and running the seed again never changes an existing password, so on startup in production `DefaultAdminPasswordCheck` (`src/users/application/services`) verifies the active `admin@admin.com` and every other active user with the `ADMIN` role (the seed admin renamed, for one) against `admin123` with argon2 and refuses to start if one matches. Change that password or deactivate the user.
 
+## Password Policy
+
+Every place that sets a password goes through the same `PasswordPolicy` (`src/users/application/services/password-policy.ts`): user creation (`POST /api/v1/users`), password change (`PATCH /api/v1/users/:id` with `password`) the password reset (`POST /api/v1/auth/reset-password`, through `USER_ACCOUNT_WRITER`, with the user's current e-mail and name) and any new flow that sets one (`PasswordPolicy` is exported by `UsersModule`; call `assertAcceptable(password, { email, name })` before hashing). The rules follow NIST SP 800-63B:
+
+- length between `PASSWORD_MIN_LENGTH` (default `8`; NIST rev. 4 asks for `15` when the password is the only factor, raise it if so) and `PASSWORD_MAX_LENGTH` (default `64`), counted in Unicode code points (an emoji counts as 1);
+- no composition rules (upper case, digit, symbol); spaces are allowed;
+- must not equal, ignoring case and surrounding spaces, the email, the part before `@` or the name; on a change, the name/email the user has after the `PATCH`;
+- must not appear in Have I Been Pwned (Pwned Passwords).
+
+The HIBP lookup uses k-anonymity: the SHA-1 is computed locally, only its first 5 hex chars go to `https://api.pwnedpasswords.com/range/{prefix}` (with `Add-Padding: true`) and the suffix is compared in the app. The local rules run first, so a short password or one equal to the email never makes a call.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `PASSWORD_MIN_LENGTH` | `8` | 8 to 64 |
+| `PASSWORD_MAX_LENGTH` | `64` | up to 1024; not less than the minimum |
+| `PASSWORD_BREACH_CHECK_ENABLED` | `true` | `false` makes no network call |
+| `PASSWORD_BREACH_CHECK_TIMEOUT_MS` | `1500` | deadline of the HIBP call |
+| `PASSWORD_BREACH_CHECK_FAIL_OPEN` | `true` | HIBP down, slow or non-2xx: `true` accepts the password and logs a `warn` (no password, hash or prefix); `false` answers `503` |
+
+Errors: `400` with `APP-300` and one message per rule (`Password must be at least 8 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; the breach count is never revealed). Failing closed, `503` `APP-004` (`Password breach check unavailable; try again later`). The policy applies only when a password is set: older passwords still log in. The seed (`prisma/seed.ts`) checks `SEED_ADMIN_PASSWORD` (or `admin123`) with the same policy and `PASSWORD_*` variables and fails with `Refusing to seed admin@admin.com: <reason>` when it is refused; with HIBP on (the default when the variable is unset) `admin123` is refused as breached, which is why `.env.example` turns the check off. A `PATCH` with an empty `password` gets `400`. Tests never call the real HIBP (`test/.env.e2e` and `vitest.setup.ts` turn the check off; `test/password-policy.e2e-spec.ts` stubs `fetch`).
+
 ## Session Revocation on Credential Change
 
 Changing a user's password or moving the user out of `ACTIVE` (`PATCH /api/v1/users/:id` with `password`, or `status` `INACTIVE`/`PENDING`) ends every session the user had: `UpdateUserUseCase` publishes `users.user.credentials-changed` after the update, and the Auth `UserCredentialsChangedListener` runs `LogoutAllUseCase` (blacklists each session's current `jti` and its `sid`, revokes the refresh tokens and the sessions). Old access and refresh tokens get `401` right away. If the revocation fails the request fails too, so the same `PATCH` can be retried. Deleting a user does the same through `users.user.deleted`. Replaying a refresh token of a revoked session (logout, password change, deactivation, eviction) gets `401` without the reuse cascade, so whoever holds an old token cannot log the user out of the sessions opened afterwards; a rotated token reused while its session is still active keeps revoking every session of the user.
+
+## Password Reset and E-mail Verification
+
+Public routes in `AccountController` (`src/auth/interface/controllers`). The links carry a 32-byte hex opaque token; the database (`auth.account_tokens`) stores only its SHA-256. Each token works once (atomic consume: of two calls with the same token only one succeeds), a new token invalidates the earlier ones of the same type, and the auth cleanup job deletes expired and used ones.
+
+| Route | Response | Effect |
+|---|---|---|
+| `POST /api/v1/auth/forgot-password` `{ email }` | `202`, always the same message | If the e-mail belongs to a non-deleted user (any status), sends the `AUTH_PASSWORD_RESET_URL` link with `?token=`, valid for `AUTH_PASSWORD_RESET_TOKEN_TTL` (default `30m`) |
+| `POST /api/v1/auth/reset-password` `{ token, password }` | `204`; `400` `Invalid or expired token`; `400` from `PasswordPolicy`; `503` with `Retry-After` when the argon2 queue is full | Changes the password, ends every session (as the password `PATCH` does), sets `emailVerifiedAt` and activates a `PENDING` user. The password goes through `PasswordPolicy` and the hash through the argon2 queue before the token is spent: a policy refusal, a fail-closed HIBP `503` or a full queue keep the link valid for another try. It leaves the login lockout (`lockedUntil`) as it is |
+| `POST /api/v1/auth/verify-email` `{ token }` | `204`, or `400` | Sets `emailVerifiedAt` and activates a `PENDING` user; an `INACTIVE` one stays inactive |
+| `POST /api/v1/auth/verify-email/resend` `{ email }` | `202`, always the same message | If the user exists and is not verified, sends the `AUTH_EMAIL_VERIFICATION_URL` link, valid for `AUTH_EMAIL_VERIFICATION_TOKEN_TTL` (default `12h`) |
+
+- `POST /api/v1/users` sends the verification e-mail to the new user (`users.user.created` → `UserCreatedListener`) without waiting for it.
+- Changing the e-mail through `PATCH /api/v1/users/:id` clears `emailVerifiedAt` and, in the same transaction, deletes the unused reset and verification tokens: a link sent to the old address stops working. A token being issued during the change waits for it (per-user lock and `FOR SHARE`) and is not sent to the old e-mail.
+- `forgot-password`, `reset-password`, `verify-email` and `verify-email/resend` accept 5 calls per 15 min per IP (per user when authenticated); then `429` with `Retry-After`.
+- So the answer does not reveal which e-mails exist, `forgot-password` and the resend do not wait for the e-mail, and a failed send only reaches the log.
+- `AUTH_REQUIRE_VERIFIED_EMAIL=true` makes the password login of a user without `emailVerifiedAt` answer `403` `Email not verified`. Off by default. The social login does not read this flag: the provider already identified the user, so a user created by Entra ID (no `emailVerifiedAt`) logs in through Entra even with the flag on.
+
+**E-mail.** Messages go through the `MAILER` port (`src/core/mail/mailer.port.ts`), picked by `MAIL_DRIVER`:
+
+| `MAIL_DRIVER` | Adapter | Use |
+|---|---|---|
+| `log` (default) | `LogMailer` | Dev and tests: nothing leaves the process. Logs the masked recipient and the subject; outside production, the body with the link too |
+| `resend` | `ResendMailer` | Production: `POST https://api.resend.com/emails` with `RESEND_API_KEY` (required with this driver) and sender `MAIL_FROM`, on a domain verified in Resend |
 
 ## Refresh Token Transport
 
@@ -149,9 +200,53 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
 
+## Per-Account Lockout
+
+On top of the IP throttler, login counts wrong passwords per account in `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), so many IPs cannot try passwords on one account without limit:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (default `5`) wrong passwords within `AUTH_LOCKOUT_WINDOW` (default `15m`, counted from the first failure) lock the account for `AUTH_LOCKOUT_BASE_DURATION` (default `1m`).
+- Each failure after a lock (within the window, which restarts at the end of the lock) doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
+- Each failure is a single `UPDATE ... RETURNING` on the user row: failures at the same time wait for the row lock and are all counted.
+- While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without verifying the hash, and is not counted.
+- A successful login clears the three columns. An inactive user with the right password (`403`) is not counted. The social login neither reads nor counts the lock.
+- Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` and the `userId`; the failure that starts a lock logs a `warn` with the `userId` and `lockedUntil`, without the e-mail.
+
+### A delay instead of the dummy hash
+
+An unknown e-mail or a locked account does not run argon2: the answer comes, through `setTimeout`, after `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` plus up to 10% at random. That wait runs inside the argon2 queue (`PasswordHasher.runInQueue`, see [argon2 Cost and Login Saturation](#argon2-cost-and-login-saturation)): it waits in the same queue, holds the slot for about a check and gets the same `503` when the queue is full, so under load a direct refusal does not stand out from a real account. A wrong password on an existing account still verifies the real hash.
+
+The EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) is the exponential moving average (alpha 0.1), in memory per instance, of the time of each real `argon2.verify`, measured inside the queue slot (without the wait in the queue, which would inflate the average under load): wrong passwords and successful logins, with no extra hash. On boot a single hash of a random password, with the current parameters, gives the first value. A sample over 5x the EMA (a GC pause) is discarded; the 3rd in a row is kept, so the EMA climbs back if the first value was too low. `AUTH_LOGIN_REJECT_DELAY_MS` (default `12`) is only the floor. Tests use a `0` floor (`test/.env.e2e`), and the service is tested with fake timers and a mocked clock.
+
+The default floor comes from timing `argon2.verify` with the previous parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up; with the current ones (m=19456, t=2, p=1) argon2 costs less and the EMA follows on its own (measured below):
+
+| Environment | p50 | p90 | max |
+| --- | --- | --- | --- |
+| Apple M5, host | 18.5 ms | 19.9 ms | 24.1 ms |
+| Apple M5, Docker `node:26-alpine` | 18.4 ms | 19.1 ms | 22.6 ms |
+| Apple M5, Docker `node:26-alpine` with `--cpus=1` | 99.9 ms | 103.6 ms | 106.3 ms |
+
+End to end with the adaptive delay (M5 with background load, local Postgres, 200 interleaved samples; the EMA in the app settled at ~47 ms):
+
+| Floor | Wrong password p50 / p95 | Unknown e-mail p50 / p95 | Locked account p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62.7 / 71.1 ms | 57.2 / 63.1 ms | 61.3 / 67.4 ms |
+| 0 ms | 58.1 / 65.4 ms | 53.1 / 57.4 ms | 56.5 / 61.3 ms |
+
+The EMA covers argon2 only: the lockout queries (the lock check and the count `UPDATE`, which an unknown e-mail skips) leave a ~4–5 ms gap, measurable with tens of samples. The IP throttler and the lock itself limit the samples per account.
+
+With the current parameters (production image, `--cpus 2`, throwaway Postgres and Redis, no load, 200 interleaved samples of each; `argon2.verify` p50 13.3 ms in the container) the default floor is now `12`, just under `verify`, so the EMA decides:
+
+| Floor | Wrong password p50 / p95 | Unknown e-mail p50 / p95 | Locked account p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms (previous) | 19.5 / 23.8 ms | 23.1 / 26.1 ms | 23.5 / 26.3 ms |
+| 12 ms (default) | 18.0 / 21.5 ms | 19.7 / 22.8 ms | 20.0 / 23.5 ms |
+| 0 ms | 18.0 / 21.9 ms | 19.7 / 22.4 ms | 19.6 / 23.0 ms |
+
+With the old 18 ms floor, above the new argon2 cost, a direct refusal was ~3.6 ms slower than a wrong password; with 12 ms the gap is ~1.7 ms (the up to 10% jitter and the lockout `UPDATE`).
+
 ## Social Login (OIDC)
 
-Login with **Google** (personal accounts), **Google Workspace** (restricted by domain), **Apple** and **Microsoft Entra ID** (single and multi-tenant), through authorization code + PKCE (S256) + `state` + `nonce` with the `openid-client` library. A social login ends in the same `SessionOpenerService` as the password login: it opens the session within `AUTH_MAX_ACTIVE_SESSIONS`, sets the same `accessToken`/`refreshToken` cookies, writes the login audit, and works the same with refresh, logout and `GET /api/v1/auth/sessions`. Full spec in `.specs/features/auth-oidc-social-login/`.
+Login with **Google** (personal accounts), **Google Workspace** (restricted by domain), **Apple** and **Microsoft Entra ID** (single and multi-tenant), through authorization code + PKCE (S256) + `state` + `nonce` with the `openid-client` library. A social login ends in `SessionOpenerService`, with the same rules as the password login: it opens the session within `AUTH_MAX_ACTIVE_SESSIONS`, sets the same `accessToken`/`refreshToken` cookies, writes the login audit, and works the same with refresh, logout and `GET /api/v1/auth/sessions`. Full spec in `.specs/features/auth-oidc-social-login/`.
 
 ### Feature flags per login method
 
@@ -179,10 +274,11 @@ Error codes: `access_denied` (the user cancelled), `invalid_state` (cookie missi
 - External identities live in `auth.external_identities`, unique per (`provider`, `subject`) and one per provider per user. Once linked, the login uses the identity's user, even if the e-mail changed at the provider.
 - **First login**: with `OIDC_LINK_BY_EMAIL=true` (default) it links to the user with the same e-mail **only** when the provider asserts `email_verified` (Google, Workspace, Apple) and the e-mail proves current ownership. For consumer Google that means `@gmail.com` only: a Google account can carry any address, verified once at sign-up, and whoever left the company keeps it; company accounts come in through Workspace, checked by `hd`. Outside Gmail the Google login still requires `email_verified` and creates a user, but never links by e-mail. Otherwise it creates an `ACTIVE` user **without password and without any role or permission**: `@Roles`/`@Permissions` routes answer `403` until an admin grants roles; authenticated-only routes work. Name and avatar are filled in only on creation.
 - **An account created only by untrusted identities gets no link**: an account without password whose identities never proved the e-mail (Entra, or Google outside Gmail) answers `account_not_found` to a verified Google/Apple login with the same e-mail. Otherwise whoever creates the account through Entra with the victim's e-mail (pre-account hijacking) would later receive the victim's login. An account without password nor identity (created by an admin or a seed) stays linkable.
-- **Password set by an admin** (`PATCH /api/v1/users/:id` with `password`): the account becomes joinable by e-mail, so the identities that do not prove the e-mail (Entra, Google outside Gmail) are removed and every session ends (sessions do not record the login method). The rule lives in `RemoveUntrustedIdentitiesUseCase`, for the password reset to reuse.
+- **Password set by an admin or by the password reset** (`PATCH /api/v1/users/:id` with `password`, or `POST /api/v1/auth/reset-password`): the account becomes joinable by e-mail, so the identities that do not prove the e-mail (Entra, Google outside Gmail) are removed and every session ends (sessions do not record the login method). Both paths publish `UserCredentialsChangedEvent` with `passwordSet`, and the listener calls `RemoveUntrustedIdentitiesUseCase`. The reset does not clear the account lockout.
+- **`emailVerifiedAt` of the created user (D-13)**: set on creation when the provider proves the e-mail (verified Gmail, Workspace, Apple, relay included); not set for Entra ID nor Google outside Gmail. Linking to an existing account leaves its `emailVerifiedAt` unchanged.
 - **Apple relay e-mail** (`@privaterelay.appleid.com`, "Hide My Email"): the address is unique to the app and proves no ownership of another account, so it never links by e-mail; a new user is created.
 - **Entra ID never links by e-mail** (Entra's `email` claim is not verified, the nOAuth attack): the user is identified by `<tid>:<oid>`, and an e-mail already taken answers `account_not_found`.
-- An `INACTIVE`/`PENDING` or deleted user cannot log in (`inactive_user`), as with the password login. A user created through OIDC who tries `POST /login` gets `401`, like a wrong password.
+- An `INACTIVE`/`PENDING` or deleted user cannot log in (`inactive_user`), as with the password login. A user created through OIDC (no password) who tries `POST /login` gets `401`, like a wrong password: the same delay in the argon2 queue, counted toward the lock and never rehashed.
 
 ### Per-provider configuration
 
@@ -212,6 +308,26 @@ The single-use `state` lives in Postgres, so the social login does not depend on
 ## Login Audit Retention
 
 Every login attempt writes a row to `auth.login_audits` with the IP and the User-Agent, which are personal data. `PrismaLoginAuditRepository` is one of the `CLEANABLE_TOKEN_REPOSITORIES`, so the auth cleanup job (the scheduler and `POST /api/v1/auth/cleanup`) deletes attempts older than `LOGIN_AUDIT_RETENTION_DAYS` (default `90`, a positive integer). Raise it if an investigation or a legal rule needs a longer history.
+
+## argon2 Cost and Login Saturation
+
+Passwords use argon2id with the OWASP minimum by default: `ARGON2_MEMORY_KIB=19456` (19 MiB), `ARGON2_TIME_COST=2`, `ARGON2_PARALLELISM=1` (`Argon2PasswordHasher`, `src/users/infrastructure/crypto`); below m=19456 or t=2 the app refuses to boot. The seed (`prisma/seed.ts`) and the tests (`test/utils/hash-password.ts`) use the same values. A hash stored with other parameters (the previous default was m=64 MiB, t=3, p=4) still works: after a successful login, `LoginUseCase` calls the Users `USER_PASSWORD_REHASHER`, which stores a hash with the current parameters only while the stored hash is still the verified one (`updateMany` with the old hash in the `where`), so a concurrent password change is never undone. The rehash runs in the background after the session is created, without delaying the response; a failure (a full queue, for one) only logs an error and waits for the next login. When a concurrent login of the same user already rehashed the verified hash, the session check refuses the old one; the login then re-reads the stored hash and, when it has the current parameters and accepts the password, tries the session once more with it. An unknown e-mail and a locked account wait the EMA inside the same queue (previous section); until its first successful login, an account with an old hash costs the old price (~4x) and stands out by timing.
+
+Each instance computes at most `ARGON2_MAX_CONCURRENCY` hashes at a time (default: the available CPUs, `os.availableParallelism()`, which follows the container `--cpus`, capped at `UV_THREADPOOL_SIZE - 1`) and queues up to `ARGON2_MAX_QUEUE` more (default: 16 x the concurrency, a wait of about 16 hashes). With the queue full, login, user creation and password change get `503` `APP-004` with `Retry-After: 1` at once, without hashing; known and unknown e-mails and locked accounts go through the same queue, so the `503` reveals no account. The limit is per process: with several replicas the capacity adds up.
+
+`UV_THREADPOOL_SIZE`: argon2 runs on the libuv thread pool (default 4), the one `dns.lookup` (used by pg to connect by host name), `fs` and async crypto also use. With the limit below the pool size at least one thread stays free for them, so on 2 vCPU (concurrency 2) nothing needs changing. On machines with more CPUs, to use them all, raise the pool before Node starts, e.g. `UV_THREADPOOL_SIZE=<CPUs + 2>` in the container environment. Without a limit, in the original load test (p=4), 10 concurrent logins took the pool and the CPUs and the pg pool timed out opening connections.
+
+Load test (production image, `--cpus 2 --memory 2g`, throwaway Postgres and Redis, k6 closed-loop VUs, 5 s timeout, 2000 users):
+
+| Scenario | Before (develop, m=64 MiB, t=3, p=4) | After (m=19 MiB, t=2, p=1, queue) |
+|---|---|---|
+| 10 VUs, all correct passwords | 11.5 RPS, p50 819 ms, p95 1090 ms | 101 RPS, p50 96 ms, p95 123 ms |
+| 25 VUs, all correct passwords | 11.2 RPS, p95 2694 ms, 4.1% timeouts | 107 RPS, p50 228 ms, p95 273 ms, no errors |
+| 25 VUs, 20% wrong passwords | (10 VUs: 11.5 RPS, p95 1009 ms) | 91.5 RPS, p95 384 ms, no errors |
+| 10 VUs, first login of old hashes (rehash) | — | 13 RPS, p95 922 ms, no errors; the 525 users who logged in now have m=19456,t=2,p=1 |
+| 50 / 100 VUs | (not sustained: 5 s timeouts from 15 VUs) | about 65 successful logins/s; the rest get `503` at p50 9 ms / 75 ms, no timeouts or 500s; `GET /health` during 50 VUs: p95 41 ms (before, at 25 VUs: 76 ms) |
+
+With the queue full, a client retrying at once without honoring `Retry-After` still costs about 1 ms of CPU per `503` (the user lookup and the response), and 50 closed-loop VUs take about 40% of the login throughput that way; the per-IP throttler (`THROTTLE_LIMIT`, off in the test) is the defense against that volume.
 
 ## Generating a JWT for Development
 

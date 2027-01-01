@@ -10,6 +10,12 @@ import {
 import { User, UserStatus } from '@/users/domain/entities/user.entity';
 import { ConflictError } from '@/core/errors/domain.error';
 import { normalizeEmail } from '@/users/domain/value-objects/email';
+import { UserCreatedEvent } from '@/users/domain/events/user-created.event';
+import {
+  EVENT_PUBLISHER,
+  type EventPublisher,
+} from '@/core/events/event-publisher.port';
+import { PasswordPolicy } from '@/users/application/services/password-policy';
 
 export interface CreateUserInput {
   name: string;
@@ -25,6 +31,9 @@ export class CreateUserUseCase {
     private readonly userRepository: UserRepository,
     @Inject(PASSWORD_HASHER)
     private readonly passwordHasher: PasswordHasher,
+    @Inject(EVENT_PUBLISHER)
+    private readonly eventPublisher: EventPublisher,
+    private readonly passwordPolicy: PasswordPolicy,
   ) {}
 
   async execute(input: CreateUserInput): Promise<User> {
@@ -33,6 +42,7 @@ export class CreateUserUseCase {
       throw new ConflictError('Email is already in use');
     }
 
+    await this.passwordPolicy.assertAcceptable(input.password, input);
     const hashedPassword = await this.passwordHasher.hash(input.password);
 
     const user = User.create({
@@ -44,6 +54,10 @@ export class CreateUserUseCase {
     });
 
     const createdUser = await this.userRepository.create(user);
+
+    await this.eventPublisher.publish(
+      new UserCreatedEvent(createdUser.id.toString(), createdUser.email),
+    );
 
     return createdUser;
   }

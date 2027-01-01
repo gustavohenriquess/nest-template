@@ -37,8 +37,10 @@ describe('GetUsersUseCase', () => {
       findWithRolesAndPermissions: vi.fn(),
       findActiveByRoleOrEmail: vi.fn(),
       existsByEmail: vi.fn(),
+      markEmailVerified: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      replacePasswordHash: vi.fn(),
     };
     useCase = new GetUsersUseCase(userRepository);
   });

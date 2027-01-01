@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-// 'true' (any case) is true; anything else, or unset, is false
-const booleanFromEnv = () =>
+// 'true' (any case) is true; anything else is false; unset is defaultValue
+const booleanFromEnv = (defaultValue = false) =>
   z
     .preprocess((val) => {
       if (typeof val === 'string') return val.toLowerCase() === 'true';
       return Boolean(val);
     }, z.boolean())
-    .default(false);
+    .default(defaultValue);
 
 // Login method flags accept only true or false (any case); unset or empty is
 // the default. A typo must fail the boot, not switch a login off silently
@@ -107,7 +107,48 @@ export function runsProductionChecks(nodeEnv: string | undefined): boolean {
   return nodeEnv !== 'development' && nodeEnv !== 'test';
 }
 
+// argon2id cost (OWASP minimum by default) and how many hashes one instance
+// computes at a time. Also read by prisma/seed.ts
+export const argon2EnvSchema = z.object({
+  // Below the OWASP minimum (19 MiB, 2 passes) the app refuses to boot
+  ARGON2_MEMORY_KIB: z.coerce
+    .number()
+    .int()
+    .min(19456, 'ARGON2_MEMORY_KIB must be at least 19456 (OWASP minimum)')
+    .default(19456),
+  ARGON2_TIME_COST: z.coerce
+    .number()
+    .int()
+    .min(2, 'ARGON2_TIME_COST must be at least 2 (OWASP minimum)')
+    .default(2),
+  ARGON2_PARALLELISM: z.coerce.number().int().min(1).default(1),
+  // Unset: the available CPUs, at most UV_THREADPOOL_SIZE - 1
+  ARGON2_MAX_CONCURRENCY: z.coerce.number().int().min(1).optional(),
+  // Unset: 16 x ARGON2_MAX_CONCURRENCY (a wait of about 16 hashes); beyond it
+  // the request gets a 503
+  ARGON2_MAX_QUEUE: z.coerce.number().int().min(0).optional(),
+});
+
+// Also read on its own by the seed (prisma/seed.ts), which runs without the
+// rest of the app env
+export const passwordPolicyEnvSchema = z.object({
+  // Password policy (NIST SP 800-63B): length counted in code points
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
+  PASSWORD_MAX_LENGTH: z.coerce.number().int().min(8).max(1024).default(64),
+  // Refuse passwords found in Have I Been Pwned (only the first 5 hex chars
+  // of the SHA-1 leave the process). FAIL_OPEN accepts the password when the
+  // service is down or slower than the timeout; off, the request gets a 503
+  PASSWORD_BREACH_CHECK_ENABLED: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_FAIL_OPEN: booleanFromEnv(true),
+  PASSWORD_BREACH_CHECK_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(1500),
+});
+
 const envObjectSchema = z.object({
+  ...argon2EnvSchema.shape,
   // Unset means development once validated (see runsProductionChecks)
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   PORT: z.coerce.number().default(3000),
@@ -150,6 +191,33 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Password reset and e-mail verification links: the token goes in ?token=
+  AUTH_PASSWORD_RESET_URL: z
+    .url()
+    .default('http://localhost:3000/reset-password'),
+  AUTH_PASSWORD_RESET_TOKEN_TTL: durationMsFromEnv('30m'),
+  AUTH_EMAIL_VERIFICATION_URL: z
+    .url()
+    .default('http://localhost:3000/verify-email'),
+  AUTH_EMAIL_VERIFICATION_TOKEN_TTL: durationMsFromEnv('12h'),
+  // Login refuses users whose e-mail is not verified
+  AUTH_REQUIRE_VERIFIED_EMAIL: booleanFromEnv(),
+  // 'log' writes the e-mail to the log instead of sending it (dev, tests);
+  // 'resend' sends it through the Resend API with RESEND_API_KEY
+  MAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
+  MAIL_FROM: z.string().min(1).default('no-reply@localhost'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  // Per-account login lockout (columns of auth.users): after MAX_ATTEMPTS
+  // failures within WINDOW the account is locked for BASE_DURATION, doubling
+  // on each further failure up to MAX_DURATION
+  AUTH_LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+  AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
+  AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
+  AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
+  // Floor of the wait before refusing an unknown e-mail or a locked account
+  // without argon2: the wait is the average of the real argon2 checks of this
+  // instance, never under this, plus up to 10%
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(12),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
@@ -188,6 +256,7 @@ const envObjectSchema = z.object({
   OIDC_MICROSOFT_TENANT: z.string().trim().toLowerCase().optional(),
   // Required for multi-tenant: the tenant ids allowed to log in, or *
   OIDC_MICROSOFT_ALLOWED_TENANT_IDS: lowerCaseListFromEnv(),
+  ...passwordPolicyEnvSchema.shape,
   CLEANUP_API_KEY: z.string().min(16).optional(),
   HEALTH_API_KEY: z.string().min(16).optional(),
   // GET /health fails when the process goes over these limits (MB)
@@ -272,6 +341,29 @@ export const envSchema = envObjectSchema
         path: ['AUTH_REFRESH_TOKEN_TTL'],
         message:
           'AUTH_REFRESH_TOKEN_TTL must be longer than AUTH_ACCESS_TOKEN_TTL',
+      });
+    }
+    if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RESEND_API_KEY'],
+        message: 'RESEND_API_KEY is required when MAIL_DRIVER=resend',
+      });
+    }
+    if (env.PASSWORD_MAX_LENGTH < env.PASSWORD_MIN_LENGTH) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PASSWORD_MAX_LENGTH'],
+        message:
+          'PASSWORD_MAX_LENGTH must not be less than PASSWORD_MIN_LENGTH',
+      });
+    }
+    if (env.AUTH_LOCKOUT_MAX_DURATION < env.AUTH_LOCKOUT_BASE_DURATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_LOCKOUT_MAX_DURATION'],
+        message:
+          'AUTH_LOCKOUT_MAX_DURATION must not be shorter than AUTH_LOCKOUT_BASE_DURATION',
       });
     }
     const gcpEnabled =

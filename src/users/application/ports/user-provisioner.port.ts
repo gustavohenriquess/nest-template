@@ -6,6 +6,8 @@ export const USER_PROVISIONER = Symbol('USER_PROVISIONER');
 export interface ExternalUserInput {
   name: string;
   email: string;
+  /** The provider proved the e-mail (D-13): stored as emailVerifiedAt */
+  emailVerified: boolean;
   identity: ExternalIdentityData;
 }
 

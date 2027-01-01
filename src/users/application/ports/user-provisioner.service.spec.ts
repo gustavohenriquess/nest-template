@@ -18,6 +18,7 @@ describe('UserProvisionerService', () => {
     const user = await provisioner.createWithExternalIdentity({
       name: 'Ana',
       email: ' A@B.C ',
+      emailVerified: false,
       identity,
     });
 
@@ -27,6 +28,16 @@ describe('UserProvisionerService', () => {
     expect(user.password).toBeUndefined();
     expect(user.roles).toBeUndefined();
     expect(user.permissions).toBeUndefined();
+    expect(user.emailVerifiedAt).toBeNull();
     expect(createWithExternalIdentity).toHaveBeenCalledWith(user, identity);
+
+    // D-13: an e-mail the provider proved counts as verified
+    const verified = await provisioner.createWithExternalIdentity({
+      name: 'Ana',
+      email: 'a@b.c',
+      emailVerified: true,
+      identity,
+    });
+    expect(verified.emailVerifiedAt).toBeInstanceOf(Date);
   });
 });

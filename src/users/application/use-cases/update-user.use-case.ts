@@ -16,6 +16,7 @@ import {
   EVENT_PUBLISHER,
   type EventPublisher,
 } from '@/core/events/event-publisher.port';
+import { PasswordPolicy } from '@/users/application/services/password-policy';
 
 export interface UpdateUserInput {
   name?: string;
@@ -34,6 +35,7 @@ export class UpdateUserUseCase {
     private readonly passwordHasher: PasswordHasher,
     @Inject(EVENT_PUBLISHER)
     private readonly eventPublisher: EventPublisher,
+    private readonly passwordPolicy: PasswordPolicy,
     @InjectPinoLogger(UpdateUserUseCase.name)
     private readonly logger: PinoLogger,
   ) {}
@@ -62,9 +64,16 @@ export class UpdateUserUseCase {
     }
 
     // findById does not load the hash, so undefined keeps the stored password
-    const hashedPassword = input.password
-      ? await this.passwordHasher.hash(input.password)
-      : undefined;
+    let hashedPassword: string | undefined;
+    // An empty password is a change too, and the policy refuses it
+    if (input.password !== undefined) {
+      // Against the email and name the user will have after this update
+      await this.passwordPolicy.assertAcceptable(input.password, {
+        email: email ?? user.email,
+        name: input.name ?? user.name,
+      });
+      hashedPassword = await this.passwordHasher.hash(input.password);
+    }
 
     const updatedUser = await this.userRepository.update(id, {
       name: input.name ?? user.name,
@@ -73,6 +82,8 @@ export class UpdateUserUseCase {
       avatarUrl:
         input.avatarUrl !== undefined ? input.avatarUrl : user.avatarUrl,
       status: (input.status as UserStatus) ?? user.status,
+      // The new address has not been proven yet
+      ...(email && email !== user.email && { emailVerifiedAt: null }),
     });
 
     // After the update, so the old password can no longer open a session

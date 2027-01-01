@@ -19,10 +19,16 @@ export class UserProvisionerService implements UserProvisioner {
   createWithExternalIdentity({
     name,
     email,
+    emailVerified,
     identity,
   }: ExternalUserInput): Promise<User> {
     return this.userRepository.createWithExternalIdentity(
-      User.create({ name, email, status: UserStatus.ACTIVE }),
+      User.create({
+        name,
+        email,
+        status: UserStatus.ACTIVE,
+        emailVerifiedAt: emailVerified ? new Date() : null,
+      }),
       identity,
     );
   }

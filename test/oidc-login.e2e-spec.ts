@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest';
 import request from 'supertest';
 import * as jwt from 'jsonwebtoken';
 import * as argon2 from 'argon2';
+import { generateOpaqueToken } from '@/core/utils/opaque-token.helper';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { waitFor } from './utils/wait-for';
@@ -287,6 +288,8 @@ describe('Social login via OIDC (e2e)', () => {
       password: null,
       roles: [],
       permissions: [],
+      // D-13: a Google address outside Gmail is not proved
+      emailVerifiedAt: null,
     });
     expect(user.externalIdentities).toEqual([
       expect.objectContaining({
@@ -321,6 +324,43 @@ describe('Social login via OIDC (e2e)', () => {
         },
       }),
     ).toBe(1);
+  });
+
+  // D-13, and the password login of an account a social login created
+  it('should verify a proved Gmail address, refuse the password login and ignore the lockout', async () => {
+    const email = gmail('social');
+    expect(
+      (await googleLogin({ sub: 'google-social', email, email_verified: true }))
+        .headers.location,
+    ).toBe(SUCCESS);
+    const created = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(created.emailVerifiedAt).toBeInstanceOf(Date);
+
+    // No password: the 401 of a wrong password, counted toward the lockout
+    await http()
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'Whatever123!' })
+      .expect(401);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { email } }))
+        .failedLoginCount,
+    ).toBe(1);
+
+    // The social login neither reads nor clears the password lockout
+    await prisma.user.update({
+      where: { email },
+      data: { lockedUntil: new Date(Date.now() + 60_000) },
+    });
+    expect(
+      (await googleLogin({ sub: 'google-social', email, email_verified: true }))
+        .headers.location,
+    ).toBe(SUCCESS);
+    expect(
+      await prisma.user.findUniqueOrThrow({ where: { email } }),
+    ).toMatchObject({
+      failedLoginCount: 1,
+      lockedUntil: expect.any(Date) as Date,
+    });
   });
 
   it('should link the first Google login to the user with the same verified Gmail address', async () => {
@@ -673,8 +713,11 @@ describe('Social login via OIDC (e2e)', () => {
             subject: `${ALLOWED_TENANT}:ms-oid-1`,
           },
         },
+        include: { user: true },
       });
       expect(identity.tenantId).toBe(ALLOWED_TENANT);
+      // D-13: Entra ID does not prove the e-mail
+      expect(identity.user.emailVerifiedAt).toBeNull();
     });
 
     it('should refuse a tenant off the list, personal accounts and an iss of another tenant', async () => {
@@ -826,6 +869,44 @@ describe('Social login via OIDC (e2e)', () => {
           select: { provider: true },
         }),
       ).toEqual([{ provider: 'google' }]);
+    });
+
+    // The owner gets the reset e-mail and sets a password: the same rule as
+    // an admin setting it
+    it('should unlink the Entra identity and end its sessions when the owner resets the password', async () => {
+      const email = gmail('victim4');
+      const attacker = await login({ sub: 's', oid: 'attacker-4', email });
+      expect(attacker.headers.location).toBe(SUCCESS);
+      const planted = await prisma.user.findUniqueOrThrow({ where: { email } });
+      const { rawToken, tokenHash } = generateOpaqueToken();
+      await prisma.accountToken.create({
+        data: {
+          userId: planted.id,
+          type: 'PASSWORD_RESET',
+          tokenHash,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token: rawToken, password: 'Owner123!Strong' })
+        .expect(204);
+
+      expect(
+        await prisma.externalIdentity.count({ where: { userId: planted.id } }),
+      ).toBe(0);
+      await http()
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', `refreshToken=${cookieValue(attacker, 'refreshToken')}`)
+        .expect(401);
+      expect(errorOf(await login({ sub: 's', oid: 'attacker-4', email }))).toBe(
+        'account_not_found',
+      );
+      await http()
+        .post('/api/v1/auth/login')
+        .send({ email, password: 'Owner123!Strong' })
+        .expect(200);
     });
   });
 });

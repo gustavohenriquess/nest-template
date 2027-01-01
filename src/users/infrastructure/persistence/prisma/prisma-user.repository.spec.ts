@@ -22,7 +22,10 @@ const createPrismaMock = () => ({
     findMany: vi.fn(),
     count: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
+  accountToken: { deleteMany: vi.fn() },
+  $transaction: vi.fn(),
 });
 
 // A User with defaults for the fields a test does not care about
@@ -257,10 +260,29 @@ describe('PrismaUserRepository', () => {
           name: 'Test',
           email: 'test@test.com',
           status: 'ACTIVE',
+          emailVerifiedAt: null,
           externalIdentities: { create: identity },
         },
         omit: { password: true },
       });
+    });
+
+    it('should store the emailVerifiedAt of a proved e-mail', async () => {
+      const verifiedAt = new Date('2027-01-01T00:00:00Z');
+      prismaService.user.create.mockResolvedValue(mockPrismaUser);
+
+      await repository.createWithExternalIdentity(
+        testUser({ emailVerifiedAt: verifiedAt }),
+        identity,
+      );
+
+      expect(prismaService.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            emailVerifiedAt: verifiedAt,
+          }) as unknown,
+        }),
+      );
     });
 
     it('should map a taken e-mail or identity to ConflictError', async () => {
@@ -345,6 +367,66 @@ describe('PrismaUserRepository', () => {
     );
   });
 
+  it('should delete the unused account tokens in the same transaction when the e-mail changes', async () => {
+    prismaService.user.update.mockReturnValue('update-op');
+    prismaService.accountToken.deleteMany.mockReturnValue('tokens-op');
+    prismaService.$transaction.mockResolvedValue([
+      { ...mockPrismaUser, email: 'new@test.com', emailVerifiedAt: null },
+      { count: 2 },
+    ]);
+
+    const user = await repository.update('1', {
+      email: 'new@test.com',
+      emailVerifiedAt: null,
+    });
+
+    expect(user.email).toBe('new@test.com');
+    expect(prismaService.accountToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: '1', usedAt: null },
+    });
+    expect(prismaService.$transaction).toHaveBeenCalledWith([
+      'update-op',
+      'tokens-op',
+    ]);
+  });
+
+  it('should not touch the account tokens when the e-mail stays', async () => {
+    prismaService.user.update.mockResolvedValue(mockPrismaUser);
+    await repository.update('1', { name: 'New' });
+    expect(prismaService.$transaction).not.toHaveBeenCalled();
+    expect(prismaService.accountToken.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('should map a missing user on an e-mail change to NotFoundError', async () => {
+    prismaService.$transaction.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('not found', {
+        code: 'P2025',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(
+      repository.update('1', { email: 'new@test.com', emailVerifiedAt: null }),
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  it.each([
+    [1, true],
+    [0, false],
+  ])(
+    'should replace the hash only while it is the verified one (%i rows)',
+    async (count, replaced) => {
+      prismaService.user.updateMany.mockResolvedValue({ count });
+
+      await expect(
+        repository.replacePasswordHash('1', 'old-hash', 'new-hash'),
+      ).resolves.toBe(replaced);
+      expect(prismaService.user.updateMany).toHaveBeenCalledWith({
+        where: { id: '1', password: 'old-hash', deletedAt: null },
+        data: { password: 'new-hash' },
+      });
+    },
+  );
+
   it('should soft delete user', async () => {
     prismaService.user.update.mockResolvedValue(mockPrismaUser);
     await repository.delete('1');
@@ -376,5 +458,26 @@ describe('PrismaUserRepository', () => {
     await expect(repository.update('1', { name: 'New' })).rejects.toThrow(
       'db down',
     );
+  });
+
+  it('should set emailVerifiedAt once and activate a PENDING user in one transaction', async () => {
+    prismaService.user.updateMany
+      .mockReturnValueOnce('verify-op')
+      .mockReturnValueOnce('activate-op');
+
+    await repository.markEmailVerified('1');
+
+    expect(prismaService.user.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: '1', deletedAt: null, emailVerifiedAt: null },
+      data: { emailVerifiedAt: expect.any(Date) },
+    });
+    expect(prismaService.user.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: '1', deletedAt: null, status: 'PENDING' },
+      data: { status: 'ACTIVE' },
+    });
+    expect(prismaService.$transaction).toHaveBeenCalledWith([
+      'verify-op',
+      'activate-op',
+    ]);
   });
 });

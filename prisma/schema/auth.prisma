@@ -9,6 +9,7 @@ enum UserStatus {
 enum LoginAuditStatus {
   SUCCESS
   FAILED
+  LOCKED
 
   @@schema("auth")
 }
@@ -26,8 +27,15 @@ model User {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   deletedAt          DateTime?
+  // Login lockout: failures since firstFailedAt, locked while lockedUntil is
+  // in the future
+  failedLoginCount   Int                @default(0)
+  firstFailedAt      DateTime?
+  lockedUntil        DateTime?
   refreshTokens      RefreshToken[]
   sessions           Session[]
+  emailVerifiedAt    DateTime?
+  accountTokens      AccountToken[]
   externalIdentities ExternalIdentity[]
 
   @@index([deletedAt, createdAt])

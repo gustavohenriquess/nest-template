@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import { CLEANABLE_TOKEN_REPOSITORIES } from '@/auth/domain/repositories';
 import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
+import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
 import { PrismaOidcTransactionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-oidc-transaction.repository';
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
@@ -65,6 +66,7 @@ describe('auth providers', () => {
   const sessions = { cleanupExpired: vi.fn() };
   const loginAudits = { cleanupExpired: vi.fn() };
   const oidcTransactions = { cleanupExpired: vi.fn() };
+  const accountTokens = { cleanupExpired: vi.fn() };
 
   const compile = () =>
     Test.createTestingModule({
@@ -78,6 +80,7 @@ describe('auth providers', () => {
           provide: PrismaOidcTransactionRepository,
           useValue: oidcTransactions,
         },
+        { provide: PrismaAccountTokenRepository, useValue: accountTokens },
         authTokenTtlProvider,
         cleanableTokenRepositoriesProvider,
       ],
@@ -92,7 +95,7 @@ describe('auth providers', () => {
     });
   });
 
-  it('hands the blacklist, refresh token, session, login audit and used OIDC transaction repositories to the cleanup', async () => {
+  it('hands the blacklist, refresh token, session, login audit, used OIDC transaction and account token repositories to the cleanup', async () => {
     const moduleRef = await compile();
 
     expect(moduleRef.get(CLEANABLE_TOKEN_REPOSITORIES)).toEqual([
@@ -101,6 +104,7 @@ describe('auth providers', () => {
       sessions,
       loginAudits,
       oidcTransactions,
+      accountTokens,
     ]);
   });
 });

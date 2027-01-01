@@ -97,6 +97,10 @@ export class OidcLoginUseCase {
       return await this.provisioner.createWithExternalIdentity({
         name: identity.name ?? email.split('@')[0],
         email,
+        // D-13: only an e-mail the provider proves counts as verified (not
+        // Entra ID, nor a Google address outside Gmail)
+        emailVerified:
+          identity.emailVerified && vouchesForEmail(identity.provider, email),
         identity: data,
       });
     } catch (error) {

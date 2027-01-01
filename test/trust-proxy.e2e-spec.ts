@@ -1,5 +1,5 @@
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { waitFor } from './utils/wait-for';
@@ -64,7 +64,7 @@ describe('TRUST_PROXY (e2e)', () => {
       data: {
         name: 'Proxied',
         email: 'proxied@trust-proxy.test',
-        password: await argon2.hash('Proxied123'),
+        password: await hashPassword('Proxied123'),
         status: 'ACTIVE',
       },
     });

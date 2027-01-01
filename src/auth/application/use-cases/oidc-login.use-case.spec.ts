@@ -175,12 +175,49 @@ describe('OidcLoginUseCase', () => {
     expect(provisioner.createWithExternalIdentity).toHaveBeenNthCalledWith(1, {
       name: 'Ana',
       email: 'ana@example.com',
+      // A Google address outside Gmail is not proved (D-13)
+      emailVerified: false,
       identity: identityData,
     });
     expect(provisioner.createWithExternalIdentity.mock.calls[1][0].name).toBe(
       'ana',
     );
   });
+
+  // D-13: the new user's e-mail counts as verified only when the provider
+  // proves it
+  it.each([
+    ['a verified Gmail address', identity({ email: 'ana@gmail.com' }), true],
+    [
+      'a verified Workspace address',
+      identity({ provider: 'google-workspace' }),
+      true,
+    ],
+    ['a verified Apple address', identity({ provider: 'apple' }), true],
+    ['a Google address outside Gmail', identity({ trustsEmail: false }), false],
+    [
+      'an Entra ID e-mail',
+      identity({
+        provider: 'microsoft',
+        emailVerified: false,
+        trustsEmail: false,
+      }),
+      false,
+    ],
+  ])(
+    'should store emailVerified for %s: %s',
+    async (_case, login, verified) => {
+      identities.findUserId.mockResolvedValue(null);
+      userReader.findForLogin.mockResolvedValue(null);
+      provisioner.createWithExternalIdentity.mockResolvedValue(user('user-13'));
+
+      await useCase.execute(login);
+
+      expect(
+        provisioner.createWithExternalIdentity.mock.calls[0][0].emailVerified,
+      ).toBe(verified);
+    },
+  );
 
   it('should not link by e-mail when OIDC_LINK_BY_EMAIL is off, nor for a provider that does not vouch for it', async () => {
     identities.findUserId.mockResolvedValue(null);
