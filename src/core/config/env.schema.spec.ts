@@ -181,6 +181,22 @@ describe('envSchema', () => {
     ).toThrow('Invalid environment variables');
   });
 
+  it.each([
+    ['ARGON2_MEMORY_KIB', '19455'],
+    ['ARGON2_TIME_COST', '1'],
+  ])('should refuse %s=%s, below the OWASP minimum', (key, value) => {
+    expect(() => validate({ ...validConfig, [key]: value })).toThrow(
+      'Invalid environment variables',
+    );
+    expect(
+      validate({
+        ...validConfig,
+        ARGON2_MEMORY_KIB: '65536',
+        ARGON2_TIME_COST: '3',
+      }),
+    ).toMatchObject({ ARGON2_MEMORY_KIB: 65536, ARGON2_TIME_COST: 3 });
+  });
+
   it('should throw error on missing required fields', () => {
     const invalidEnv = {};
     expect(() => validate(invalidEnv)).toThrow('Invalid environment variables');

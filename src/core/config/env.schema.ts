@@ -52,8 +52,17 @@ export function runsProductionChecks(nodeEnv: string | undefined): boolean {
 // argon2id cost (OWASP minimum by default) and how many hashes one instance
 // computes at a time. Also read by prisma/seed.ts
 export const argon2EnvSchema = z.object({
-  ARGON2_MEMORY_KIB: z.coerce.number().int().min(8).default(19456),
-  ARGON2_TIME_COST: z.coerce.number().int().min(1).default(2),
+  // Below the OWASP minimum (19 MiB, 2 passes) the app refuses to boot
+  ARGON2_MEMORY_KIB: z.coerce
+    .number()
+    .int()
+    .min(19456, 'ARGON2_MEMORY_KIB must be at least 19456 (OWASP minimum)')
+    .default(19456),
+  ARGON2_TIME_COST: z.coerce
+    .number()
+    .int()
+    .min(2, 'ARGON2_TIME_COST must be at least 2 (OWASP minimum)')
+    .default(2),
   ARGON2_PARALLELISM: z.coerce.number().int().min(1).default(1),
   // Unset: the available CPUs, at most UV_THREADPOOL_SIZE - 1
   ARGON2_MAX_CONCURRENCY: z.coerce.number().int().min(1).optional(),

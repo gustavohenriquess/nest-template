@@ -87,6 +87,28 @@ export class LoginUseCase {
       });
   }
 
+  /**
+   * A concurrent login of the same user may have rehashed the old hash we
+   * verified, so the session check refused it. When the stored hash now has
+   * the current parameters and accepts the password, retry once with it.
+   */
+  private async retryAfterConcurrentRehash<T>(
+    input: LoginInput,
+    verifiedHash: string,
+    openSession: (verifiedPasswordHash: string) => Promise<T | null>,
+  ): Promise<T | null> {
+    if (!this.passwordHasher.needsRehash(verifiedHash)) return null;
+    const stored = (await this.userReader.findForLogin(input.email))?.password;
+    if (
+      !stored ||
+      this.passwordHasher.needsRehash(stored) ||
+      !(await this.passwordHasher.verify(stored, input.password))
+    ) {
+      return null;
+    }
+    return openSession(stored);
+  }
+
   async execute(
     input: LoginInput,
     metadata?: LoginMetadata,
@@ -123,23 +145,28 @@ export class LoginUseCase {
       this.configService.get<number>('AUTH_MAX_ACTIVE_SESSIONS') ??
       DEFAULT_MAX_ACTIVE_SESSIONS;
     const jti = randomUUID();
-    const created = await this.sessionRepository.createWithinLimit(
-      {
-        userId: user.id.toString(),
-        currentJti: jti,
-        deviceName: metadata?.deviceName ?? null,
-        ipAddress: metadata?.ipAddress ?? null,
-        userAgent: metadata?.userAgent ?? null,
-        expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
-      },
-      {
-        maxActiveSessions,
-        revokedAccessExpiresAt: new Date(
-          Date.now() + this.tokenTtl.accessTokenMs,
-        ),
-        verifiedPasswordHash: user.password as string,
-      },
-    );
+    const openSession = (verifiedPasswordHash: string) =>
+      this.sessionRepository.createWithinLimit(
+        {
+          userId: user.id.toString(),
+          currentJti: jti,
+          deviceName: metadata?.deviceName ?? null,
+          ipAddress: metadata?.ipAddress ?? null,
+          userAgent: metadata?.userAgent ?? null,
+          expiresAt: new Date(Date.now() + this.tokenTtl.refreshTokenMs),
+        },
+        {
+          maxActiveSessions,
+          revokedAccessExpiresAt: new Date(
+            Date.now() + this.tokenTtl.accessTokenMs,
+          ),
+          verifiedPasswordHash,
+        },
+      );
+    const verifiedHash = user.password as string;
+    const created =
+      (await openSession(verifiedHash)) ??
+      (await this.retryAfterConcurrentRehash(input, verifiedHash, openSession));
     // The password changed (or the user was deactivated) after the check
     if (!created) {
       this.emitAuditEvent('FAILED', user.id.toString(), null, metadata);
@@ -147,16 +174,13 @@ export class LoginUseCase {
     }
     const { session, evictedSessionIds } = created;
 
-    // After the session, whose check compares the hash that was verified.
-    // A failure (e.g. hash queue full) only postpones it to the next login
-    await this.passwordRehasher
-      .rehashIfNeeded(
-        user.id.toString(),
-        user.password as string,
-        input.password,
-      )
+    // In the background, after the session, whose check compares the hash
+    // that was verified. A failure (e.g. hash queue full) only postpones it
+    // to the next login
+    this.passwordRehasher
+      .rehashIfNeeded(user.id.toString(), verifiedHash, input.password)
       .catch((error: unknown) => {
-        this.logger.warn({ err: error }, 'Failed to rehash the password');
+        this.logger.error({ err: error }, 'Failed to rehash the password');
       });
 
     if (evictedSessionIds.length > 0) {

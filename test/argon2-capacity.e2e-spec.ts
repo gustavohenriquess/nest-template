@@ -3,6 +3,7 @@ import * as argon2 from 'argon2';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { hashPassword } from './utils/hash-password';
+import { waitFor } from './utils/wait-for';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
 import { ErrorCode } from '@/core/errors/error-codes';
@@ -75,8 +76,11 @@ describe('argon2 cost and saturation (e2e)', () => {
 
     await login(LEGACY).expect(200);
 
-    const rehashed = await storedHash(LEGACY);
-    expect(rehashed).not.toBe(legacy);
+    // The rehash runs after the response
+    const rehashed = await waitFor(async () => {
+      const hash = await storedHash(LEGACY);
+      return hash === legacy ? null : hash;
+    });
     expect(rehashed).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     await login(LEGACY).expect(200);
     await login(LEGACY, 'wrong-password').expect(401);

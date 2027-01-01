@@ -60,10 +60,13 @@ export class Argon2PasswordHasher implements PasswordHasher {
   }
 
   private dummy(): Promise<string> {
-    this.dummyHash ??= argon2.hash(
-      randomBytes(16).toString('hex'),
-      this.options,
-    );
+    // A failure is not cached: the next call tries again
+    this.dummyHash ??= argon2
+      .hash(randomBytes(16).toString('hex'), this.options)
+      .catch((error: unknown) => {
+        this.dummyHash = undefined;
+        throw error;
+      });
     return this.dummyHash;
   }
 }

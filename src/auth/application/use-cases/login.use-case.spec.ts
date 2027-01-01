@@ -579,18 +579,26 @@ describe('LoginUseCase', () => {
     );
   });
 
-  it('should log in even when the rehash fails', async () => {
+  it('should answer without waiting for the rehash, and log its failure', async () => {
     userReader.findForLogin.mockResolvedValue(mockUser);
     passwordHasher.verify.mockResolvedValue(true);
     jwtService.sign.mockReturnValue('mocked-jwt-token');
-    passwordRehasher.rehashIfNeeded.mockRejectedValueOnce(new Error('busy'));
+    let fail!: (error: Error) => void;
+    passwordRehasher.rehashIfNeeded.mockReturnValueOnce(
+      new Promise((_, reject) => (fail = reject)),
+    );
 
     await expect(useCase.execute(loginDto, metadata)).resolves.toEqual(
       expect.objectContaining({ accessToken: 'mocked-jwt-token' }),
     );
-    expect(logger.warn).toHaveBeenCalledWith(
-      { err: expect.any(Error) },
-      'Failed to rehash the password',
+    expect(logger.error).not.toHaveBeenCalled();
+
+    fail(new Error('busy'));
+    await vi.waitFor(() =>
+      expect(logger.error).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Failed to rehash the password',
+      ),
     );
   });
 
@@ -602,5 +610,85 @@ describe('LoginUseCase', () => {
       UnauthorizedError,
     );
     expect(passwordRehasher.rehashIfNeeded).not.toHaveBeenCalled();
+  });
+
+  describe('when a concurrent login rehashed the verified hash', () => {
+    const rehashed = testUser({ ...mockUserData, password: 'current-hash' });
+
+    beforeEach(() => {
+      userReader.findForLogin
+        .mockResolvedValueOnce(mockUser)
+        .mockResolvedValueOnce(rehashed);
+      passwordHasher.verify.mockResolvedValue(true);
+      passwordHasher.needsRehash.mockImplementation(
+        (hash) => hash === 'hashed-password',
+      );
+      jwtService.sign.mockReturnValue('mocked-jwt-token');
+    });
+
+    it('should retry the session once with the stored hash', async () => {
+      const created =
+        sessionRepository.createWithinLimit.getMockImplementation();
+      sessionRepository.createWithinLimit
+        .mockResolvedValueOnce(null)
+        .mockImplementationOnce(created!);
+
+      await expect(useCase.execute(loginDto, metadata)).resolves.toEqual(
+        expect.objectContaining({ accessToken: 'mocked-jwt-token' }),
+      );
+
+      expect(passwordHasher.verify).toHaveBeenLastCalledWith(
+        'current-hash',
+        'password123',
+      );
+      const calls = sessionRepository.createWithinLimit.mock.calls;
+      expect(calls.map(([, limit]) => limit.verifiedPasswordHash)).toEqual([
+        'hashed-password',
+        'current-hash',
+      ]);
+      expect(calls[1][0].currentJti).toBe(calls[0][0].currentJti);
+    });
+
+    it.each([
+      ['the stored hash is still old', 'hashed-password', true],
+      ['the stored hash refuses the password', 'current-hash', false],
+    ])('should refuse when %s', async (_, stored, valid) => {
+      userReader.findForLogin.mockReset();
+      userReader.findForLogin
+        .mockResolvedValueOnce(mockUser)
+        .mockResolvedValueOnce(testUser({ ...mockUserData, password: stored }));
+      passwordHasher.verify
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(valid);
+      sessionRepository.createWithinLimit.mockResolvedValue(null);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(sessionRepository.createWithinLimit).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refuse when the user is gone', async () => {
+      userReader.findForLogin.mockReset();
+      userReader.findForLogin
+        .mockResolvedValueOnce(mockUser)
+        .mockResolvedValueOnce(null);
+      sessionRepository.createWithinLimit.mockResolvedValue(null);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(sessionRepository.createWithinLimit).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not re-read when the verified hash was current', async () => {
+      passwordHasher.needsRehash.mockReturnValue(false);
+      sessionRepository.createWithinLimit.mockResolvedValue(null);
+
+      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+        UnauthorizedError,
+      );
+      expect(userReader.findForLogin).toHaveBeenCalledTimes(1);
+    });
   });
 });

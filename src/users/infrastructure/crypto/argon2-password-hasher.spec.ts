@@ -7,6 +7,12 @@ import {
 } from './argon2-password-hasher';
 import { argon2Options } from './argon2-options';
 
+// The real argon2, with hash replaceable per test
+vi.mock('argon2', async (importOriginal) => {
+  const actual = await importOriginal<typeof argon2>();
+  return { ...actual, hash: vi.fn(actual.hash) };
+});
+
 const config = (values: Record<string, number> = {}) =>
   new ConfigService({
     ARGON2_MEMORY_KIB: 19456,
@@ -59,6 +65,14 @@ describe('Argon2PasswordHasher', () => {
       parameters(await hasher.hash('password123')),
     );
     await expect(hasher['dummy']()).resolves.toBe(dummy);
+  });
+
+  it('should not keep a failed dummy hash', async () => {
+    const fresh = new Argon2PasswordHasher(config());
+    vi.mocked(argon2.hash).mockRejectedValueOnce(new Error('out of memory'));
+
+    await expect(fresh.verify(undefined, 'x')).rejects.toThrow('out of memory');
+    await expect(fresh.verify(undefined, 'x')).resolves.toBe(false);
   });
 
   it('should refuse a hash beyond the queue with a 503 error', async () => {
