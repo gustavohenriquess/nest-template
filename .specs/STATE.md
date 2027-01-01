@@ -82,6 +82,22 @@
 - **Date**: 2026-12-31
 - **Status**: active
 
+### AD-011
+- **Decision**: Telemetria (logs, traces e métricas) vai ao Elasticsearch self-hosted pelo OTel Collector contrib já existente, com o exporter `elasticsearch` no schema nativo do OTel (`mapping.allowed_modes: [otel]`), ligado por um overlay de config (`OTEL_COLLECTOR_OVERLAY`) e serviços atrás do profile `observability`. Só a licença Basic (Elastic License 2.0).
+- **Reason**: Nenhuma mudança na exportação do app; sem o overlay o Collector é o de antes; nada pago.
+- **Trade-off**: A APM UI do Kibana não renderiza dados do exporter contrib (faltam os enriquecimentos do `elasticapm`, só no EDOT); os objetos `req`/`res`/`err` do pino viram `flattened`, fora do alcance do ES|QL.
+- **Scope**: `docker-compose.yml`, `otel-collector/`, `elasticsearch/`, `kibana/`
+- **Date**: 2027-01-01
+- **Status**: active
+
+### AD-012
+- **Decision**: Alertas sobre a telemetria no Elasticsearch ficam no ElastAlert 2 (regras em `elastalert/rules/`, destinos por env: webhook sempre, Slack e e-mail pelo SMTP do Resend opcionais). Nenhum recurso pago do Kibana (conectores, SLOs, service map, ML, Watcher).
+- **Reason**: Os conectores de alerta do Kibana são pagos no Basic.
+- **Trade-off**: Toda regra precisa de `timestamp_type: unix_ms` (o `@timestamp` do mapping otel vem em epoch ms no `_source`); limiares mudam por env ou no YAML, não numa UI.
+- **Scope**: `elastalert/`
+- **Date**: 2027-01-01
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`

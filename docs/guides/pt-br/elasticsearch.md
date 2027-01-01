@@ -1,0 +1,141 @@
+# Elasticsearch, Kibana e ElastAlert 2
+
+Um stack opcional, ao lado do Loki, do Jaeger e do Prometheus (que continuam como estão): os logs, traces e métricas do app também vão para o **Elasticsearch**, o **Kibana** os lê e o **ElastAlert 2** envia os alertas. Tudo self-hosted na licença gratuita **Basic** (Elastic License 2.0): sem Elastic Cloud, trial ou recurso pago. Os conectores de Slack, e-mail e webhook do Kibana são pagos no Basic, por isso os alertas vêm do ElastAlert 2 (Apache 2.0).
+
+## Como funciona
+
+- O app não muda: continua mandando OTLP para o `otel-collector`. Um **overlay** (`otel-collector/overlays/elasticsearch.yml`) soma o exporter `elasticsearch` do contrib, no schema nativo do OTel (`mapping.allowed_modes: [otel]`), aos três pipelines. Sem ele o Collector roda só o `otel-collector-config.yml`, como antes.
+- Data streams: `logs-generic.otel-default`, `traces-generic.otel-default` e `metrics-generic.otel-default` (templates `*-otel@template` do próprio Elasticsearch).
+- `es-setup` (job único, `elasticsearch/setup.sh es`) cria as policies de ILM, os usuários e a senha do `kibana_system`; `kibana-setup` (`setup.sh kibana`) cria as data views e importa `kibana/saved-objects.ndjson`. Os dois podem rodar de novo: toda chamada é um PUT ou um overwrite.
+- Versões, pinadas por tag e digest no `docker-compose.yml`: Elasticsearch e Kibana **9.5.9**, ElastAlert 2 **2.32.0**, Collector contrib **0.167.0**. Foram testadas juntas (ver [compatibilidade](#compatibilidade)).
+
+## Como rodar (dev)
+
+1. Copie as variáveis novas do `.env.example` para o `.env` e troque as quatro senhas (`ELASTIC_PASSWORD`, `KIBANA_SYSTEM_PASSWORD`, `OTEL_ES_PASSWORD`, `ELASTALERT_ES_PASSWORD`, com pelo menos 6 caracteres). O setup se recusa a rodar com alguma vazia.
+2. `make observability-up`: o stack de sempre, mais o profile `observability`, com o overlay do Collector ligado.
+3. Kibana: <http://127.0.0.1:5602> (usuário `elastic`). Elasticsearch: <http://127.0.0.1:9201>. Os dois escutam só em `127.0.0.1`; `ES_PORT` e `KIBANA_PORT` mudam as portas.
+4. `make observability-down` para e remove os containers do profile (mantendo o volume `es_data`) e recria o Collector sem o overlay.
+
+`docker compose up` sem o profile sobe os mesmos serviços de antes. O Elasticsearch usa cerca de 1 GB de memória e o Kibana cerca de 1 GB.
+
+`make test-observability` roda o e2e num projeto compose descartável (`docker-compose.observability-test.yml`, sem portas publicadas e sem `container_name`): setup, usuários, ILM, os três sinais, os objetos do Kibana, todas as regras rodando, os alertas de força bruta e de reuso de refresh token num webhook local, e o Collector ainda aceitando dados com o Elasticsearch fora do ar. No fim ele remove os próprios containers e volumes. Não faz parte do CI do PR (as imagens pesam cerca de 2 GB).
+
+## Segurança
+
+| Usuário | Pode | Usado por |
+| --- | --- | --- |
+| `elastic` | tudo (superuser) | os jobs de setup e você, no Kibana |
+| `kibana_system` | usuário interno do Kibana | Kibana |
+| `otel_writer` | `auto_configure` e `create_doc` em `logs-*`, `traces-*`, `metrics-*`; `monitor` (o exporter lê a versão) | o Collector. Uma busca falha com 403 |
+| `elastalert` | `read` e `view_index_metadata` nos três; `all` só em `elastalert*` (os índices de status dele) | o ElastAlert. Uma escrita em `logs-*` falha com 403 |
+
+Em dev o xpack security está ligado (senhas), mas o TLS HTTP está desligado, em `127.0.0.1`. O que está nos logs já foi redigido pelo pino (`logger.config.ts`): authorization, cookies, senhas, e-mails e tokens chegam como `[REDACTED]`.
+
+## Retenção (ILM)
+
+As policies embutidas dos data streams OTel (`logs`, `metrics`, `traces@lifecycle`) fazem rollover, mas nunca apagam. O setup cria `nest-logs`, `nest-traces` e `nest-metrics` (rollover a 1 GB por shard primário ou 1 dia, delete depois de `ES_RETENTION_DAYS`, 7 por padrão) e aponta os component templates `logs-otel@custom`, `traces-otel@custom` e `metrics-otel@custom` para elas, o gancho que a Elastic documenta para isso. Um valor novo vale a partir do próximo backing index.
+
+## Alertas (ElastAlert 2)
+
+Regras em `elastalert/rules/`, limiares no ambiente (padrões no `docker-compose.yml`):
+
+| Regra | Dispara quando | Env (padrão) |
+| --- | --- | --- |
+| `5xx-spike` | ≥ N logs de acesso com status 500–599 em 5 min | `ELASTALERT_5XX_THRESHOLD` (10) |
+| `db-unavailable` | ≥ N logs com `errorCode: APP-004` em 2 min | `ELASTALERT_DB_UNAVAILABLE_THRESHOLD` (3) |
+| `login-brute-force` | ≥ N `401` em `/api/v1/auth/login` do mesmo IP em 5 min, por IP | `ELASTALERT_LOGIN_401_THRESHOLD` (20) |
+| `refresh-token-reuse` | cada `Refresh token reuse detected` | — |
+| `fatal-error` | cada `Unhandled rejection` ou `Uncaught exception` | — |
+| `app-silent` | nenhum log do `OTEL_SERVICE_NAME` em 10 min (fora do ar ou sem exportar) | — |
+| `accounts-locked` | ≥ N `Account locked after repeated login failures` em 5 min | `ELASTALERT_LOCKED_THRESHOLD` (5) |
+| `p95-latency` | p95 dos spans SERVER de uma rota acima do limiar em 5 min, por rota | `ELASTALERT_P95_THRESHOLD_NS` (1 s, em ns) |
+
+- `accounts-locked` depende do PR #240 (bloqueio de login), que loga esse `warn` ao bloquear uma conta. O status de auditoria `LOCKED` fica no Postgres (`auth.login_audits`), fora do alcance do ElastAlert. Até o #240 entrar, a regra nunca dispara.
+- Depois de um alerta a regra fica em silêncio por 15 min (`realert`), exceto as duas regras de "cada".
+- Erros antes de o logger existir (ex.: falha na validação do env em `NestFactory.create`) não chegam ao OTLP, então `fatal-error` não os vê; `app-silent` cobre o app que não sobe.
+
+Destinos (o `elastalert/entrypoint.sh` os escreve na partida):
+
+- **Webhook**, sempre: `ELASTALERT_WEBHOOK_URL` recebe um POST JSON com o documento que casou mais `rule`.
+- **Slack**, quando `ELASTALERT_SLACK_WEBHOOK_URL` está definida.
+- **E-mail pelo SMTP do Resend**, quando `ELASTALERT_SMTP_PASSWORD` (a API key do Resend) e `ELASTALERT_EMAIL_TO` estão definidas; `smtp.resend.com:465` com TLS implícito e usuário `resend` por padrão, e o `ELASTALERT_EMAIL_FROM` precisa ser de um domínio verificado no Resend.
+
+Para criar uma regra, copie uma de `elastalert/rules/`: mantenha o `timestamp_type: unix_ms` (ver abaixo) e o `import` dos destinos.
+
+## Kibana
+
+Provisionado pelo `kibana-setup`:
+
+- Data views `nest-template logs` (`logs-*`, a padrão), `nest-template traces` (`traces-*`, com o `duration` do span exibido como duração) e `nest-template metrics` (`metrics-*`).
+- Buscas salvas: erros, respostas 5xx, logins com falha (401), eventos de auth (reuso, bloqueios, sessões expulsas, logouts) e requisições lentas (> 1 s).
+- Dashboard **nest-template overview**: logs por nível, 4xx e 5xx por status, requisições por segundo, p95 de latência no tempo e por rota, logins com falha e as tabelas de eventos de auth e de erros.
+
+O que funciona no Basic com estes dados OTel, e o que não:
+
+| Recurso | Situação |
+| --- | --- |
+| Discover, data views, buscas salvas, dashboards, Lens, ES\|QL | Grátis, usados aqui |
+| APM UI (serviços, transações) | Não mostra estes serviços: depende do enriquecimento do processor e do connector `elasticapm` da Elastic, que só o EDOT Collector traz, não o contrib. Use a data view de traces, o dashboard ou o Jaeger |
+| Service map | Pago (Platinum), e também depende do `elasticapm` |
+| SLOs | Pago (a API responde 403 "Platinum license or higher") |
+| Anomaly detection (ML), Watcher | Pagos |
+| Conectores de alerta (Slack, e-mail, webhook) | Pagos; o ElastAlert 2 os substitui |
+
+### Exemplos de ES|QL
+
+Discover → ES|QL, ou `POST /_query`:
+
+```esql
+// p95 de latência e número de requisições por rota (duration em ns)
+FROM traces-*
+| WHERE kind == "Server" AND attributes.http.route IS NOT NULL
+| STATS p95_ms = PERCENTILE(duration, 95) / 1000000, requests = COUNT(*) BY attributes.http.route
+| SORT p95_ms DESC
+
+// 5xx por rota e código de erro, pelos spans SERVER
+FROM traces-*
+| WHERE kind == "Server" AND attributes.http.response.status_code >= 500
+| STATS errors = COUNT(*) BY attributes.http.route, attributes.app.error.code
+
+// Logs por nível, a cada 5 minutos
+FROM logs-*
+| STATS logs = COUNT(*) BY severity_text, bucket = BUCKET(@timestamp, 5 minutes)
+
+// Tudo o que uma requisição logou, pelo correlation id
+FROM logs-*
+| WHERE attributes.correlationId == "<correlation id>"
+| KEEP @timestamp, severity_text, body.text
+| SORT @timestamp
+```
+
+O ES|QL não lê `attributes.req`, `attributes.res` e `attributes.err` (ver abaixo): use os atributos do span para status e rotas HTTP, ou KQL no Discover (`attributes.res.statusCode >= "500"`).
+
+## Compatibilidade
+
+Conferida em 2027-01-01 com o app real (`node dist/main`) contra um stack descartável, e depois pelo e2e:
+
+- O ElastAlert 2 suporta o Elasticsearch 9 desde a 2.26.0 e funciona com a 9.5.9, **desde que toda regra defina `timestamp_type: unix_ms`**: no mapping nativo do OTel o `@timestamp` volta no `_source` como epoch em milissegundos (`"1798817883785.891"`), e o parser ISO padrão quebra (`OverflowError`). O ElastAlert também loga um aviso inofensivo `DELETE /_search/scroll [status:404]` a cada consulta.
+- O contrib 0.167 trocou o `mapping.mode` do exporter por `mapping.allowed_modes`; o primeiro modo permitido é o padrão.
+- Os objetos `req`, `res` e `err` do pino viram campos **`flattened`**: os valores são keywords (um status é a string `"401"`). DSL, KQL e o ElastAlert os leem (um range de string funciona para o status de 3 dígitos); ES|QL e agregações numéricas do Lens não. Os spans têm atributos HTTP tipados (`attributes.http.response.status_code` long, `attributes.http.route` keyword, `duration` long em ns), por isso os painéis HTTP e a regra de p95 usam os traces.
+- O Collector 0.167 pinado no `docker-compose.yml` recusava a config base (o `resource_to_telemetry_conversion` do exporter prometheus agora fica atrás do gate `exporter.prometheus.DisableResourceToTelemetryConversion`, ligado por padrão). O serviço `otel-collector` desliga esse gate para os labels do Prometheus continuarem os mesmos.
+
+## Produção
+
+O setup de dev não é receita de produção. Em produção:
+
+- **Licença**: fique no Basic (Elastic License 2.0). Ela permite self-hosting para uso próprio e proíbe oferecer o Elasticsearch ou o Kibana a terceiros como serviço gerenciado. Nenhum dos recursos pagos acima é usado.
+- **TLS**: ligue `xpack.security.http.ssl` (e `xpack.security.transport.ssl` com mais de um nó), com certificados da sua CA ou do `elasticsearch-certutil`; aponte o Collector (`OTEL_ES_ENDPOINT=https://...`, `tls.ca_file`), o Kibana (`ELASTICSEARCH_HOSTS`, `ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES`) e o ElastAlert (`ES_USE_SSL`, `verify_certs`, `ca_certs`) para ele, e sirva o Kibana por HTTPS.
+- **Segredos**: senhas, o webhook do Slack e a chave do Resend ficam num gerenciador de segredos (secrets do Docker/Kubernetes, Vault), nunca no `.env` nem na imagem. Use o `elastic` só para o bootstrap; dê a cada pessoa o próprio usuário e papel.
+- **Retenção**: 30 dias (`ES_RETENTION_DAYS=30`) é um bom começo; dimensione o disco pelo volume diário (`GET _cat/indices/*otel*?v`) vezes os dias, mais as réplicas. O Elasticsearch para de escrever no watermark de flood stage do disco (95% por padrão): alerte sobre o disco antes disso.
+- **Heap e nós**: heap de no máximo metade da memória do nó e abaixo de 31 GB; três nós para disponibilidade, com `number_of_replicas: 1` (defina nos templates `*-otel@custom`, ao lado da policy de ILM). Com um nó só as réplicas ficam sem alocar (yellow).
+- **Amostragem**: em produção amostre os traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, ver o [guia de observabilidade](observability.md)); cada span é um documento.
+- **Backups**: snapshots (o SLM é grátis no Basic) num repositório como S3 ou GCS.
+
+## O que daria para aposentar (nada foi removido)
+
+| Componente | Substituto no Elasticsearch | O que se perderia |
+| --- | --- | --- |
+| Jaeger | `traces-*` no Discover e no dashboard | A cascata (waterfall) do trace e a comparação de traces; a APM UI do Kibana não supre isso sem o EDOT |
+| Prometheus | `metrics-*` (TSDB) com ES\|QL e Lens | PromQL, o scrape de `:8889` e os dashboards Grafana sobre o Prometheus; alertas de métrica iriam para o ElastAlert |
+| Loki | `logs-*` | LogQL e os painéis de logs do Grafana; o Elasticsearch pede mais disco e memória |
+| Grafana | Dashboards do Kibana | Os painéis atuais em `grafana/provisioning` |

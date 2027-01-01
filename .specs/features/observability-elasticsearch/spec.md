@@ -116,7 +116,7 @@ Cada regra: limiar e janela com padrão e env para ajustar; `realert` de 15 min 
 5. **ALERT-05 (falha fatal)** WHEN aparece `Unhandled rejection` ou `Uncaught exception` THEN SHALL notificar a cada ocorrência.
 6. **ALERT-06 (silêncio)** WHEN `service.name` do app não gera log em 10 min THEN SHALL notificar.
 7. **ALERT-07 (contas bloqueadas, depende do PR #240)** WHEN ≥ `ELASTALERT_LOCKED_THRESHOLD` (5) logs `Account locked after repeated login failures` ocorrem em 5 min THEN SHALL notificar. O status de auditoria `LOCKED` do #240 fica em `auth.login_audits` (Postgres), que o ElastAlert não lê; o sinal no ES é o log `warn` que o #240 emite ao bloquear uma conta. Sem o #240 a regra não dispara.
-8. **ALERT-08 (p95 de latência por rota)** WHEN o p95 de `duration` dos spans `kind: Server` de uma rota (`attributes.http.route`) passa de `ELASTALERT_P95_THRESHOLD_MS` (1000 ms) numa janela de 5 min THEN SHALL notificar, agrupado por rota.
+8. **ALERT-08 (p95 de latência por rota)** WHEN o p95 de `duration` dos spans `kind: Server` de uma rota (`attributes.http.route`) passa de `ELASTALERT_P95_THRESHOLD_NS` (1 s = 1000000000 ns; `duration` dos spans é em ns) numa janela de 5 min THEN SHALL notificar, agrupado por rota.
 9. **ALERT-09 (destinos)** WHEN só o webhook está configurado THEN as regras SHALL usar só ele; WHEN `ELASTALERT_SLACK_WEBHOOK_URL` está definida THEN SHALL somar o Slack; WHEN `ELASTALERT_SMTP_PASSWORD` e `ELASTALERT_EMAIL_TO` estão definidas THEN SHALL somar o e-mail por `smtp.resend.com:465` (SSL).
 
 **Independent Test**: `make test-observability` recebe ALERT-03 e ALERT-04 no webhook local.
