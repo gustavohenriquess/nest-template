@@ -51,9 +51,9 @@
 - **Status**: active
 
 ### AD-007
-- **Decision**: Lockout de login por conta nas colunas `failedLoginCount`, `firstFailedAt` e `lockedUntil` de `auth.users` (`LoginLockout` / `PrismaLoginLockout`, um `UPDATE` atômico por falha), backoff dobrando de `AUTH_LOCKOUT_BASE_DURATION` até `AUTH_LOCKOUT_MAX_DURATION`. E-mail inexistente e conta bloqueada não rodam argon2: o mesmo `401` sai após `AUTH_LOGIN_REJECT_DELAY_MS` mais até 10% (o hash falso saiu); tentativas bloqueadas gravam `LoginAuditStatus.LOCKED`.
+- **Decision**: Lockout de login por conta nas colunas `failedLoginCount`, `firstFailedAt` e `lockedUntil` de `auth.users` (`LoginLockout` / `PrismaLoginLockout`, um `UPDATE` atômico por falha), backoff dobrando de `AUTH_LOCKOUT_BASE_DURATION` até `AUTH_LOCKOUT_MAX_DURATION`. E-mail inexistente e conta bloqueada não rodam argon2: o mesmo `401` sai após `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA do tempo dos argon2 reais)` mais até 10% (o hash falso saiu; a EMA é por instância, começa num hash de aquecimento no boot e descarta amostras acima de 5x, exceto a 3ª seguida); tentativas bloqueadas gravam `LoginAuditStatus.LOCKED`.
 - **Reason**: O throttler por IP não impede brute force distribuído numa conta. O Postgres é a fonte única (sem depender do Redis) e o lock de linha conta falhas simultâneas; o atraso poupa CPU sob ataque.
-- **Trade-off**: O atraso precisa ser calibrado no hardware de produção (argon2 com `p=4` varia com os núcleos); ponta a ponta sobram ~3,5 ms das consultas do lockout. E-mails inexistentes não são contados. Qualquer um que saiba o e-mail consegue bloquear a conta por até `AUTH_LOCKOUT_MAX_DURATION`. Substitui a primeira versão com o contador no Redis.
+- **Trade-off**: A EMA cobre só o argon2: ponta a ponta sobram ~4–5 ms das consultas do lockout. E-mails inexistentes não são contados. Qualquer um que saiba o e-mail consegue bloquear a conta por até `AUTH_LOCKOUT_MAX_DURATION`. Substitui a primeira versão com o contador no Redis.
 - **Scope**: `src/auth/application/use-cases/login.use-case.ts`, `src/auth/infrastructure/persistence/prisma/`, `src/users/infrastructure/crypto/`, `prisma/schema/auth.prisma`, `src/core/config/env.schema.ts`
 - **Date**: 2027-01-01
 - **Status**: active

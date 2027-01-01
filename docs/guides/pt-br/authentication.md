@@ -168,9 +168,11 @@ Além do throttler por IP, o login conta as falhas de senha por conta em `auth.u
 
 ### Atraso no lugar do hash falso
 
-E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai depois de `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `18`) mais até 10% aleatórios, por `setTimeout`. Senha errada numa conta existente continua verificando o hash real. Nos testes o valor é `0` (`test/.env.e2e`) ou o tempo é simulado com fake timers.
+E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai, por `setTimeout`, depois de `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais até 10% aleatórios. Senha errada numa conta existente continua verificando o hash real.
 
-O padrão vem da medição do `argon2.verify` com os parâmetros atuais (`m=65536,t=3,p=4`), 40 rodadas após aquecimento:
+A EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) é a média móvel exponencial (alpha 0,1), em memória por instância, do tempo de cada `argon2.verify` real: senhas erradas e logins com sucesso, sem hash extra. No boot um único hash de uma senha aleatória dá o valor inicial. Uma amostra acima de 5x a EMA (pausa de GC) é descartada; a 3ª seguida é aceita, para a EMA voltar a subir se o valor inicial foi baixo demais. `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `18`) é só o piso. Nos testes o piso é `0` (`test/.env.e2e`) e o serviço é testado com fake timers e relógio simulado.
+
+O piso padrão vem da medição do `argon2.verify` com os parâmetros atuais (`m=65536,t=3,p=4`), 40 rodadas após aquecimento:
 
 | Ambiente | p50 | p90 | máx. |
 | --- | --- | --- | --- |
@@ -178,7 +180,14 @@ O padrão vem da medição do `argon2.verify` com os parâmetros atuais (`m=6553
 | Apple M5, Docker `node:26-alpine` | 18,4 ms | 19,1 ms | 22,6 ms |
 | Apple M5, Docker `node:26-alpine` com `--cpus=1` | 99,9 ms | 103,6 ms | 106,3 ms |
 
-Com `p=4` o tempo depende do número de núcleos: meça no hardware de produção e ajuste a env. Ponta a ponta (M5, Postgres local, atraso 18, 60 amostras) a senha errada levou p50 26,5 ms e o e-mail inexistente 23,1 ms: as duas consultas do lockout somam ~3,5 ms que o atraso não cobre, e com dezenas de amostras essa diferença ainda separa contas existentes de inexistentes. O throttler por IP e o próprio bloqueio limitam o número de amostras; para fechar a diferença, calibre o atraso pelo tempo ponta a ponta de uma senha errada, não só pelo argon2.
+Ponta a ponta com o atraso adaptativo (M5 com carga de fundo, Postgres local, 200 amostras intercaladas; a EMA no app ficou em ~47 ms):
+
+| Piso | Senha errada p50 / p95 | E-mail inexistente p50 / p95 | Conta bloqueada p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62,7 / 71,1 ms | 57,2 / 63,1 ms | 61,3 / 67,4 ms |
+| 0 ms | 58,1 / 65,4 ms | 53,1 / 57,4 ms | 56,5 / 61,3 ms |
+
+A EMA cobre só o argon2: as consultas do lockout (a checagem do bloqueio e o `UPDATE` da contagem, que o e-mail inexistente não faz) deixam ~4–5 ms de diferença, mensurável com dezenas de amostras. O throttler por IP e o próprio bloqueio limitam o número de amostras por conta.
 
 ## Retenção da Auditoria de Login
 

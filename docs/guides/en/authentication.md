@@ -168,9 +168,11 @@ On top of the IP throttler, login counts wrong passwords per account in `auth.us
 
 ### A delay instead of the dummy hash
 
-An unknown e-mail or a locked account does not run argon2: the answer comes after `AUTH_LOGIN_REJECT_DELAY_MS` (default `18`) plus up to 10% at random, through `setTimeout`. A wrong password on an existing account still verifies the real hash. Tests use `0` (`test/.env.e2e`) or fake timers.
+An unknown e-mail or a locked account does not run argon2: the answer comes, through `setTimeout`, after `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` plus up to 10% at random. A wrong password on an existing account still verifies the real hash.
 
-The default comes from timing `argon2.verify` with the current parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up:
+The EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) is the exponential moving average (alpha 0.1), in memory per instance, of the time of each real `argon2.verify`: wrong passwords and successful logins, with no extra hash. On boot a single hash of a random password gives the first value. A sample over 5x the EMA (a GC pause) is discarded; the 3rd in a row is kept, so the EMA climbs back if the first value was too low. `AUTH_LOGIN_REJECT_DELAY_MS` (default `18`) is only the floor. Tests use a `0` floor (`test/.env.e2e`), and the service is tested with fake timers and a mocked clock.
+
+The default floor comes from timing `argon2.verify` with the current parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up:
 
 | Environment | p50 | p90 | max |
 | --- | --- | --- | --- |
@@ -178,7 +180,14 @@ The default comes from timing `argon2.verify` with the current parameters (`m=65
 | Apple M5, Docker `node:26-alpine` | 18.4 ms | 19.1 ms | 22.6 ms |
 | Apple M5, Docker `node:26-alpine` with `--cpus=1` | 99.9 ms | 103.6 ms | 106.3 ms |
 
-With `p=4` the time depends on the core count: measure on the production hardware and set the variable. End to end (M5, local Postgres, delay 18, 60 samples) a wrong password took p50 26.5 ms and an unknown e-mail 23.1 ms: the two lockout queries add ~3.5 ms the delay does not cover, and with tens of samples that gap still tells existing accounts from unknown ones. The IP throttler and the lock itself limit the samples; to close the gap, calibrate the delay on the end-to-end time of a wrong password, not on argon2 alone.
+End to end with the adaptive delay (M5 with background load, local Postgres, 200 interleaved samples; the EMA in the app settled at ~47 ms):
+
+| Floor | Wrong password p50 / p95 | Unknown e-mail p50 / p95 | Locked account p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62.7 / 71.1 ms | 57.2 / 63.1 ms | 61.3 / 67.4 ms |
+| 0 ms | 58.1 / 65.4 ms | 53.1 / 57.4 ms | 56.5 / 61.3 ms |
+
+The EMA covers argon2 only: the lockout queries (the lock check and the count `UPDATE`, which an unknown e-mail skips) leave a ~4–5 ms gap, measurable with tens of samples. The IP throttler and the lock itself limit the samples per account.
 
 ## Login Audit Retention
 

@@ -23,15 +23,15 @@ O login só é limitado por IP (throttler), então um atacante com vários IPs t
 
 ## Assumptions & Open Questions
 
-Decisões do dono (2026-12-31 e revisão de 2027-01-01, que trocou o Redis pelo Postgres e o hash falso pelo atraso).
+Decisões do dono (2026-12-31 e revisões de 2027-01-01, que trocaram o Redis pelo Postgres, o hash falso pelo atraso e o atraso fixo pelo adaptativo).
 
 | # | Decisão | Escolha | Motivo | Confirmado? |
 | --- | --- | --- | --- | --- |
 | 1 | Limites e backoff | `AUTH_LOCKOUT_MAX_ATTEMPTS=5` falhas em `AUTH_LOCKOUT_WINDOW=15m` (a partir da 1ª falha). Na 5ª, bloqueio de `AUTH_LOCKOUT_BASE_DURATION=1m`, dobrando a cada falha seguinte (1m, 2m, 4m...) até `AUTH_LOCKOUT_MAX_DURATION=15m` | Padrão comum (OWASP); limites por env | s |
 | 2 | Onde fica o contador | Colunas `failedLoginCount`, `firstFailedAt` e `lockedUntil` em `auth.users` (migration separada), um `UPDATE` atômico por falha | Fonte única, sem depender do Redis; o lock de linha ordena falhas simultâneas | s |
 | 3 | Tentativas durante o bloqueio | Mesmo `401` sem argon2, após o atraso; não contam (o `UPDATE` ignora a linha bloqueada) | Não estende o bloqueio e não gasta CPU sob ataque | s |
-| 4 | E-mail inexistente | Sem argon2 (o hash falso saiu): mesmo `401` após `AUTH_LOGIN_REJECT_DELAY_MS` mais até 10% aleatórios | Decisão do dono; tempo parecido com o de uma senha errada | s |
-| 5 | Valor do atraso | Padrão `18` ms: p50 do `argon2.verify` com os parâmetros atuais (m=65536, t=3, p=4) em 4+ núcleos; ~100 ms em 1 vCPU | Medido (veja o guia de autenticação); recalibrar no hardware de produção | s |
+| 4 | E-mail inexistente | Sem argon2 (o hash falso saiu): mesmo `401` após o atraso adaptativo (decisão 5) | Decisão do dono; tempo parecido com o de uma senha errada | s |
+| 5 | Valor do atraso | `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais 0 a 10% aleatórios. A EMA (alpha 0,1, em memória por instância) é do tempo de cada `argon2.verify` real (senha errada e login com sucesso), começando num único hash de aquecimento com senha aleatória no boot; amostra acima de 5x a EMA é descartada, a não ser na 3ª seguida (aí a EMA estava baixa demais e volta a subir). A env vira o piso (padrão `18`, p50 do argon2 em 4+ núcleos) | Acompanha o hardware e a carga sem calibração manual; nenhum hash extra por requisição | s |
 | 6 | Auditoria | `LoginAuditStatus.LOCKED` (migration separada) nas tentativas recusadas por bloqueio, agora com `userId`; a falha que dispara o bloqueio fica `FAILED` e gera log `warn` com `userId` e `lockedUntil` (sem e-mail) | Distingue no audit a tentativa recusada sem expor isso na resposta | s |
 
 **Open questions:** nenhuma. Conflito esperado com a L2 em `prisma/schema/auth.prisma`, resolvido no merge.
@@ -52,8 +52,9 @@ Decisões do dono (2026-12-31 e revisão de 2027-01-01, que trocou o Redis pelo 
 4. **LOCK-04** WHEN um login tem sucesso THEN o sistema SHALL zerar `failedLoginCount`, `firstFailedAt` e `lockedUntil`.
 5. **LOCK-05** WHEN uma tentativa é recusada por bloqueio THEN o sistema SHALL publicar `LoginAttemptedEvent` com status `LOCKED` e o `userId`; WHEN uma falha dispara um bloqueio THEN SHALL logar `warn` com `userId` e `lockedUntil`, sem o e-mail.
 6. **LOCK-06** WHEN falhas da mesma conta chegam ao mesmo tempo THEN todas SHALL ser contadas (sem perda por corrida).
-7. **LOCK-07** WHEN a aplicação sobe THEN os limites SHALL vir de `AUTH_LOCKOUT_MAX_ATTEMPTS` (inteiro ≥ 1), `AUTH_LOCKOUT_WINDOW`, `AUTH_LOCKOUT_BASE_DURATION` e `AUTH_LOCKOUT_MAX_DURATION` (durações), recusando `MAX_DURATION < BASE_DURATION`, e o atraso de `AUTH_LOGIN_REJECT_DELAY_MS` (inteiro ≥ 0, padrão `18`).
-8. **LOCK-08** WHEN o e-mail não existe ou a conta está bloqueada THEN o sistema SHALL esperar (setTimeout) `AUTH_LOGIN_REJECT_DELAY_MS` mais um valor aleatório de 0 a 10% dele e responder o mesmo `401` da senha errada, sem argon2. Senha errada em conta existente continua verificando o hash real.
+7. **LOCK-07** WHEN a aplicação sobe THEN os limites SHALL vir de `AUTH_LOCKOUT_MAX_ATTEMPTS` (inteiro ≥ 1), `AUTH_LOCKOUT_WINDOW`, `AUTH_LOCKOUT_BASE_DURATION` e `AUTH_LOCKOUT_MAX_DURATION` (durações), recusando `MAX_DURATION < BASE_DURATION`, e o piso do atraso de `AUTH_LOGIN_REJECT_DELAY_MS` (inteiro ≥ 0, padrão `18`).
+8. **LOCK-08** WHEN o e-mail não existe ou a conta está bloqueada THEN o sistema SHALL esperar (setTimeout) `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais um valor aleatório de 0 a 10% dele e responder o mesmo `401` da senha errada, sem argon2. Senha errada em conta existente continua verificando o hash real.
+9. **LOCK-09** WHEN um `argon2.verify` real termina (senha errada ou login com sucesso) THEN o sistema SHALL somar o tempo dele à EMA (alpha 0,1); WHEN a amostra passa de 5x a EMA THEN SHALL descartá-la, exceto a partir da 3ª seguida; WHEN a aplicação sobe THEN SHALL iniciar a EMA com um único hash de uma senha aleatória.
 
 **Independent Test**: 5 logins com senha errada; depois o login com a senha certa responde `401` igual ao de senha errada, o audit tem `LOCKED` e `auth.users.lockedUntil` está no futuro.
 
@@ -66,12 +67,13 @@ Decisões do dono (2026-12-31 e revisão de 2027-01-01, que trocou o Redis pelo 
 
 ## Enumeração de contas (residual)
 
-- O atraso imita só o argon2. Senha errada numa conta existente ainda faz duas consultas a mais (checagem do bloqueio e o `UPDATE` da contagem). Medido ponta a ponta (Apple M5, Postgres local, atraso 18 ms, 60 amostras cada): senha errada p50 26,5 ms (p10 24,5, p90 28,7), e-mail inexistente p50 23,1 ms (p10 21,7, p90 24,8). Sobram ~3,5 ms de diferença sistemática: com dezenas de amostras um atacante ainda separa as duas distribuições. Subir o atraso para ~21 ms fecharia essa diferença nessa máquina.
-- Com o padrão calibrado em 4+ núcleos (18 ms) rodando em 1 vCPU (argon2 ~100 ms), uma conta existente responde ~80 ms mais devagar que uma inexistente: enumeração por tempo volta a ser fácil. Por isso o valor tem de ser medido no hardware de produção.
-- O jitter de 0–10% não esconde uma diferença sistemática; ele só evita um tempo constante. Com muitas amostras, um atacante distingue médias que diferem poucos ms; o throttler por IP e o próprio lockout limitam o número de amostras por conta.
+- A EMA cobre só o tempo do argon2. Senha errada numa conta existente ainda faz duas consultas a mais que o e-mail inexistente (checagem do bloqueio e o `UPDATE` da contagem), e a conta bloqueada faz uma (a checagem).
+- Medido ponta a ponta com o atraso adaptativo (Apple M5 com carga de fundo, Postgres local, 200 amostras intercaladas de cada; a EMA dentro do app ficou em ~47 ms, contra 18 ms do argon2 isolado): com piso 18, senha errada p50 62,7 / p95 71,1 ms, e-mail inexistente p50 57,2 / p95 63,1 ms, conta bloqueada p50 61,3 / p95 67,4 ms. Com piso 0: 58,1 / 65,4, 53,1 / 57,4 e 56,5 / 61,3 ms.
+- A diferença que sobra, ~5 ms entre senha errada e e-mail inexistente e ~4 ms entre conta bloqueada e e-mail inexistente, ainda é mensurável com dezenas de amostras. O throttler por IP e o próprio bloqueio limitam o número de amostras por conta. O atraso fixo de 18 ms teria deixado ~35 ms de diferença nessa mesma máquina.
+- O jitter de 0–10% não esconde uma diferença sistemática; ele só evita um tempo constante.
 
 ## Requirement Traceability
 
 | ID | Story | Status |
 | --- | --- | --- |
-| LOCK-01..08 | P1 Lockout | Verified |
+| LOCK-01..09 | P1 Lockout | Verified |
