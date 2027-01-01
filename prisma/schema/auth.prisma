@@ -15,19 +15,24 @@ enum LoginAuditStatus {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  name          String
-  email         String         @unique
-  password      String
-  avatarUrl     String?
-  status        UserStatus     @default(PENDING)
-  roles         Role[]
-  permissions   Permission[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  deletedAt     DateTime?
-  refreshTokens RefreshToken[]
-  sessions      Session[]
+  id               String         @id @default(uuid())
+  name             String
+  email            String         @unique
+  password         String
+  avatarUrl        String?
+  status           UserStatus     @default(PENDING)
+  roles            Role[]
+  permissions      Permission[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+  // Login lockout: failures since firstFailedAt, locked while lockedUntil is
+  // in the future
+  failedLoginCount Int            @default(0)
+  firstFailedAt    DateTime?
+  lockedUntil      DateTime?
+  refreshTokens    RefreshToken[]
+  sessions         Session[]
 
   @@index([deletedAt, createdAt])
   @@map("users")

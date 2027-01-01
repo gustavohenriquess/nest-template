@@ -165,6 +165,23 @@ describe('envSchema', () => {
     },
   );
 
+  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 18 and accept 0', () => {
+    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(18);
+    expect(
+      validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: '0' })
+        .AUTH_LOGIN_REJECT_DELAY_MS,
+    ).toBe(0);
+  });
+
+  it.each(['-1', '1.5', 'abc'])(
+    'should reject AUTH_LOGIN_REJECT_DELAY_MS %p',
+    (value) => {
+      expect(() =>
+        validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: value }),
+      ).toThrow('Invalid environment variables');
+    },
+  );
+
   it('should reject a lockout max duration shorter than the base one', () => {
     expect(() =>
       validate({

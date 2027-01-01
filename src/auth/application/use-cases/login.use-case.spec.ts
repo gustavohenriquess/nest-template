@@ -95,7 +95,7 @@ describe('LoginUseCase', () => {
           provide: LOGIN_LOCKOUT,
           useValue: {
             isLocked: vi.fn().mockResolvedValue(false),
-            registerFailure: vi.fn().mockResolvedValue(0),
+            registerFailure: vi.fn().mockResolvedValue(null),
             reset: vi.fn().mockResolvedValue(undefined),
           },
         },
@@ -146,6 +146,8 @@ describe('LoginUseCase', () => {
           provide: ConfigService,
           useValue: {
             get: vi.fn(),
+            // AUTH_LOGIN_REJECT_DELAY_MS: no wait unless a test sets one
+            getOrThrow: vi.fn().mockReturnValue(0),
           },
         },
         {
@@ -340,10 +342,8 @@ describe('LoginUseCase', () => {
     await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
       UnauthorizedError,
     );
-    expect(passwordHasher.verify).toHaveBeenCalledWith(
-      undefined,
-      loginDto.password,
-    );
+    expect(passwordHasher.verify).not.toHaveBeenCalled();
+    expect(loginLockout.registerFailure).not.toHaveBeenCalled();
     expect(refreshTokenRepository.create).not.toHaveBeenCalled();
     expect(eventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -565,22 +565,24 @@ describe('LoginUseCase', () => {
   });
 
   describe('per-account lockout', () => {
+    const lockedUntil = new Date('2027-01-01T12:01:00.000Z');
     const lastEvent = () =>
       eventPublisher.publish.mock.calls.at(-1)?.[0] as LoginAttemptedEvent;
 
-    it('refuses a locked account like a wrong password, without the database or the hash, and audits LOCKED', async () => {
+    it('refuses a locked account like a wrong password, without the hash, and audits LOCKED', async () => {
+      userReader.findForLogin.mockResolvedValue(mockUser);
       loginLockout.isLocked.mockResolvedValue(true);
 
       await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
         new UnauthorizedError('Incorrect email or password'),
       );
-      expect(loginLockout.isLocked).toHaveBeenCalledWith(loginDto.email);
-      expect(userReader.findForLogin).not.toHaveBeenCalled();
+
+      expect(loginLockout.isLocked).toHaveBeenCalledWith('user-id-1');
       expect(passwordHasher.verify).not.toHaveBeenCalled();
       expect(loginLockout.registerFailure).not.toHaveBeenCalled();
       expect(lastEvent()).toMatchObject({
         status: 'LOCKED',
-        userId: null,
+        userId: 'user-id-1',
         jti: null,
         ipAddress: metadata.ipAddress,
         userAgent: metadata.userAgent,
@@ -595,7 +597,7 @@ describe('LoginUseCase', () => {
         'Incorrect email or password',
       );
 
-      expect(loginLockout.registerFailure).toHaveBeenCalledWith(loginDto.email);
+      expect(loginLockout.registerFailure).toHaveBeenCalledWith('user-id-1');
       expect(logger.warn).not.toHaveBeenCalled();
       expect(lastEvent().status).toBe('FAILED');
       expect(loginLockout.reset).not.toHaveBeenCalled();
@@ -604,30 +606,14 @@ describe('LoginUseCase', () => {
     it('logs the lock a failure started with the user id and no e-mail', async () => {
       userReader.findForLogin.mockResolvedValue(mockUser);
       passwordHasher.verify.mockResolvedValue(false);
-      loginLockout.registerFailure.mockResolvedValue(60_000);
+      loginLockout.registerFailure.mockResolvedValue(lockedUntil);
 
       await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
         UnauthorizedError,
       );
 
       expect(logger.warn).toHaveBeenCalledWith(
-        { userId: 'user-id-1', lockedForMs: 60_000 },
-        'Account locked after repeated login failures',
-      );
-    });
-
-    it('counts and locks an unknown e-mail the same way', async () => {
-      userReader.findForLogin.mockResolvedValue(null);
-      passwordHasher.verify.mockResolvedValue(false);
-      loginLockout.registerFailure.mockResolvedValue(60_000);
-
-      await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
-        'Incorrect email or password',
-      );
-
-      expect(loginLockout.registerFailure).toHaveBeenCalledWith(loginDto.email);
-      expect(logger.warn).toHaveBeenCalledWith(
-        { userId: null, lockedForMs: 60_000 },
+        { userId: 'user-id-1', lockedUntil },
         'Account locked after repeated login failures',
       );
     });
@@ -654,8 +640,59 @@ describe('LoginUseCase', () => {
 
       await useCase.execute(loginDto, metadata);
 
-      expect(loginLockout.reset).toHaveBeenCalledWith(loginDto.email);
+      expect(loginLockout.reset).toHaveBeenCalledWith('user-id-1');
       expect(loginLockout.registerFailure).not.toHaveBeenCalled();
     });
+  });
+
+  describe('delay before refusing an unknown e-mail or a locked account', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      configService.getOrThrow.mockReturnValue(100);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Settles the promise, recording whether it did
+    const track = (promise: Promise<unknown>) => {
+      const state = { settled: false };
+      promise.catch(() => undefined).finally(() => (state.settled = true));
+      return state;
+    };
+
+    it.each([
+      {
+        name: 'an unknown e-mail',
+        arrange: () => userReader.findForLogin.mockResolvedValue(null),
+      },
+      {
+        name: 'a locked account',
+        arrange: () => {
+          userReader.findForLogin.mockResolvedValue(mockUser);
+          loginLockout.isLocked.mockResolvedValue(true);
+        },
+      },
+    ])(
+      'waits AUTH_LOGIN_REJECT_DELAY_MS plus up to 10% for $name',
+      async ({ arrange }) => {
+        arrange();
+        const login = useCase.execute(loginDto, metadata);
+        const state = track(login);
+
+        await vi.advanceTimersByTimeAsync(99);
+        expect(state.settled).toBe(false);
+        // randomInt(11) adds at most 10ms
+        await vi.advanceTimersByTimeAsync(11);
+        await expect(login).rejects.toThrow(
+          new UnauthorizedError('Incorrect email or password'),
+        );
+        expect(configService.getOrThrow).toHaveBeenCalledWith(
+          'AUTH_LOGIN_REJECT_DELAY_MS',
+        );
+        expect(passwordHasher.verify).not.toHaveBeenCalled();
+      },
+    );
   });
 });

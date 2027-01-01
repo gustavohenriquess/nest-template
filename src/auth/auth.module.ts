@@ -20,7 +20,7 @@ import { ACCESS_TOKEN_VERIFIER } from '@/core/auth/interfaces/access-token-verif
 import { ACCESS_TOKEN_CODEC } from '@/auth/application/ports/access-token-codec.port';
 import { JwtAccessTokenCodec } from '@/auth/infrastructure/tokens/jwt-access-token.codec';
 import { LOGIN_LOCKOUT } from '@/auth/application/ports/login-lockout.port';
-import { RedisLoginLockout } from '@/auth/infrastructure/cache/redis-login-lockout';
+import { PrismaLoginLockout } from '@/auth/infrastructure/persistence/prisma/prisma-login-lockout.repository';
 import { AuthCleanupService } from '@/auth/application/services/auth-cleanup.service';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
 import { AuthCleanupScheduler } from '@/auth/infrastructure/schedulers/auth-cleanup.scheduler';
@@ -65,7 +65,7 @@ import {
     { provide: ACCESS_TOKEN_VERIFIER, useClass: JwtAccessTokenVerifier },
     { provide: ACCESS_TOKEN_CODEC, useClass: JwtAccessTokenCodec },
     TokenIssuerService,
-    { provide: LOGIN_LOCKOUT, useClass: RedisLoginLockout },
+    { provide: LOGIN_LOCKOUT, useClass: PrismaLoginLockout },
     LoginUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,

@@ -92,13 +92,17 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
-  // Per-account login lockout (needs Redis, CACHE_ENABLED): after
-  // MAX_ATTEMPTS failures within WINDOW the account is locked for
-  // BASE_DURATION, doubling on each further failure up to MAX_DURATION
+  // Per-account login lockout (columns of auth.users): after MAX_ATTEMPTS
+  // failures within WINDOW the account is locked for BASE_DURATION, doubling
+  // on each further failure up to MAX_DURATION
   AUTH_LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
   AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
   AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
   AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
+  // Wait (plus up to 10%) before refusing an unknown e-mail or a locked
+  // account, in place of argon2. The default is the argon2 verify p50 with
+  // the current parameters on 4+ cores; measure on the production hardware
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),

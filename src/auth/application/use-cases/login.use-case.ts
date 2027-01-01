@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Injectable, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -87,6 +88,15 @@ export class LoginUseCase {
       });
   }
 
+  // AUTH_LOGIN_REJECT_DELAY_MS plus up to 10% more, as argon2 times vary
+  private async rejectAfterDelay(): Promise<never> {
+    const delayMs = this.configService.getOrThrow<number>(
+      'AUTH_LOGIN_REJECT_DELAY_MS',
+    );
+    await sleep(delayMs + randomInt(Math.floor(delayMs / 10) + 1));
+    throw new UnauthorizedError('Incorrect email or password');
+  }
+
   async execute(
     input: LoginInput,
     metadata?: LoginMetadata,
@@ -96,36 +106,34 @@ export class LoginUseCase {
     accessTokenExpiresAt: Date;
     refreshTokenExpiresAt: Date;
   }> {
-    // Same answer as a wrong password, without the database or the hash: a
-    // locked unknown e-mail looks the same, and an attack on a locked
-    // account costs nothing
-    if (await this.loginLockout.isLocked(input.email)) {
-      this.emitAuditEvent('LOCKED', null, null, metadata);
-      throw new UnauthorizedError('Incorrect email or password');
-    }
-
     const user = await this.userReader.findForLogin(input.email);
 
-    // Always run a verification so response time does not reveal unknown emails
+    // Unknown e-mail or locked account: no argon2, the same 401 after a wait
+    // about as long as a real check
+    if (!user) {
+      this.emitAuditEvent('FAILED', null, null, metadata);
+      return this.rejectAfterDelay();
+    }
+    const userId = user.id.toString();
+    if (await this.loginLockout.isLocked(userId)) {
+      this.emitAuditEvent('LOCKED', userId, null, metadata);
+      return this.rejectAfterDelay();
+    }
+
     const isPasswordValid = await this.passwordHasher.verify(
-      user?.password,
+      user.password,
       input.password,
     );
 
-    if (!user || !isPasswordValid) {
-      const lockedForMs = await this.loginLockout.registerFailure(input.email);
-      if (lockedForMs > 0) {
+    if (!isPasswordValid) {
+      const lockedUntil = await this.loginLockout.registerFailure(userId);
+      if (lockedUntil) {
         this.logger.warn(
-          { userId: user?.id.toString() ?? null, lockedForMs },
+          { userId, lockedUntil },
           'Account locked after repeated login failures',
         );
       }
-      this.emitAuditEvent(
-        'FAILED',
-        user?.id.toString() ?? null,
-        null,
-        metadata,
-      );
+      this.emitAuditEvent('FAILED', userId, null, metadata);
       throw new UnauthorizedError('Incorrect email or password');
     }
 
@@ -184,7 +192,7 @@ export class LoginUseCase {
       jti,
     });
 
-    await this.loginLockout.reset(input.email);
+    await this.loginLockout.reset(userId);
     this.emitAuditEvent('SUCCESS', user.id.toString(), jti, metadata);
 
     return {
