@@ -3,6 +3,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { TokenIssuerService } from '@/auth/application/services/token-issuer.service';
+import { LoginRejectDelay } from '@/auth/application/services/login-reject-delay.service';
 import {
   PASSWORD_HASHER,
   type PasswordHasher,
@@ -22,6 +23,10 @@ import {
   type EventPublisher,
 } from '@/core/events/event-publisher.port';
 import { UnauthorizedError, ForbiddenError } from '@/core/errors/domain.error';
+import {
+  LOGIN_LOCKOUT,
+  type LoginLockout,
+} from '@/auth/application/ports/login-lockout.port';
 import {
   AUTH_TOKEN_TTL,
   type AuthTokenTtl,
@@ -57,6 +62,9 @@ export class LoginUseCase {
     private readonly logger: PinoLogger,
     @Inject(AUTH_TOKEN_TTL)
     private readonly tokenTtl: AuthTokenTtl,
+    @Inject(LOGIN_LOCKOUT)
+    private readonly loginLockout: LoginLockout,
+    private readonly rejectDelay: LoginRejectDelay,
   ) {}
 
   private emitAuditEvent(
@@ -81,6 +89,11 @@ export class LoginUseCase {
       });
   }
 
+  private async rejectAfterDelay(): Promise<never> {
+    await this.rejectDelay.wait();
+    throw new UnauthorizedError('Incorrect email or password');
+  }
+
   async execute(
     input: LoginInput,
     metadata?: LoginMetadata,
@@ -92,19 +105,31 @@ export class LoginUseCase {
   }> {
     const user = await this.userReader.findForLogin(input.email);
 
-    // Always run a verification so response time does not reveal unknown emails
-    const isPasswordValid = await this.passwordHasher.verify(
-      user?.password,
-      input.password,
+    // Unknown e-mail or locked account: no argon2, the same 401 after a wait
+    // about as long as a real check
+    if (!user) {
+      this.emitAuditEvent('FAILED', null, null, metadata);
+      return this.rejectAfterDelay();
+    }
+    const userId = user.id.toString();
+    if (await this.loginLockout.isLocked(userId)) {
+      this.emitAuditEvent('LOCKED', userId, null, metadata);
+      return this.rejectAfterDelay();
+    }
+
+    const isPasswordValid = await this.rejectDelay.time(() =>
+      this.passwordHasher.verify(user.password, input.password),
     );
 
-    if (!user || !isPasswordValid) {
-      this.emitAuditEvent(
-        'FAILED',
-        user?.id.toString() ?? null,
-        null,
-        metadata,
-      );
+    if (!isPasswordValid) {
+      const lockedUntil = await this.loginLockout.registerFailure(userId);
+      if (lockedUntil) {
+        this.logger.warn(
+          { userId, lockedUntil },
+          'Account locked after repeated login failures',
+        );
+      }
+      this.emitAuditEvent('FAILED', userId, null, metadata);
       throw new UnauthorizedError('Incorrect email or password');
     }
 
@@ -163,6 +188,7 @@ export class LoginUseCase {
       jti,
     });
 
+    await this.loginLockout.reset(userId);
     this.emitAuditEvent('SUCCESS', user.id.toString(), jti, metadata);
 
     return {
