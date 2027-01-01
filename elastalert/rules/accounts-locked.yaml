@@ -1,5 +1,5 @@
-# ALERT-07: accounts locked by repeated login failures. Depends on PR #240
-# (login lockout), which logs this warn when it locks an account; the LOCKED
+# ALERT-07: accounts locked by repeated login failures. The login lockout
+# (PR #240) logs this warn when it locks an account; the LOCKED
 # audit status itself is in Postgres, out of ElastAlert's reach
 name: Accounts locked
 # The webhook gets the matched document plus the rule name

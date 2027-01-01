@@ -50,7 +50,7 @@ Rules in `elastalert/rules/`, thresholds in the environment (defaults in `docker
 | `accounts-locked` | ≥ N `Account locked after repeated login failures` in 5 min | `ELASTALERT_LOCKED_THRESHOLD` (5) |
 | `p95-latency` | p95 of the SERVER spans of a route over the threshold in 5 min, per route | `ELASTALERT_P95_THRESHOLD_NS` (1 s, in ns) |
 
-- `accounts-locked` depends on PR #240 (login lockout), which logs that `warn` when it locks an account. The `LOCKED` audit status itself lives in Postgres (`auth.login_audits`), out of ElastAlert's reach. Until #240 is merged the rule never fires.
+- `accounts-locked` watches the `warn` the login lockout (PR #240, `login.use-case.ts`) logs when it locks an account. The `LOCKED` audit status itself lives in Postgres (`auth.login_audits`), out of ElastAlert's reach.
 - After an alert a rule stays silent for 15 min (`realert`), except the two "each" rules.
 - Errors before the logger exists (e.g. an env validation failure in `NestFactory.create`) never reach OTLP, so `fatal-error` cannot see them; `app-silent` covers an app that does not come up.
 

@@ -116,7 +116,7 @@ Todas com `timestamp_type: unix_ms` (ver compatibilidade no spec). Limiares vêm
 | R4: erros antes do logger existir não vão ao OTLP | `src/main.ts` | ALERT-05 não vê falha precoce de boot | ALERT-06 (silêncio) cobre |
 | R5: merge do Collector troca listas | overlay | Esquecer um exporter o desligaria | Overlay repete as listas; e2e valida a config final |
 | R6: `container_name` fixos no compose de dev | `docker-compose.yml` | E2E colidiria com o dev | E2E usa arquivo próprio sem `container_name` |
-| R7: ALERT-07 depende do #240 | `login.use-case.ts` no #240 | Não dispara antes do merge | Documentado |
+| R7: ALERT-07 depende do #240 | `login.use-case.ts` no #240 | Não dispara antes do merge | Resolvido: o #240 está na develop e o branch foi rebaseado |
 | R8: `package-lock.json` alterado na worktree antes da feature | worktree | Commit acidental | Fora de todos os commits |
 
 ## Tech Decisions
@@ -127,4 +127,4 @@ Todas com `timestamp_type: unix_ms` (ver compatibilidade no spec). Limiares vêm
 | Versão do ES | 9.5.9 (patch mais recente da 9.5, 2026-12-22) e não 9.6.0 | Testada no smoke; 9.6 ainda no `.0` |
 | ILM por `*-otel@custom` | Policies próprias | Caminho documentado pela Elastic; não edita policies gerenciadas |
 
-Registradas em `.specs/STATE.md`: AD-007 (telemetria no ES pelo Collector contrib, mapping otel, overlay) e AD-008 (alertas pelo ElastAlert 2; nada de recurso pago do Kibana).
+Registradas em `.specs/STATE.md`: AD-011 (telemetria no ES pelo Collector contrib, mapping otel, overlay) e AD-012 (alertas pelo ElastAlert 2; nada de recurso pago do Kibana).

@@ -50,7 +50,7 @@ Regras em `elastalert/rules/`, limiares no ambiente (padrões no `docker-compose
 | `accounts-locked` | ≥ N `Account locked after repeated login failures` em 5 min | `ELASTALERT_LOCKED_THRESHOLD` (5) |
 | `p95-latency` | p95 dos spans SERVER de uma rota acima do limiar em 5 min, por rota | `ELASTALERT_P95_THRESHOLD_NS` (1 s, em ns) |
 
-- `accounts-locked` depende do PR #240 (bloqueio de login), que loga esse `warn` ao bloquear uma conta. O status de auditoria `LOCKED` fica no Postgres (`auth.login_audits`), fora do alcance do ElastAlert. Até o #240 entrar, a regra nunca dispara.
+- `accounts-locked` observa o `warn` que o bloqueio de login (PR #240, `login.use-case.ts`) loga ao bloquear uma conta. O status de auditoria `LOCKED` fica no Postgres (`auth.login_audits`), fora do alcance do ElastAlert.
 - Depois de um alerta a regra fica em silêncio por 15 min (`realert`), exceto as duas regras de "cada".
 - Erros antes de o logger existir (ex.: falha na validação do env em `NestFactory.create`) não chegam ao OTLP, então `fatal-error` não os vê; `app-silent` cobre o app que não sobe.
 

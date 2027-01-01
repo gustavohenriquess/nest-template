@@ -46,7 +46,7 @@
 
 ## Gaps / not covered
 
-- ALERT-01, 02, 05, 06, 07 e 08 não têm disparo verificado no e2e (só carga e execução); ALERT-07 depende do PR #240.
+- ALERT-01, 02, 05, 06, 07 e 08 não têm disparo verificado no e2e (só carga e execução); ALERT-07 observa o log do #240, que já está na develop.
 - Slack e e-mail não foram exercitados (exigem credenciais reais).
 - TLS não foi testado (desligado em dev por decisão D7; está no guia).
 
