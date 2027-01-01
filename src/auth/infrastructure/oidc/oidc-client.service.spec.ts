@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { Mock } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
-import type { PinoLogger } from 'nestjs-pino';
 import * as client from 'openid-client';
 import type * as OpenIdClient from 'openid-client';
 import { type OidcLoginError } from '@/auth/domain/oidc';
 import { OidcClientService } from './oidc-client.service';
 import type { OidcTransaction } from './oidc-transaction.codec';
+import type { PrismaOidcTransactionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-oidc-transaction.repository';
 
 vi.mock('openid-client', async (importOriginal) => ({
   ...(await importOriginal<typeof OpenIdClient>()),
@@ -39,48 +39,18 @@ const reasonOf = async (promise: Promise<unknown>) =>
 
 describe('OidcClientService', () => {
   let service: OidcClientService;
-  const store = { acquireLock: vi.fn(), releaseLock: vi.fn() };
-  const logger = { warn: vi.fn() };
-  const build = (lock?: typeof store) =>
-    new OidcClientService(config, logger as unknown as PinoLogger, lock);
+  const consumed = { consume: vi.fn(), cleanupExpired: vi.fn() };
   const configuration = { serverMetadata: () => ({}) };
 
   beforeEach(() => {
     vi.clearAllMocks();
     discovery.mockResolvedValue(configuration);
     buildAuthorizationUrl.mockReturnValue(new URL('https://idp/authorize'));
-    store.acquireLock.mockResolvedValue('token');
-    service = build(store);
-  });
-
-  describe('onModuleInit', () => {
-    afterEach(() => {
-      delete values.OIDC_GOOGLE_ENABLED;
-      delete values.AUTH_PASSWORD_LOGIN_ENABLED;
-      delete values.CACHE_ENABLED;
-    });
-
-    // Production refuses CACHE_ENABLED=false at boot (env.schema)
-    it('should warn when a social login is on without the cache', () => {
-      values.OIDC_GOOGLE_ENABLED = true;
-
-      service.onModuleInit();
-
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('CACHE_ENABLED=false'),
-      );
-    });
-
-    it.each([
-      ['the cache is on', { OIDC_GOOGLE_ENABLED: true, CACHE_ENABLED: true }],
-      ['only the password login is on', { AUTH_PASSWORD_LOGIN_ENABLED: true }],
-    ])('should not warn when %s', (_case, flags) => {
-      Object.assign(values, flags);
-
-      service.onModuleInit();
-
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
+    consumed.consume.mockResolvedValue(true);
+    service = new OidcClientService(
+      config,
+      consumed as unknown as PrismaOidcTransactionRepository,
+    );
   });
 
   describe('authorize', () => {
@@ -163,13 +133,20 @@ describe('OidcClientService', () => {
         claims: () => ({ sub: 's' }),
       });
 
+      const before = Date.now();
       await service.verify('google', params, transaction);
 
-      expect(store.acquireLock).toHaveBeenCalledWith('oidc:tx:tx-1', 600_000);
+      const [jti, expiresAt] = consumed.consume.mock.calls[0] as [string, Date];
+      expect(jti).toBe('tx-1');
+      expect(expiresAt.getTime()).toBeGreaterThanOrEqual(before + 600_000);
+      expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 600_000);
+      expect(consumed.consume.mock.invocationCallOrder[0]).toBeLessThan(
+        authorizationCodeGrant.mock.invocationCallOrder[0],
+      );
     });
 
     it('should refuse a transaction already consumed (replayed state)', async () => {
-      store.acquireLock.mockResolvedValue(false);
+      consumed.consume.mockResolvedValue(false);
 
       expect(
         await reasonOf(service.verify('google', params, transaction)),
@@ -177,35 +154,13 @@ describe('OidcClientService', () => {
       expect(authorizationCodeGrant).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['the cache is off', () => build(store)],
-      ['there is no store', () => build()],
-    ])(
-      'should go on when %s: the code and PKCE stay single use',
-      async (_case, create) => {
-        store.acquireLock.mockResolvedValue(null);
-        authorizationCodeGrant.mockResolvedValue({
-          claims: () => ({ sub: 's' }),
-        });
+    it('should fail closed when the database does not answer', async () => {
+      consumed.consume.mockRejectedValue(new Error('db down'));
 
-        await expect(
-          create().verify('google', params, transaction),
-        ).resolves.toMatchObject({ subject: 's' });
-      },
-    );
-
-    it('should fail closed when the cache is on but Redis does not answer', async () => {
-      values.CACHE_ENABLED = true;
-      store.acquireLock.mockResolvedValue(null);
-
-      try {
-        expect(
-          await reasonOf(service.verify('google', params, transaction)),
-        ).toBe('provider_unavailable');
-        expect(authorizationCodeGrant).not.toHaveBeenCalled();
-      } finally {
-        delete values.CACHE_ENABLED;
-      }
+      await expect(
+        service.verify('google', params, transaction),
+      ).rejects.toThrow('db down');
+      expect(authorizationCodeGrant).not.toHaveBeenCalled();
     });
 
     it('should exchange the code with the verifier and check state and nonce', async () => {

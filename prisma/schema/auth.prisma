@@ -149,3 +149,14 @@ model ExternalIdentity {
   @@map("external_identities")
   @@schema("auth")
 }
+
+// Social login transactions (the jti of the oidc_tx cookie) already used by a
+// callback, so a replayed state is refused; deleted by AuthCleanupService
+model OidcConsumedTransaction {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("oidc_consumed_transactions")
+  @@schema("auth")
+}

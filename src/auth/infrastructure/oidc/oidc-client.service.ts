@@ -1,12 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  Inject,
-  Injectable,
-  type OnModuleInit,
-  Optional,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import {
   AuthorizationResponseError,
   ClientError,
@@ -29,11 +23,7 @@ import {
   oidcProviderSettings,
 } from '@/auth/infrastructure/oidc/oidc-providers';
 import type { OidcTransaction } from '@/auth/infrastructure/oidc/oidc-transaction.codec';
-import { enabledLoginMethods } from '@/auth/infrastructure/config/login-methods';
-import {
-  DISTRIBUTED_LOCK,
-  type DistributedLock,
-} from '@/core/interfaces/distributed-lock.interface';
+import { PrismaOidcTransactionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-oidc-transaction.repository';
 
 const UNAVAILABLE_CODES = new Set(['OAUTH_TIMEOUT', 'OAUTH_ABORT']);
 
@@ -55,7 +45,7 @@ function toLoginError(error: unknown): OidcLoginError {
 
 /** Authorization code + PKCE + state + nonce against the OIDC providers. */
 @Injectable()
-export class OidcClientService implements OnModuleInit {
+export class OidcClientService {
   // Discovery runs on the first login of each provider, not at boot
   private readonly configurations = new Map<
     OidcProviderKey,
@@ -64,24 +54,8 @@ export class OidcClientService implements OnModuleInit {
 
   constructor(
     private readonly configService: ConfigService,
-    @InjectPinoLogger(OidcClientService.name)
-    private readonly logger: PinoLogger,
-    @Optional()
-    @Inject(DISTRIBUTED_LOCK)
-    private readonly store?: DistributedLock,
+    private readonly consumedTransactions: PrismaOidcTransactionRepository,
   ) {}
-
-  // Production refuses this at boot (env.schema); a local run only warns
-  onModuleInit(): void {
-    const socialLogin = enabledLoginMethods(this.configService).some(
-      (method) => method !== 'password',
-    );
-    if (socialLogin && !this.configService.get<boolean>('CACHE_ENABLED')) {
-      this.logger.warn(
-        'CACHE_ENABLED=false: the social login state is not recorded as used, so only the single-use code and PKCE stop a replayed callback',
-      );
-    }
-  }
 
   async authorize(
     provider: OidcProviderKey,
@@ -139,22 +113,18 @@ export class OidcClientService implements OnModuleInit {
     return settings.identify(tokens.claims()!, params);
   }
 
-  // Single use: SET NX PX in Redis for as long as the transaction lives, so a
-  // replayed state is refused. With the cache on but Redis unreachable the
-  // login fails closed (provider_unavailable) instead of skipping the check.
-  // shortcut: with CACHE_ENABLED=false (refused in production by env.schema)
-  // nothing is recorded, and only the single-use code and the PKCE verifier
-  // stop a replay
+  // Single use: the jti is inserted before the code is exchanged, so a
+  // replayed state is refused. A database failure is thrown: the callback
+  // fails closed, like the rest of the login
   private async consume(transaction: OidcTransaction): Promise<void> {
-    const consumed = await this.store?.acquireLock(
-      `oidc:tx:${transaction.jti}`,
-      this.configService.getOrThrow<number>('OIDC_TRANSACTION_TTL'),
+    const expiresAt = new Date(
+      Date.now() +
+        this.configService.getOrThrow<number>('OIDC_TRANSACTION_TTL'),
     );
-    if (consumed === false) {
+    if (
+      !(await this.consumedTransactions.consume(transaction.jti, expiresAt))
+    ) {
       throw new OidcLoginError('invalid_state');
-    }
-    if (!consumed && this.configService.get<boolean>('CACHE_ENABLED')) {
-      throw new OidcLoginError('provider_unavailable');
     }
   }
 
