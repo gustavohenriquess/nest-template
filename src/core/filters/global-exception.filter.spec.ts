@@ -28,6 +28,7 @@ import {
   UnauthorizedError,
   ForbiddenError,
   DomainError,
+  ServiceUnavailableError,
 } from '@/core/errors/domain.error';
 import { ErrorCode } from '@/core/errors/error-codes';
 
@@ -332,6 +333,22 @@ describe('GlobalExceptionFilter', () => {
       expect.objectContaining({
         error: expect.objectContaining({
           code: ErrorCode.UNAUTHORIZED,
+        }) as unknown,
+      }) as unknown,
+    );
+  });
+
+  it('should map ServiceUnavailableError to 503 with its code', () => {
+    filter.catch(new ServiceUnavailableError('down'), mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.SERVICE_UNAVAILABLE,
+          message: 'down',
         }) as unknown,
       }) as unknown,
     );

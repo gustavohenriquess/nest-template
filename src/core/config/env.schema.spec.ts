@@ -64,6 +64,44 @@ describe('envSchema', () => {
     );
   });
 
+  it('should default the password policy to NIST lengths and the breach check on, failing open', () => {
+    expect(validate(validConfig)).toMatchObject({
+      PASSWORD_MIN_LENGTH: 8,
+      PASSWORD_MAX_LENGTH: 64,
+      PASSWORD_BREACH_CHECK_ENABLED: true,
+      PASSWORD_BREACH_CHECK_FAIL_OPEN: true,
+      PASSWORD_BREACH_CHECK_TIMEOUT_MS: 1500,
+    });
+    expect(
+      validate({
+        ...validConfig,
+        PASSWORD_MIN_LENGTH: '15',
+        PASSWORD_MAX_LENGTH: '128',
+        PASSWORD_BREACH_CHECK_ENABLED: 'false',
+        PASSWORD_BREACH_CHECK_FAIL_OPEN: 'false',
+        PASSWORD_BREACH_CHECK_TIMEOUT_MS: '500',
+      }),
+    ).toMatchObject({
+      PASSWORD_MIN_LENGTH: 15,
+      PASSWORD_MAX_LENGTH: 128,
+      PASSWORD_BREACH_CHECK_ENABLED: false,
+      PASSWORD_BREACH_CHECK_FAIL_OPEN: false,
+      PASSWORD_BREACH_CHECK_TIMEOUT_MS: 500,
+    });
+  });
+
+  it.each([
+    [{ PASSWORD_MIN_LENGTH: '7' }],
+    [{ PASSWORD_MIN_LENGTH: '65' }],
+    [{ PASSWORD_MAX_LENGTH: '1025' }],
+    [{ PASSWORD_MIN_LENGTH: '20', PASSWORD_MAX_LENGTH: '19' }],
+    [{ PASSWORD_BREACH_CHECK_TIMEOUT_MS: '0' }],
+  ])('should reject the password policy env %o', (env) => {
+    expect(() => validate({ ...validConfig, ...env })).toThrow(
+      'Invalid environment variables',
+    );
+  });
+
   it('should coerce LOGIN_AUDIT_RETENTION_DAYS and reject non-positive values', () => {
     expect(
       validate({ ...validConfig, LOGIN_AUDIT_RETENTION_DAYS: '30' })

@@ -9,6 +9,7 @@ import {
 import type { UserRepository } from '@/users/domain/repositories/user.repository';
 import type { PasswordHasher } from '@/users/domain/password-hasher';
 import { type PinoLogger } from 'nestjs-pino';
+import type { PasswordPolicy } from '@/users/application/services/password-policy';
 import { UpdateUserUseCase } from './update-user.use-case';
 import type { EventPublisher } from '@/core/events/event-publisher.port';
 import { UserCredentialsChangedEvent } from '@/users/domain/events/user-credentials-changed.event';
@@ -38,6 +39,7 @@ describe('UpdateUserUseCase', () => {
   let userRepository: Mocked<UserRepository>;
   let passwordHasher: Mocked<PasswordHasher>;
   let eventPublisher: Mocked<EventPublisher>;
+  let passwordPolicy: Mocked<Pick<PasswordPolicy, 'assertAcceptable'>>;
   let logger: Mocked<Pick<PinoLogger, 'info' | 'error'>>;
 
   beforeEach(() => {
@@ -60,13 +62,65 @@ describe('UpdateUserUseCase', () => {
       error: vi.fn(),
     };
     eventPublisher = { publish: vi.fn().mockResolvedValue(undefined) };
+    passwordPolicy = { assertAcceptable: vi.fn().mockResolvedValue(undefined) };
     useCase = new UpdateUserUseCase(
       userRepository,
       passwordHasher,
       eventPublisher,
+      passwordPolicy as unknown as PasswordPolicy,
       logger as unknown as PinoLogger,
     );
   });
+
+  it('should send an empty password to the policy instead of ignoring it', async () => {
+    userRepository.findById.mockResolvedValue(testUser({ id: '1' }));
+    passwordPolicy.assertAcceptable.mockRejectedValue(
+      new BusinessRuleError('Password must be at least 8 characters'),
+    );
+
+    await expect(useCase.execute('1', { password: '' })).rejects.toThrow(
+      BusinessRuleError,
+    );
+    expect(passwordPolicy.assertAcceptable).toHaveBeenCalledWith(
+      '',
+      expect.anything(),
+    );
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'the stored email and name',
+      {},
+      { email: 'old@test.com', name: 'Old Name' },
+    ],
+    [
+      'the new email and name of the same update',
+      { email: 'New@Test.com', name: 'New Name' },
+      { email: 'new@test.com', name: 'New Name' },
+    ],
+  ])(
+    'should check a new password against %s, before hashing',
+    async (_label, changes, context) => {
+      userRepository.findById.mockResolvedValue(
+        testUser({ id: '1', email: 'old@test.com', name: 'Old Name' }),
+      );
+      userRepository.existsByEmail.mockResolvedValue(false);
+      passwordPolicy.assertAcceptable.mockRejectedValue(
+        new BusinessRuleError('Password must not match your email or name'),
+      );
+
+      await expect(
+        useCase.execute('1', { ...changes, password: 'p' }),
+      ).rejects.toThrow(BusinessRuleError);
+      expect(passwordPolicy.assertAcceptable).toHaveBeenCalledWith(
+        'p',
+        context,
+      );
+      expect(passwordHasher.hash).not.toHaveBeenCalled();
+      expect(userRepository.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('should throw NotFoundError if user not found', async () => {
     userRepository.findById.mockResolvedValue(null);

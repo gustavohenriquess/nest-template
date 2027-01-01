@@ -133,6 +133,27 @@ Com `NODE_ENV` ausente, o erro também avisa; use `NODE_ENV=development` para ro
 
 `npx prisma db seed` cria `admin@admin.com` com `SEED_ADMIN_PASSWORD` (padrão `admin123`, para desenvolvimento local). Com `NODE_ENV=production` ele para antes de conectar, a menos que `SEED_ADMIN_PASSWORD` tenha outro valor. Um seed rodado em outro lugar (laptop, CI) ainda cria o admin com `admin123`, e rodar o seed de novo nunca troca uma senha existente; por isso, ao subir em produção, o `DefaultAdminPasswordCheck` (`src/users/application/services`) verifica com argon2 se o `admin@admin.com` ativo, ou qualquer outro usuário ativo com o papel `ADMIN` (o admin do seed renomeado, por exemplo), aceita `admin123` e, se algum aceitar, recusa subir. Troque essa senha ou desative o usuário.
 
+## Política de Senha
+
+Toda definição de senha passa pela mesma `PasswordPolicy` (`src/users/application/services/password-policy.ts`): criação de usuário (`POST /api/v1/users`), troca de senha (`PATCH /api/v1/users/:id` com `password`) e qualquer fluxo novo que defina senha (o reset injeta a `PasswordPolicy`, exportada pelo `UsersModule`, e chama `assertAcceptable(senha, { email, name })` antes do hash). As regras seguem o NIST SP 800-63B:
+
+- tamanho entre `PASSWORD_MIN_LENGTH` (padrão `8`; o NIST rev. 4 pede `15` quando a senha é o único fator, ajuste se for o caso) e `PASSWORD_MAX_LENGTH` (padrão `64`), contado em code points Unicode (um emoji vale 1);
+- sem regra de composição (maiúscula, dígito, símbolo); espaços valem;
+- não pode ser igual, sem diferenciar maiúsculas e ignorando espaços nas pontas, ao e-mail, à parte antes do `@` ou ao nome; na troca vale o nome/e-mail que o usuário terá depois do `PATCH`;
+- não pode aparecer no Have I Been Pwned (Pwned Passwords).
+
+A consulta ao HIBP usa k-anonymity: o SHA-1 da senha é calculado localmente, só os 5 primeiros caracteres hex vão para `https://api.pwnedpasswords.com/range/{prefixo}` (com `Add-Padding: true`) e o sufixo é comparado na aplicação. As regras locais rodam antes, então senha curta ou igual ao e-mail nunca gera chamada.
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `PASSWORD_MIN_LENGTH` | `8` | 8 a 64 |
+| `PASSWORD_MAX_LENGTH` | `64` | até 1024; não pode ser menor que o mínimo |
+| `PASSWORD_BREACH_CHECK_ENABLED` | `true` | `false` não faz nenhuma chamada de rede |
+| `PASSWORD_BREACH_CHECK_TIMEOUT_MS` | `1500` | prazo da chamada ao HIBP |
+| `PASSWORD_BREACH_CHECK_FAIL_OPEN` | `true` | HIBP fora, lento ou com resposta não-2xx: `true` aceita a senha e loga `warn` (sem senha, hash nem prefixo); `false` responde `503` |
+
+Erros: `400` com `APP-300` e uma mensagem por regra (`Password must be at least 8 characters`, `Password must be at most 64 characters`, `Password must not match your email or name`, `This password has appeared in a data breach; choose a different one`; a contagem de vazamentos nunca é revelada). Com fail-closed, `503` `APP-004` (`Password breach check unavailable; try again later`). A política vale só quando uma senha é definida: senhas antigas continuam entrando no login. O seed (`prisma/seed.ts`) valida `SEED_ADMIN_PASSWORD` (ou `admin123`) com a mesma política e as mesmas variáveis `PASSWORD_*`, e falha com `Refusing to seed admin@admin.com: <motivo>` se ela for recusada; com o HIBP ligado (padrão quando a variável não existe), `admin123` é recusada por estar vazada, por isso o `.env.example` desliga a checagem. `PATCH` com `password` vazio recebe `400`. Os testes nunca chamam o HIBP real (`test/.env.e2e` e `vitest.setup.ts` desligam a checagem; `test/password-policy.e2e-spec.ts` substitui o `fetch`).
+
 ## Revogação de Sessões ao Trocar Credenciais
 
 Trocar a senha de um usuário ou tirá-lo de `ACTIVE` (`PATCH /api/v1/users/:id` com `password`, ou `status` `INACTIVE`/`PENDING`) encerra todas as sessões que ele tinha: o `UpdateUserUseCase` publica `users.user.credentials-changed` depois do update, e o `UserCredentialsChangedListener` do Auth roda o `LogoutAllUseCase` (blacklist do `jti` atual e do `sid` de cada sessão, revogação dos refresh tokens e das sessões). Os access e refresh tokens antigos recebem `401` na hora. Se a revogação falhar, a requisição também falha, e o mesmo `PATCH` pode ser repetido. Excluir o usuário faz o mesmo via `users.user.deleted`. Reapresentar um refresh token de uma sessão revogada (logout, troca de senha, desativação, evicção) recebe `401` sem a cascata da detecção de reuso, então quem guarda um token antigo não consegue deslogar o usuário das sessões abertas depois; um token rotacionado reusado com a sessão ainda ativa continua revogando todas as sessões do usuário.
