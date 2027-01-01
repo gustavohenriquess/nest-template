@@ -105,6 +105,19 @@ for signal in logs traces metrics; do
   pass "$signal-generic.otel-default uses ILM nest-$signal"
 done
 
+# APM-01: the span went through the EDOT gateway, which enriches it for the
+# Kibana APM UI and aggregates it into the service metrics
+apm=""
+for _ in $(seq 1 60); do
+  apm=$(es "$ES/traces-*/_search?q=trace_id:5b8efff798038103d269b633813fc60c" 2>/dev/null \
+    | grep -o '"processor.event":"transaction"' | head -1 || true)
+  [ -n "$apm" ] && es "$ES/_data_stream/metrics-service_summary.1m.otel-default" >/dev/null 2>&1 && break
+  apm=""
+  sleep 3
+done
+[ -n "$apm" ] || fail "span not enriched by the EDOT gateway or no metrics-service_summary"
+pass "EDOT gateway: transaction fields and metrics-service_summary.1m.otel-default"
+
 # ERR-01: attributes.errorCode stays a keyword and APP-004 is searchable
 app004=0
 for _ in $(seq 1 20); do
@@ -159,9 +172,11 @@ for view in nest-logs nest-traces nest-metrics; do
 done
 kb "/api/saved_objects/dashboard/nest-overview" | grep -q '"title":"nest-template overview"' \
   || fail "dashboard missing"
+kb "/api/saved_objects/apm-custom-dashboards/nest-apm-node-runtime" | grep -q '"dashboardSavedObjectId":"nest-node-runtime"' \
+  || fail "Node runtime dashboard not linked in APM"
 searches=$(kb "/api/saved_objects/_find?type=search&per_page=100" | grep -o '"id":"nest-search-[a-z0-9-]*"' | sort -u | wc -l)
 [ "$searches" -eq 5 ] || fail "expected 5 saved searches, found $searches"
-pass "Kibana: 3 data views, 5 saved searches and the overview dashboard"
+pass "Kibana: 3 data views, 5 saved searches, the overview and the Node runtime (linked in APM) dashboards"
 
 # ES-04: with Elasticsearch down the Collector still takes data (the ES
 # exporter queues and retries on its own)

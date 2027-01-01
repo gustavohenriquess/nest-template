@@ -45,11 +45,15 @@ exporters:
     sending_queue:
       sizer: items
       queue_size: 20000
+  # Traces go through the EDOT gateway (edot-gateway.yml), which adds what the
+  # Kibana APM UI needs and writes them to Elasticsearch
+  otlp_http/edot:
+    endpoint: ${env:OTEL_EDOT_ENDPOINT:-http://edot-collector:4318}
 
 service:
   pipelines:
     traces:
-      exporters: [ otlp, elasticsearch ]
+      exporters: [ otlp, otlp_http/edot ]
     metrics:
       exporters: [ prometheus, elasticsearch ]
     logs:

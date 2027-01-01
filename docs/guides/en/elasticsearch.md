@@ -4,10 +4,10 @@ An optional stack, next to Loki, Jaeger and Prometheus (which keep working as th
 
 ## How it works
 
-- The app changes nothing: it keeps sending OTLP to the `otel-collector`. An **overlay** (`otel-collector/overlays/elasticsearch.yml`) adds the contrib `elasticsearch` exporter, in the OTel-native schema (`mapping.allowed_modes: [otel]`), to the three pipelines. Without it the Collector runs `otel-collector-config.yml` alone, exactly as before.
-- Data streams: `logs-generic.otel-default`, `traces-generic.otel-default` and `metrics-generic.otel-default` (Elasticsearch's built-in `*-otel@template`).
+- The app changes nothing: it keeps sending OTLP to the `otel-collector`. An **overlay** (`otel-collector/overlays/elasticsearch.yml`) adds the contrib `elasticsearch` exporter, in the OTel-native schema (`mapping.allowed_modes: [otel]`), to the logs and metrics pipelines, and sends the traces to the **EDOT Collector** (`edot-collector`, Elastic's distribution, Elastic License 2.0, free on Basic; `otel-collector/edot-gateway.yml`). EDOT runs the `elasticapm` processor and connector the Kibana APM UI needs (the contrib image has neither, and EDOT lacks the `prometheus` exporter and `datadog` connector of the base config, so neither image replaces the other) and reads the container metrics from the Docker socket (`docker_stats`, read-only mount, no host metrics). Without the overlay the Collector runs `otel-collector-config.yml` alone, exactly as before.
+- Data streams: `logs-generic.otel-default`, `traces-generic.otel-default` and `metrics-generic.otel-default` (Elasticsearch's built-in `*-otel@template`), plus `metrics-service_*.otel-default` and `metrics-transaction.1m.otel-default` (the APM aggregates from EDOT) and `metrics-dockerstatsreceiver.otel-default`.
 - `es-setup` (one-shot, `elasticsearch/setup.sh es`) creates the ILM policies, the users and the `kibana_system` password; `kibana-setup` (`setup.sh kibana`) creates the data views and imports `kibana/saved-objects.ndjson`. Both can run again: every call is a PUT or an overwrite.
-- Versions, pinned by tag and digest in `docker-compose.yml`: Elasticsearch and Kibana **9.5.9**, ElastAlert 2 **2.32.0**, Collector contrib **0.167.0**. They were tested together (see [compatibility](#compatibility)).
+- Versions, pinned by tag and digest in `docker-compose.yml`: Elasticsearch and Kibana **9.5.9**, ElastAlert 2 **2.32.0**, Collector contrib **0.167.0**, EDOT Collector **9.5.9**. They were tested together (see [compatibility](#compatibility)).
 
 ## Running it (dev)
 
@@ -69,6 +69,14 @@ Provisioned by `kibana-setup`:
 - Data views `nest-template logs` (`logs-*`, the default), `nest-template traces` (`traces-*`, span `duration` shown as a duration) and `nest-template metrics` (`metrics-*`).
 - Saved searches: errors, 5xx responses, failed logins (401), auth events (reuse, locks, evictions, logouts) and slow requests (> 1 s).
 - Dashboard **nest-template overview**: logs by level, 4xx and 5xx by status, requests per second, p95 latency over time and per route, failed logins and the auth events and errors tables.
+- Dashboard **nest-template Node runtime**: process CPU and memory, V8 heap, event loop utilization and GC p95, linked to every service in **APM > service > Dashboards** (filtered by the service).
+
+Where to see each thing:
+
+- **Observability > Applications > Service inventory / Traces / Dependencies**: the APM UI, from the EDOT gateway (Postgres and Redis show up as dependencies). In a transaction, the trace sample has **Timeline**, **Metadata** and **Logs**: the Logs tab lists every log of that trace (the logs carry `trace_id` and `span_id`, which the OTel mapping also exposes as `trace.id` and `span.id`). **Open full trace in Discover** opens the same waterfall.
+- **APM > service > Metrics**: Kibana's built-in view for OTel Node (event loop utilization and delay); CPU, memory, heap and GC are in the **Dashboards** tab.
+- **Dashboards > [Metrics Docker] Overview / Container Stats**: CPU, memory, disk I/O and network per container. Kibana installs the `docker_otel` package on its own when the data appears. It covers every container of the local Docker daemon, not only this stack. **Infrastructure inventory** and **Hosts** stay empty: they read host metrics, which are not collected on purpose.
+- Logs of one route: `attributes.http.route` (the template, e.g. `/api/v1/users/:id`) and `attributes.http.request.method` on every log of a request, `attributes.http.response.status_code` on the access log.
 
 Kibana also installs, on its own, the Elastic content packages **PostgreSQL OTel** (7 dashboards) and **Redis OTel** (2 dashboards) as soon as `metrics-postgresqlreceiver.otel-*` and `metrics-redisreceiver.otel-*` appear (the Collector's `postgresql` and `redis` receivers). They query metrics the receivers leave off by default (`postgresql.blks_hit`, `postgresql.blks_read`, `postgresql.database.locks`, `postgresql.tup_*`, `postgresql.deadlocks`, `postgresql.temp*`, `redis.maxmemory`) and the `db.server.query_sample` events (Active Queries); the Elasticsearch overlay turns them on, and the query samples go through the logs pipeline with literals already replaced by `?`. The overlay also turns on `db.server.top_query` (the top-query panels of **Query Performance**), which reads `pg_stat_statements` in the `postgres` database: the `postgres` service preloads the library and `scripts/init-db.sh` creates the extension, but only on a new volume. On an existing volume the Collector logs `failed to get top query` once a minute until you recreate Postgres and create the extension (the data stays):
 
@@ -82,8 +90,8 @@ What works on Basic with this OTel data, and what does not:
 | Feature | Status |
 | --- | --- |
 | Discover, data views, saved searches, dashboards, Lens, ES\|QL | Free, used here |
-| APM UI (services, transactions) | Does not show these services: it relies on the enrichment of Elastic's `elasticapm` processor and connector, which only the EDOT Collector ships, not the contrib one. Use the traces data view, the dashboard or Jaeger |
-| Service map | Paid (Platinum), and it also needs `elasticapm` |
+| APM UI (services, transactions, traces, dependencies, trace logs) | Free, through the EDOT gateway (`elasticapm` processor and connector) |
+| Service map | Paid (Platinum) |
 | SLOs | Paid (the API answers 403 "Platinum license or higher") |
 | Anomaly detection (ML), Watcher | Paid |
 | Alerting connectors (Slack, e-mail, webhook) | Paid; ElastAlert 2 replaces them |
@@ -151,7 +159,7 @@ The dev setup is not a production recipe. For production:
 
 | Component | Replacement in Elasticsearch | What would be lost |
 | --- | --- | --- |
-| Jaeger | `traces-*` in Discover and the dashboard | The trace waterfall and trace comparison; Kibana's APM UI does not fill the gap without EDOT |
+| Jaeger | The APM UI (waterfall, trace samples) and `traces-*` in Discover | Jaeger's trace comparison |
 | Prometheus | `metrics-*` (TSDB) with ES\|QL and Lens | PromQL, the `:8889` scrape and the Grafana dashboards built on Prometheus; metric alerts would move to ElastAlert |
 | Loki | `logs-*` | LogQL and the Grafana log panels; Elasticsearch needs more disk and memory |
 | Grafana | Kibana dashboards | The current panels in `grafana/provisioning` |

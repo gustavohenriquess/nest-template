@@ -110,7 +110,7 @@ Todas com `timestamp_type: unix_ms` (ver compatibilidade no spec). Limiares vêm
 
 | Concern | Location | Impact | Mitigation |
 | --- | --- | --- | --- |
-| R1: APM UI do Kibana não mostra serviços com dados do contrib | Kibana + exporter contrib | Sem a UI de APM | Registrado no spec; dashboard e Discover sobre `traces-*`; EDOT fica como decisão futura |
+| R1: APM UI do Kibana não mostra serviços com dados do contrib | Kibana + exporter contrib | Sem a UI de APM | Resolvido: gateway EDOT (`edot-collector`, `otel-collector/edot-gateway.yml`) só para traces, com o processor e o connector `elasticapm`; também lê `docker_stats` |
 | R2: `req`/`res`/`err` viram `flattened` | mapping otel | ES\|QL e Lens numérico não leem | Painéis HTTP sobre `traces-*`; regras em DSL funcionam |
 | R3: `@timestamp` em epoch ms no `_source` | mapping otel | ElastAlert quebra no parser ISO | `timestamp_type: unix_ms` em todas as regras |
 | R4: erros antes do logger existir não vão ao OTLP | `src/main.ts` | ALERT-05 não vê falha precoce de boot | ALERT-06 (silêncio) cobre |

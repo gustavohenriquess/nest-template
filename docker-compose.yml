@@ -188,6 +188,30 @@ services:
           cpus: '0.10'
           memory: 64M
 
+  # Traces from otel-collector to Elasticsearch, with what the Kibana APM UI
+  # needs (otel-collector/edot-gateway.yml). Only with the observability profile
+  edot-collector:
+    image: docker.elastic.co/elastic-agent/elastic-otel-collector:9.5.9@sha256:97984b929987d08c5d55d71ccf494c1faefecdace2592eb9e658150e5a329b98
+    container_name: nest-template-edot-collector
+    profiles: [ "observability" ]
+    command: [ "--config=/etc/edot/gateway.yml" ]
+    environment:
+      - OTEL_ES_ENDPOINT=${OTEL_ES_ENDPOINT:-http://elasticsearch:9200}
+      - OTEL_ES_PASSWORD=${OTEL_ES_PASSWORD:-}
+    volumes:
+      - ./otel-collector/edot-gateway.yml:/etc/edot/gateway.yml:ro
+      # docker_stats: container metrics (the image user is in group 0)
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      # The ES exporter reads the Elasticsearch version only at start
+      es-setup:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 256M
+
   loki:
     image: grafana/loki:3.7
     container_name: loki

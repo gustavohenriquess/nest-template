@@ -1,0 +1,54 @@
+# EDOT Collector (Elastic's distribution, Elastic License 2.0, free on Basic)
+# for traces only, with the observability profile. Based on its
+# otel_samples/gateway.yml. The Kibana APM UI (services, traces, dependencies)
+# needs what the contrib Collector lacks: the elasticapm processor enriches
+# the spans, and the elasticapm connector aggregates them into
+# metrics-service_*.otel-* data streams. Logs and metrics stay on the contrib
+# Collector (overlays/elasticsearch.yml), which sends the traces here. It
+# also reads the CPU, memory, disk and network of the containers from the
+# Docker socket (no host metrics)
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+
+connectors:
+  elasticapm: {}
+
+processors:
+  elasticapm: {}
+
+exporters:
+  elasticsearch:
+    endpoint: ${env:OTEL_ES_ENDPOINT}
+    user: otel_writer
+    password: ${env:OTEL_ES_PASSWORD}
+    mapping:
+      allowed_modes: [ otel ]
+    # Same reason as in overlays/elasticsearch.yml: the default queue of 10
+    # requests blocks the OTLP receiver under load
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [ health_check ]
+  pipelines:
+    traces:
+      receivers: [ otlp ]
+      processors: [ elasticapm ]
+      exporters: [ elasticapm, elasticsearch ]
+    metrics/containers:
+      receivers: [ docker_stats ]
+      exporters: [ elasticsearch ]
+    metrics/aggregated-otel-metrics:
+      receivers: [ elasticapm ]
+      exporters: [ elasticsearch ]

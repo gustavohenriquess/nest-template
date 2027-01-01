@@ -19,7 +19,6 @@ O app já exporta logs, traces e métricas por OTLP (pino + OpenTelemetry SDK) p
 | --- | --- |
 | Elastic Cloud, licença Platinum/Enterprise, trial | Só Basic self-hosted |
 | Conectores de alerta do Kibana, SLOs, service map, anomaly detection (ML), Watcher | Pagos no Basic (ver "Kibana no Basic") |
-| APM UI de serviços do Kibana | Não renderiza dados OTel do exporter contrib (ver "Kibana no Basic"); exige o EDOT Collector, fora de D1 |
 | Remover Jaeger, Prometheus ou Loki | Continuam como estão; ver "O que daria para aposentar" |
 | Teams e Discord | D3 |
 | Cluster multi-nó, snapshots | Dev usa nó único; produção fica no guia |
@@ -54,7 +53,7 @@ Projeto compose descartável (`essmoke-*`, portas 19201/15602/14318), com o app 
 | Regras `any`, `frequency` com `query_key` em campo `flattened`, `metric_aggregation` percentil 95 em `traces-*` | Casaram com dados reais (`elastalert-test-rule`) |
 | `otel_writer` | Escreve em `logs-*`/`traces-*`/`metrics-*`; busca negada (403) |
 | `elastalert` | Lê os três; escrita em `logs-*` negada (403) |
-| Kibana APM UI (serviços) | Lista vazia com dados do exporter contrib: faltam os enriquecimentos do processor `elasticapm`, que só existe no EDOT |
+| Kibana APM UI (serviços) | Lista vazia com dados do exporter contrib: faltam os enriquecimentos do processor `elasticapm`, que só existe no EDOT. Resolvido depois com o gateway EDOT só para traces (AD-011) |
 | SLOs | API responde 403 "Platinum license or higher" |
 | `_xpack` no Basic | `esql`, `ilm`, `transform`, `security` disponíveis; `ml`, `watcher`, `graph`, `ccr` indisponíveis |
 
@@ -68,8 +67,8 @@ Campos reais (mapping otel): `attributes.req`, `attributes.res` e `attributes.er
 | Dashboards + Lens | Sim | Dashboard de visão geral provisionado |
 | ES\|QL (Discover e API) | Sim | Exemplos no guia |
 | Logs Explorer / Discover de logs | Sim | Data view `logs-*` |
-| APM UI (serviços, transações) | Não renderiza (sem `elasticapm`) | Traces pelo Discover e pelo dashboard |
-| Service map | Pago (Platinum) e também depende do `elasticapm` | Não usado |
+| APM UI (serviços, transações, traces, dependências, logs do trace) | Sim, pelo gateway EDOT | Service inventory, Traces, Dependencies |
+| Service map | Pago (Platinum) | Não usado |
 | SLOs | Pago (Platinum, 403 no smoke) | Não usado |
 | Anomaly detection (ML) | Pago | Não usado |
 | Alertas do Kibana com conectores Slack/e-mail/webhook | Pago | Substituído pelo ElastAlert 2 |
@@ -79,7 +78,7 @@ Campos reais (mapping otel): `attributes.req`, `attributes.res` e `attributes.er
 
 | Componente | Substituto no ES | O que se perderia |
 | --- | --- | --- |
-| Jaeger | `traces-*` no Discover e no dashboard | UI de trace em cascata (waterfall) e comparação de traces; a APM UI do Kibana não supre sem EDOT |
+| Jaeger | A APM UI (cascata, trace samples) e `traces-*` no Discover | A comparação de traces do Jaeger |
 | Prometheus | `metrics-*` (TSDB) + ES\|QL/Lens | PromQL, o scrape de `:8889` e os dashboards Grafana que usam Prometheus; alertas por métrica ficariam no ElastAlert |
 | Loki | `logs-*` | LogQL e os painéis Grafana de logs; o ES custa mais disco e memória |
 | Grafana | Dashboards do Kibana | Painéis atuais em `grafana/provisioning` |

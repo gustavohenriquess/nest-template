@@ -85,8 +85,8 @@
 ### AD-011
 - **Decision**: Telemetria (logs, traces e métricas) vai ao Elasticsearch self-hosted pelo OTel Collector contrib já existente, com o exporter `elasticsearch` no schema nativo do OTel (`mapping.allowed_modes: [otel]`), ligado por um overlay de config (`OTEL_COLLECTOR_OVERLAY`) e serviços atrás do profile `observability`. Só a licença Basic (Elastic License 2.0).
 - **Reason**: Nenhuma mudança na exportação do app; sem o overlay o Collector é o de antes; nada pago.
-- **Trade-off**: A APM UI do Kibana não renderiza dados do exporter contrib (faltam os enriquecimentos do `elasticapm`, só no EDOT); os objetos `req`/`res`/`err` do pino viram `flattened`, fora do alcance do ES|QL.
-- **Scope**: `docker-compose.yml`, `otel-collector/`, `elasticsearch/`, `kibana/`
+- **Trade-off**: A APM UI do Kibana não renderiza dados do exporter contrib (faltam os enriquecimentos do `elasticapm`), então os traces passam por um gateway EDOT Collector (Elastic License 2.0, grátis) no mesmo profile, que não substitui o contrib (não tem o exporter `prometheus` nem o connector `datadog`); os objetos `req`/`res`/`err` do pino viram `flattened`, fora do alcance do ES|QL.
+- **Scope**: `docker-compose.yml`, `otel-collector/` (overlay e `edot-gateway.yml`), `elasticsearch/`, `kibana/`
 - **Date**: 2027-01-01
 - **Status**: active
 
