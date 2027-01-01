@@ -29,7 +29,7 @@ describe('DefaultAdminPasswordCheck', () => {
 
   beforeEach(() => {
     userRepository = { findActiveByRoleOrEmail: vi.fn() };
-    passwordHasher = { hash: vi.fn(), verify: vi.fn() };
+    passwordHasher = { hash: vi.fn(), verify: vi.fn(), needsRehash: vi.fn() };
     check = new DefaultAdminPasswordCheck(
       userRepository as unknown as UserRepository,
       passwordHasher,

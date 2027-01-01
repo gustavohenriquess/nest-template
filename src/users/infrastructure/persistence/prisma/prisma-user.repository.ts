@@ -140,6 +140,18 @@ export class PrismaUserRepository implements UserRepository {
     return this.mapToDomain(updated);
   }
 
+  async replacePasswordHash(
+    id: string,
+    currentHash: string,
+    newHash: string,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id, password: currentHash, deletedAt: null },
+      data: { password: newHash },
+    });
+    return count > 0;
+  }
+
   async delete(id: string): Promise<void> {
     await this.prisma.user
       .update({

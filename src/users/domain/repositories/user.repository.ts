@@ -34,5 +34,11 @@ export interface UserRepository {
   /** Includes soft-deleted users: `User.email` is globally unique. */
   existsByEmail(email: string): Promise<boolean>;
   update(id: string, data: UpdateUserData): Promise<User>;
+  /** Only while the stored hash is still `currentHash`; false otherwise. */
+  replacePasswordHash(
+    id: string,
+    currentHash: string,
+    newHash: string,
+  ): Promise<boolean>;
   delete(id: string): Promise<void>;
 }

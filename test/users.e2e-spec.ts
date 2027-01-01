@@ -2,7 +2,7 @@
 import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 
 describe('UsersController (e2e)', () => {
@@ -20,7 +20,7 @@ describe('UsersController (e2e)', () => {
 
     // Create an Admin user to get the token
     const password = 'StrongPassword123!';
-    const hashedPassword = await argon2.hash(password);
+    const hashedPassword = await hashPassword(password);
 
     await prismaService.user.create({
       data: {
@@ -289,7 +289,7 @@ describe('UsersController (e2e)', () => {
       data: {
         name: 'John Doe',
         email: 'john@example.com',
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
       },
     });
@@ -338,7 +338,7 @@ describe('UsersController (e2e)', () => {
       data: {
         name: 'Basic User',
         email: 'basic@example.com',
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
       },
     });

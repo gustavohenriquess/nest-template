@@ -4,7 +4,7 @@ import request from 'supertest';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { hashOpaqueToken } from '@/core/utils/opaque-token.helper';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { ConfigService } from '@nestjs/config';
 import { type INestApplication } from '@nestjs/common';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
@@ -77,7 +77,7 @@ describe('AuthController (e2e)', () => {
   describe('/api/v1/auth/login (POST)', () => {
     it('should return 200, both tokens, cookies, and persist refresh token & login audit', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       // Create an active user
       const createdUser = await prisma.user.create({
@@ -132,7 +132,7 @@ describe('AuthController (e2e)', () => {
 
     it('should return 401 for invalid password', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -164,7 +164,7 @@ describe('AuthController (e2e)', () => {
 
     it('should return 403 for inactive user', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -190,7 +190,7 @@ describe('AuthController (e2e)', () => {
         data: {
           email: 'legacy@localhost',
           name: 'Legacy Email User',
-          password: await argon2.hash(password),
+          password: await hashPassword(password),
           status: 'ACTIVE',
         },
       });
@@ -227,7 +227,7 @@ describe('AuthController (e2e)', () => {
   describe('JWT Blacklist enforcement on protected routes', () => {
     it('should allow access before revocation and return 401 once the JWT jti is blacklisted', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -287,7 +287,7 @@ describe('AuthController (e2e)', () => {
   describe('/api/v1/auth/refresh (POST)', () => {
     it('should rotate refresh token, tolerate reuse inside the reuse interval, and revoke the family outside it', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -375,7 +375,7 @@ describe('AuthController (e2e)', () => {
 
     it('should keep both tabs logged in when they refresh the same token concurrently', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       const user = await prisma.user.create({
         data: {
@@ -440,7 +440,7 @@ describe('AuthController (e2e)', () => {
         data: {
           email: 'refresh-after-logout@example.com',
           name: 'Refresh After Logout User',
-          password: await argon2.hash(password),
+          password: await hashPassword(password),
           status: 'ACTIVE',
         },
       });
@@ -490,7 +490,7 @@ describe('AuthController (e2e)', () => {
 
     it('should blacklist JWT, revoke refresh token, clear cookies, and reject subsequent requests', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -563,7 +563,7 @@ describe('AuthController (e2e)', () => {
 
     it('should handle concurrent logouts with the same token idempotently without 500', async () => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
 
       await prisma.user.create({
         data: {
@@ -620,7 +620,7 @@ describe('AuthController (e2e)', () => {
   describe('Multi-device sessions & management (E2E)', () => {
     const createActiveAdmin = async (email: string) => {
       const password = 'StrongPassword123!';
-      const hashedPassword = await argon2.hash(password);
+      const hashedPassword = await hashPassword(password);
       const user = await prisma.user.create({
         data: {
           email,

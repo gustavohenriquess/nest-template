@@ -7,4 +7,6 @@ export interface PasswordHasher {
    * callers do not reveal through response time that the user does not exist.
    */
   verify(hash: string | null | undefined, password: string): Promise<boolean>;
+  /** The hash was made with other parameters than new hashes use. */
+  needsRehash(hash: string): boolean;
 }

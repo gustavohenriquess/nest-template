@@ -2,6 +2,7 @@
 import type { MockInstance } from 'vitest';
 import request from 'supertest';
 import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -37,7 +38,7 @@ describe('Session revocation on credential change (e2e)', () => {
       data: {
         name: email,
         email,
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
         ...(admin && { roles: { connect: [{ id: adminRoleId }] } }),
       },

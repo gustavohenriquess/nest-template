@@ -12,6 +12,10 @@ import {
   type UserAuthReader,
 } from '@/users/application/ports/user-auth-reader.port';
 import {
+  USER_PASSWORD_REHASHER,
+  type UserPasswordRehasher,
+} from '@/users/application/ports/user-password-rehasher.port';
+import {
   SESSION_REPOSITORY,
   type SessionRepository,
   type LoginAuditStatus,
@@ -57,6 +61,8 @@ export class LoginUseCase {
     private readonly logger: PinoLogger,
     @Inject(AUTH_TOKEN_TTL)
     private readonly tokenTtl: AuthTokenTtl,
+    @Inject(USER_PASSWORD_REHASHER)
+    private readonly passwordRehasher: UserPasswordRehasher,
   ) {}
 
   private emitAuditEvent(
@@ -140,6 +146,18 @@ export class LoginUseCase {
       throw new UnauthorizedError('Incorrect email or password');
     }
     const { session, evictedSessionIds } = created;
+
+    // After the session, whose check compares the hash that was verified.
+    // A failure (e.g. hash queue full) only postpones it to the next login
+    await this.passwordRehasher
+      .rehashIfNeeded(
+        user.id.toString(),
+        user.password as string,
+        input.password,
+      )
+      .catch((error: unknown) => {
+        this.logger.warn({ err: error }, 'Failed to rehash the password');
+      });
 
     if (evictedSessionIds.length > 0) {
       this.logger.info(

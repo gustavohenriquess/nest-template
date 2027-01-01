@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { Pool } from 'pg';
 import { ConfigModule } from '@nestjs/config';
 import { validate } from '@/core/config/env.schema';
@@ -41,7 +41,7 @@ const setAdminPassword = async (password: string) => {
       `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
        VALUES (gen_random_uuid(), 'Administrator', 'admin@admin.com', $1, 'ACTIVE', now())
        ON CONFLICT ("email") DO UPDATE SET "password" = EXCLUDED."password"`,
-      [await argon2.hash(password)],
+      [await hashPassword(password)],
     );
   } finally {
     await pool.end();
@@ -63,7 +63,7 @@ const createRenamedAdmin = async (password: string) => {
       `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
        VALUES (gen_random_uuid(), 'Renamed admin', $1, $2, 'ACTIVE', now())
        RETURNING "id"`,
-      [RENAMED_ADMIN_EMAIL, await argon2.hash(password)],
+      [RENAMED_ADMIN_EMAIL, await hashPassword(password)],
     );
     await pool.query(
       `INSERT INTO "auth"."_RoleToUser" ("A", "B") VALUES ($1, $2)`,

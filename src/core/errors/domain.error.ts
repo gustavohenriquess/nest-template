@@ -43,3 +43,13 @@ export class ForbiddenError extends DomainError {
     super(message, ErrorCode.FORBIDDEN);
   }
 }
+
+/** Overloaded; the client may retry after `retryAfterSeconds` (503). */
+export class ServiceUnavailableError extends DomainError {
+  constructor(
+    message: string,
+    public readonly retryAfterSeconds: number,
+  ) {
+    super(message, ErrorCode.SERVICE_UNAVAILABLE);
+  }
+}

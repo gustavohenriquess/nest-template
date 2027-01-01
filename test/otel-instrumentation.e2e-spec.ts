@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
@@ -90,7 +90,7 @@ describe('OpenTelemetry instrumentation (e2e)', () => {
       data: {
         email,
         name: 'OTel Login',
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
       },
     });

@@ -7,6 +7,8 @@ import {
   DEFAULT_ADMIN_EMAIL,
   DEFAULT_ADMIN_PASSWORD,
 } from '../src/users/domain/default-admin';
+import { argon2EnvSchema } from '../src/core/config/env.schema';
+import { argon2Options } from '../src/users/infrastructure/crypto/argon2-password-hasher';
 
 dotenv.config();
 
@@ -79,7 +81,11 @@ async function main() {
   console.log(`✅ Role seeded: ${adminRole.name}`);
 
   // 3. Create Admin User
-  const adminPassword = await argon2.hash(adminPlainPassword);
+  // The same parameters (and env) as the app, so the first login needs no rehash
+  const adminPassword = await argon2.hash(
+    adminPlainPassword,
+    argon2Options(argon2EnvSchema.parse(process.env)),
+  );
   const adminUser = await prisma.user.upsert({
     where: { email: DEFAULT_ADMIN_EMAIL },
     update: {},

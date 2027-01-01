@@ -10,6 +10,10 @@ import {
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AUTH_TOKEN_TTL } from '@/auth/domain/auth-token-ttl';
 import {
+  USER_PASSWORD_REHASHER,
+  type UserPasswordRehasher,
+} from '@/users/application/ports/user-password-rehasher.port';
+import {
   ACCESS_TOKEN_CODEC,
   type AccessTokenCodec,
 } from '@/auth/application/ports/access-token-codec.port';
@@ -73,6 +77,7 @@ describe('LoginUseCase', () => {
   let configService: Mocked<ConfigService>;
   let eventPublisher: Mocked<EventPublisher>;
   let logger: Mocked<PinoLogger>;
+  let passwordRehasher: Mocked<UserPasswordRehasher>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -95,7 +100,11 @@ describe('LoginUseCase', () => {
         },
         {
           provide: PASSWORD_HASHER,
-          useValue: { hash: vi.fn(), verify: vi.fn() },
+          useValue: { hash: vi.fn(), verify: vi.fn(), needsRehash: vi.fn() },
+        },
+        {
+          provide: USER_PASSWORD_REHASHER,
+          useValue: { rehashIfNeeded: vi.fn().mockResolvedValue(undefined) },
         },
         {
           provide: REFRESH_TOKEN_REPOSITORY,
@@ -162,6 +171,7 @@ describe('LoginUseCase', () => {
     configService = module.get(ConfigService);
     eventPublisher = module.get(EVENT_PUBLISHER);
     logger = module.get(getLoggerToken(LoginUseCase.name));
+    passwordRehasher = module.get(USER_PASSWORD_REHASHER);
 
     configService.get.mockImplementation((key: string) => {
       if (key === 'AUTH_ROLES_CLAIM_PATH') return 'roles';
@@ -548,5 +558,49 @@ describe('LoginUseCase', () => {
       },
       'Evicted oldest active sessions due to AUTH_MAX_ACTIVE_SESSIONS limit',
     );
+  });
+
+  it('should rehash the verified password after the session is created', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+
+    await useCase.execute(loginDto, metadata);
+
+    expect(passwordRehasher.rehashIfNeeded).toHaveBeenCalledWith(
+      'user-id-1',
+      'hashed-password',
+      'password123',
+    );
+    expect(
+      passwordRehasher.rehashIfNeeded.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(
+      sessionRepository.createWithinLimit.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('should log in even when the rehash fails', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(true);
+    jwtService.sign.mockReturnValue('mocked-jwt-token');
+    passwordRehasher.rehashIfNeeded.mockRejectedValueOnce(new Error('busy'));
+
+    await expect(useCase.execute(loginDto, metadata)).resolves.toEqual(
+      expect.objectContaining({ accessToken: 'mocked-jwt-token' }),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      { err: expect.any(Error) },
+      'Failed to rehash the password',
+    );
+  });
+
+  it('should not rehash when the password is wrong', async () => {
+    userReader.findForLogin.mockResolvedValue(mockUser);
+    passwordHasher.verify.mockResolvedValue(false);
+
+    await expect(useCase.execute(loginDto, metadata)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(passwordRehasher.rehashIfNeeded).not.toHaveBeenCalled();
   });
 });

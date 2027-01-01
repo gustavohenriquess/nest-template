@@ -42,10 +42,12 @@ describe('CreateUserUseCase', () => {
       existsByEmail: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      replacePasswordHash: vi.fn(),
     };
     passwordHasher = {
       hash: vi.fn().mockResolvedValue('hashed_password'),
       verify: vi.fn(),
+      needsRehash: vi.fn(),
     };
     useCase = new CreateUserUseCase(userRepository, passwordHasher);
   });

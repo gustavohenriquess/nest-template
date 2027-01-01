@@ -160,6 +160,27 @@ describe('envSchema', () => {
     ).toBe(true);
   });
 
+  it('should default argon2 to the OWASP minimum and leave the limits to the hasher', () => {
+    const env = validate(validConfig);
+    expect(env).toMatchObject({
+      ARGON2_MEMORY_KIB: 19456,
+      ARGON2_TIME_COST: 2,
+      ARGON2_PARALLELISM: 1,
+    });
+    expect(env.ARGON2_MAX_CONCURRENCY).toBeUndefined();
+    expect(env.ARGON2_MAX_QUEUE).toBeUndefined();
+    expect(
+      validate({
+        ...validConfig,
+        ARGON2_MAX_CONCURRENCY: '3',
+        ARGON2_MAX_QUEUE: '0',
+      }),
+    ).toMatchObject({ ARGON2_MAX_CONCURRENCY: 3, ARGON2_MAX_QUEUE: 0 });
+    expect(() =>
+      validate({ ...validConfig, ARGON2_MAX_CONCURRENCY: '0' }),
+    ).toThrow('Invalid environment variables');
+  });
+
   it('should throw error on missing required fields', () => {
     const invalidEnv = {};
     expect(() => validate(invalidEnv)).toThrow('Invalid environment variables');

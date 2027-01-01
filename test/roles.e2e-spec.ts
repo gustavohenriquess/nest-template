@@ -4,7 +4,7 @@ import request from 'supertest';
 import { CacheInterceptor } from '@/core/cache/interceptors/cache.interceptor';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 
 describe('RolesController (e2e)', () => {
@@ -24,7 +24,7 @@ describe('RolesController (e2e)', () => {
     await prismaService.user.deleteMany();
 
     const password = 'StrongPassword123!';
-    const hashedPassword = await argon2.hash(password);
+    const hashedPassword = await hashPassword(password);
 
     await prismaService.user.create({
       data: {

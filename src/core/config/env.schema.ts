@@ -49,7 +49,21 @@ export function runsProductionChecks(nodeEnv: string | undefined): boolean {
   return nodeEnv !== 'development' && nodeEnv !== 'test';
 }
 
+// argon2id cost (OWASP minimum by default) and how many hashes one instance
+// computes at a time. Also read by prisma/seed.ts
+export const argon2EnvSchema = z.object({
+  ARGON2_MEMORY_KIB: z.coerce.number().int().min(8).default(19456),
+  ARGON2_TIME_COST: z.coerce.number().int().min(1).default(2),
+  ARGON2_PARALLELISM: z.coerce.number().int().min(1).default(1),
+  // Unset: the available CPUs, at most UV_THREADPOOL_SIZE - 1
+  ARGON2_MAX_CONCURRENCY: z.coerce.number().int().min(1).optional(),
+  // Unset: 16 x ARGON2_MAX_CONCURRENCY (a wait of about 16 hashes); beyond it
+  // the request gets a 503
+  ARGON2_MAX_QUEUE: z.coerce.number().int().min(0).optional(),
+});
+
 const envObjectSchema = z.object({
+  ...argon2EnvSchema.shape,
   // Unset means development once validated (see runsProductionChecks)
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   PORT: z.coerce.number().default(3000),
