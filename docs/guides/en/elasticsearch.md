@@ -108,6 +108,13 @@ FROM traces-*
 FROM logs-*
 | STATS logs = COUNT(*) BY severity_text, bucket = BUCKET(@timestamp, 5 minutes)
 
+// Warnings and errors of one route; every log of a request carries
+// attributes.http.route (the template) and attributes.http.request.method,
+// and the access log also attributes.http.response.status_code
+FROM logs-*
+| WHERE attributes.http.route == "/api/v1/auth/login" AND severity_text IN ("warn", "error")
+| KEEP @timestamp, attributes.http.request.method, attributes.http.response.status_code, body.text
+
 // Everything one request logged, by correlation id
 FROM logs-*
 | WHERE attributes.correlationId == "<correlation id>"

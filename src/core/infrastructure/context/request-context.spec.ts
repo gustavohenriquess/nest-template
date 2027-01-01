@@ -60,12 +60,14 @@ describe('RequestContext', () => {
     } as unknown as Request;
     const setHeader = vi.fn();
     const res = { setHeader } as unknown as Response;
-    const mixin = (loggerConfig.pinoHttp as { mixin: () => object }).mixin;
+    const mixin = (
+      loggerConfig.pinoHttp as { mixin: (mergeObject: object) => object }
+    ).mixin;
     let logFields: object | undefined;
     let envelopeId: string | undefined;
 
     new CorrelationIdMiddleware().use(req, res, () => {
-      logFields = mixin();
+      logFields = mixin({});
       envelopeId = formatSuccessResponse({}, '/x', {}, undefined).meta
         .correlationId;
     });
