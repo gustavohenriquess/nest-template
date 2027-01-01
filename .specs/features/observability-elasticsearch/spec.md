@@ -1,152 +1,186 @@
 # Observability: Elasticsearch + ElastAlert 2 Specification
 
-**Status**: Draft — aguardando as decisões D1–D9 (ver `design.md`, seção "Decisões em aberto")
+**Status**: Approved (decisões D1–D10 e A1 fechadas pelo dono em 2027-01-01)
 
 ## Problem Statement
 
-O app já exporta logs, traces e métricas por OTLP (pino + OpenTelemetry SDK) para o OTel Collector, que hoje envia logs ao Loki, traces ao Jaeger e métricas ao Prometheus. Não há busca estruturada de logs com alertas ativos: nenhum evento crítico (503 do banco, reuso de refresh token, força bruta no login, crash) chega a alguém. O Kibana no plano Basic gratuito não envia alertas para Slack, e-mail ou webhook (esses conectores são pagos), então o alerta fica a cargo do ElastAlert 2 (Apache 2.0) lendo do Elasticsearch.
+O app já exporta logs, traces e métricas por OTLP (pino + OpenTelemetry SDK) para o OTel Collector, que envia logs ao Loki, traces ao Jaeger e métricas ao Prometheus. Não há alerta ativo: nenhum evento crítico (503 do banco, reuso de refresh token, força bruta, crash, latência alta) chega a alguém. O Kibana no plano Basic gratuito não envia alertas para Slack, e-mail ou webhook (conectores pagos), então o alerta fica com o ElastAlert 2 (Apache 2.0) lendo do Elasticsearch.
 
 ## Goals
 
-- [ ] Logs do app indexados no Elasticsearch self-hosted (Basic, Elastic License 2.0) sem mudar o código de exportação do app, só configuração.
-- [ ] Alertas do ElastAlert 2 para as regras iniciais, entregues nos destinos escolhidos, com e2e automatizado contra um webhook local.
-- [ ] Stack opcional: `docker compose up` sem profile continua igual ao de hoje (mesmos serviços, mesma memória).
+- [ ] Logs, traces e métricas do app no Elasticsearch self-hosted (Basic, Elastic License 2.0), sem mudar a exportação do app, só a config do Collector.
+- [ ] Alertas do ElastAlert 2 para as 8 regras iniciais, com e2e local contra um webhook.
+- [ ] Kibana provisionado sozinho (data views, buscas salvas, dashboard) usando só recursos do Basic.
+- [ ] `docker compose up` sem o profile igual ao de hoje.
 
 ## Out of Scope
 
 | Feature | Reason |
 | --- | --- |
-| Elastic Cloud, licença Platinum/Enterprise, trial | Restrição de licença: só Basic self-hosted |
-| Conectores de alerta do Kibana (Slack, e-mail, webhook) | Pagos no Basic; o ElastAlert 2 cobre |
-| Remover Loki, Jaeger ou Prometheus | O ES entra ao lado; migração é outra decisão |
-| Cluster multi-nó, snapshots, backup | Dev usa nó único; produção fica no guia (D6) |
-| Dashboards e saved searches do Kibana versionados | Fora do MVP; P3 se pedido |
-| Mudar a redação de dados sensíveis | Já feita em `logger.config.ts` antes do OTLP; o ES recebe o que o Loki recebe |
+| Elastic Cloud, licença Platinum/Enterprise, trial | Só Basic self-hosted |
+| Conectores de alerta do Kibana, SLOs, service map, anomaly detection (ML), Watcher | Pagos no Basic (ver "Kibana no Basic") |
+| APM UI de serviços do Kibana | Não renderiza dados OTel do exporter contrib (ver "Kibana no Basic"); exige o EDOT Collector, fora de D1 |
+| Remover Jaeger, Prometheus ou Loki | Continuam como estão; ver "O que daria para aposentar" |
+| Teams e Discord | D3 |
+| Cluster multi-nó, snapshots | Dev usa nó único; produção fica no guia |
 
 ---
 
-## Assumptions & Open Questions
+## Decisões (fechadas)
 
-Padrões propostos. **Nenhum está confirmado**: cada um depende da decisão do dono (D1–D9 no design).
+| # | Decisão | Escolha |
+| --- | --- | --- |
+| D1 | Ingestão | Collector atual (contrib 0.167) + exporter `elasticsearch`, mapping `otel` (`mapping.allowed_modes: [otel]`) |
+| D2 | Sinais | Logs, traces e métricas no ES. Jaeger, Prometheus e Loki seguem como estão |
+| D3 | Destinos | Webhook (`post2`) sempre; Slack e e-mail (SMTP do Resend) ligados por env, desligados sem config |
+| D4 | Regras | ALERT-01..08 abaixo |
+| D5 | Retenção | ILM próprio por sinal: rollover 1 GB ou 1 dia, delete aos 7 dias em dev (`ES_RETENTION_DAYS`); 30 dias no guia de produção |
+| D6 | Ambientes | Profile `observability` + guia em `docs/guides/{en,pt-br}/elasticsearch.md`; ES em `127.0.0.1:9201`, Kibana em `127.0.0.1:5602` |
+| D7 | Segurança | xpack security ligado em dev (senha, sem TLS HTTP); TLS no guia; usuários `otel_writer` e `elastalert` de menor privilégio |
+| D8 | Versões | ES e Kibana 9.5.9, ElastAlert 2 2.32.0, pinados por `tag@sha256` |
+| D9 | TS | `errorCode` no log do `GlobalExceptionFilter`, com teste |
+| D10 | Ativação | Overlay de config do Collector (`OTEL_COLLECTOR_OVERLAY`), definido por `make observability-up` |
+| A1 | E2E | `make test-observability`, local, fora do CI do PR |
 
-| # | Assumption / decision | Chosen default (proposta) | Rationale | Confirmed? |
-| --- | --- | --- | --- | --- |
-| D1 | Ingestão | OTel Collector existente + exporter `elasticsearch` (contrib), `mapping.mode: otel` | Zero mudança no app; o Collector já está no compose; EDOT e APM Server somam um serviço | n |
-| D2 | Sinais no ES | Só logs | Traces seguem no Jaeger, métricas no Prometheus; regras só leem logs; menos disco | n |
-| D3 | Destinos | Webhook genérico (`post2`) sempre + Slack opcional por env; e-mail via SMTP do Resend opcional | Webhook viabiliza o e2e local; Slack é o canal mais comum; Resend já é usado | n |
-| D4 | Regras iniciais | 6 regras (ALERT-01..06 abaixo) | Cobrem os eventos que o código já loga | n |
-| D5 | Retenção | ILM: rollover 1 GB ou 1 dia, delete aos 7 dias (dev); 30 dias sugerido no guia de produção | Dev em laptop; produção decide por custo | n |
-| D6 | Ambientes | Profile `observability` no compose de dev + guia curto de produção em `docs/` | Pedido explícito; o guia evita que o dev vire receita de produção | n |
-| D7 | Segurança | xpack security ligado em dev (senha), TLS HTTP desligado em dev e exigido no guia; usuários dedicados: `otel_writer` (escrita em `logs-*`), `elastalert` (leitura em `logs-*`, escrita só em `elastalert*`) | Um nó único não exige TLS de transporte; o ElastAlert precisa gravar seu próprio status, então "só leitura" estrito não funciona | n |
-| D8 | Versões | Elasticsearch e Kibana da mesma versão 9.x estável, ElastAlert 2 estável; todos `tag@sha256:digest`; Renovate atualiza digest | Sem `:latest`; o repo já usa Renovate | n |
-| D9 | Mudança mínima em TS | Adicionar `errorCode` ao log do `GlobalExceptionFilter` (1 campo) | Sem ele, APP-004 só é detectável por status 503 + texto; com ele a regra é exata. Alternativa: zero TS e regra por status | n |
-| A1 | E2E dos alertas no CI | Script local `make test-observability` (containers descartáveis, portas livres, webhook local); **não** roda no CI do PR | A imagem do ES tem ~1 GB e o boot leva ~1 min; o CI do PR segue o mesmo | n |
+## Compatibilidade verificada (smoke local, 2027-01-01)
 
-**Open questions:** D1–D9 e A1 aguardam o dono. Nada será implementado antes da aprovação.
+Projeto compose descartável (`essmoke-*`, portas 19201/15602/14318), com o app real (`node dist/main`) contra um Postgres e um Redis descartáveis:
+
+| Item | Resultado |
+| --- | --- |
+| ES 9.5.9 + Kibana 9.5.9 | Kibana `available`; licença `basic` ativa |
+| Collector contrib 0.167 → ES 9.5.9 | Logs, traces e métricas indexados em `logs-generic.otel-default`, `traces-generic.otel-default` e `metrics-generic.otel-default` (templates `*-otel@template`). A chave `mapping.mode` não existe mais na 0.167: é `mapping.allowed_modes` |
+| ElastAlert 2 2.32.0 + ES 9.5.9 | Funciona (suporte a ES 9 desde a 2.26.0). **Exige `timestamp_type: unix_ms`** em toda regra: no mapping otel o `@timestamp` do `_source` é epoch em ms (`"1798817883785.891"`), e o parser ISO padrão quebra (`OverflowError`) |
+| Regras `any`, `frequency` com `query_key` em campo `flattened`, `metric_aggregation` percentil 95 em `traces-*` | Casaram com dados reais (`elastalert-test-rule`) |
+| `otel_writer` | Escreve em `logs-*`/`traces-*`/`metrics-*`; busca negada (403) |
+| `elastalert` | Lê os três; escrita em `logs-*` negada (403) |
+| Kibana APM UI (serviços) | Lista vazia com dados do exporter contrib: faltam os enriquecimentos do processor `elasticapm`, que só existe no EDOT |
+| SLOs | API responde 403 "Platinum license or higher" |
+| `_xpack` no Basic | `esql`, `ilm`, `transform`, `security` disponíveis; `ml`, `watcher`, `graph`, `ccr` indisponíveis |
+
+Campos reais (mapping otel): `attributes.req`, `attributes.res` e `attributes.err` dos logs do pino são **`flattened`** (valores keyword; ES|QL não os lê; DSL/ElastAlert lê). Nos traces os atributos HTTP são tipados (`attributes.http.response.status_code` long, `attributes.http.route` keyword, `duration` long em ns). O span de servidor já traz `attributes.app.error.code`.
+
+## Kibana no Basic
+
+| Recurso | No Basic com dados OTel do contrib? | Uso aqui |
+| --- | --- | --- |
+| Discover, data views, buscas salvas | Sim | Provisionados |
+| Dashboards + Lens | Sim | Dashboard de visão geral provisionado |
+| ES\|QL (Discover e API) | Sim | Exemplos no guia |
+| Logs Explorer / Discover de logs | Sim | Data view `logs-*` |
+| APM UI (serviços, transações) | Não renderiza (sem `elasticapm`) | Traces pelo Discover e pelo dashboard |
+| Service map | Pago (Platinum) e também depende do `elasticapm` | Não usado |
+| SLOs | Pago (Platinum, 403 no smoke) | Não usado |
+| Anomaly detection (ML) | Pago | Não usado |
+| Alertas do Kibana com conectores Slack/e-mail/webhook | Pago | Substituído pelo ElastAlert 2 |
+| Watcher | Pago | Não usado |
+
+## O que daria para aposentar (não removido)
+
+| Componente | Substituto no ES | O que se perderia |
+| --- | --- | --- |
+| Jaeger | `traces-*` no Discover e no dashboard | UI de trace em cascata (waterfall) e comparação de traces; a APM UI do Kibana não supre sem EDOT |
+| Prometheus | `metrics-*` (TSDB) + ES\|QL/Lens | PromQL, o scrape de `:8889` e os dashboards Grafana que usam Prometheus; alertas por métrica ficariam no ElastAlert |
+| Loki | `logs-*` | LogQL e os painéis Grafana de logs; o ES custa mais disco e memória |
+| Grafana | Dashboards do Kibana | Painéis atuais em `grafana/provisioning` |
 
 ---
 
 ## User Stories
 
-### P1: Logs no Elasticsearch ⭐ MVP
+### P1: Telemetria no Elasticsearch ⭐ MVP
 
-**User Story**: Como dev/ops, quero os logs do app no Elasticsearch, consultáveis no Kibana, para investigar incidentes por `trace_id`, `correlationId`, status e rota.
-
-**Acceptance Criteria** (EARS):
-
-1. **ES-01** WHEN o stack sobe com `--profile observability` THEN o sistema SHALL iniciar Elasticsearch, Kibana, um job de setup e o ElastAlert 2, e o ES SHALL responder `green` ou `yellow` em `/_cluster/health` em até 120 s.
-2. **ES-02** WHEN o app emite um log OTLP com `OTEL_ENABLED=true` THEN o Collector SHALL indexá-lo em um data stream `logs-*` em até 30 s, preservando `service.name`, `severity_text`, `trace_id`, `span_id` e os atributos do pino (`correlationId`, `req.method`, `req.url`, `res.statusCode`, `err.*`).
-3. **ES-03** WHEN o stack sobe **sem** o profile THEN o sistema SHALL iniciar exatamente os serviços de hoje e o Collector SHALL continuar exportando para o Loki sem erros de exporter relativos ao ES.
-4. **ES-04** WHEN o Elasticsearch está fora do ar com o profile ligado THEN o Collector SHALL continuar entregando ao Loki (o exporter do ES falha isolado, com retry e fila limitada) e o app SHALL não ser afetado.
-5. **ES-05** WHEN um campo já redigido pelo pino (`authorization`, `cookie`, `password`, `email`, tokens) chega ao ES THEN ele SHALL conter `[REDACTED]`, nunca o valor.
-
-**Independent Test**: subir o profile, fazer `GET /health`, `POST /auth/login` inválido e buscar os documentos em `logs-*` pelo `correlationId` retornado.
-
----
+1. **ES-01** WHEN o stack sobe com `--profile observability` THEN o sistema SHALL iniciar Elasticsearch, Kibana, os jobs `es-setup` e `kibana-setup` e o ElastAlert 2, e o ES SHALL responder `green` ou `yellow` em `/_cluster/health` em até 120 s.
+2. **ES-02** WHEN o app emite log, span ou métrica OTLP e o overlay está ligado THEN o Collector SHALL indexá-los em `logs-*.otel-*`, `traces-*.otel-*` e `metrics-*.otel-*` em até 30 s, preservando `resource.attributes.service.name`, `trace_id`, `span_id` e os atributos do pino.
+3. **ES-03** WHEN o stack sobe sem o overlay THEN o Collector SHALL ter exatamente os pipelines e exporters de hoje.
+4. **ES-04** WHEN o ES está fora do ar com o overlay ligado THEN o receiver OTLP do Collector SHALL continuar aceitando dados (HTTP 200) e os demais exporters SHALL seguir funcionando.
+5. **ES-05** WHEN um campo redigido pelo pino chega ao ES THEN SHALL conter `[REDACTED]`.
 
 ### P1: Segurança e versões ⭐ MVP
 
-1. **SEC-01** WHEN qualquer cliente chama o ES sem credencial THEN o ES SHALL responder 401.
-2. **SEC-02** WHEN o Collector indexa THEN SHALL usar o usuário `otel_writer`, cujo papel SHALL permitir só `create_doc`/`auto_configure` em `logs-*`.
-3. **SEC-03** WHEN o ElastAlert consulta THEN SHALL usar o usuário `elastalert`, com `read` em `logs-*` e escrita só em `elastalert*`; uma tentativa de escrita em `logs-*` SHALL falhar com 403.
-4. **SEC-04** WHEN o `.env.example` é lido THEN SHALL conter só placeholders para senhas, webhook e SMTP; nenhum segredo real SHALL entrar no repo.
-5. **SEC-05** WHEN o compose é lido THEN toda imagem nova SHALL ser `tag@sha256:<digest>`; nenhuma SHALL usar `:latest`.
-6. **SEC-06** WHEN as portas do host são publicadas THEN SHALL ser em `127.0.0.1` e configuráveis por env (padrões em D6).
-
----
+1. **SEC-01** WHEN um cliente chama o ES sem credencial THEN o ES SHALL responder 401.
+2. **SEC-02** WHEN o Collector indexa THEN SHALL usar `otel_writer`, com só `auto_configure` e `create_doc` em `logs-*`, `traces-*` e `metrics-*` (mais `monitor` no cluster, que o exporter usa para ler a versão); uma busca com ele SHALL falhar com 403.
+3. **SEC-03** WHEN o ElastAlert consulta THEN SHALL usar `elastalert`, com `read` e `view_index_metadata` nos três padrões e `all` só em `elastalert*`; uma escrita em `logs-*` SHALL falhar com 403.
+4. **SEC-04** WHEN o `.env.example` é lido THEN SHALL ter só placeholders para senhas, webhook, Slack e SMTP.
+5. **SEC-05** WHEN o compose é lido THEN toda imagem nova SHALL ser `tag@sha256:<digest>`.
+6. **SEC-06** WHEN as portas são publicadas THEN SHALL ser em `127.0.0.1`, configuráveis por `ES_PORT` e `KIBANA_PORT`.
 
 ### P1: Alertas do ElastAlert 2 ⭐ MVP
 
-Cada regra: janela, limiar e `realert` configuráveis; toda notificação SHALL incluir nome da regra, contagem, janela, `service.name`, ambiente e até 5 `correlationId`/`trace_id` de exemplo.
+Cada regra: limiar e janela com padrão e env para ajustar; `realert` de 15 min (exceto onde dito); a notificação SHALL trazer o nome da regra, a contagem e os campos de contexto listados na regra (`correlationId`, `trace_id`, rota, IP), nunca token, e-mail ou senha.
 
-1. **ALERT-01 (pico de 5xx)** WHEN ≥ 10 logs de acesso com `res.statusCode ≥ 500` ocorrem em 5 min THEN o sistema SHALL notificar uma vez e SHALL silenciar a mesma regra por 15 min.
-2. **ALERT-02 (APP-004, banco indisponível)** WHEN ≥ 3 logs com `errorCode = APP-004` (ou, se D9 = sem TS, `res.statusCode = 503` fora de `/health`) ocorrem em 2 min THEN o sistema SHALL notificar.
-3. **ALERT-03 (força bruta no login)** WHEN ≥ 20 respostas 401 em `POST /auth/login` vêm do mesmo IP em 5 min THEN o sistema SHALL notificar com o IP agregado (`query_key`).
-4. **ALERT-04 (reuso de refresh token)** WHEN o log `Refresh token reuse detected` aparece THEN o sistema SHALL notificar a cada ocorrência (`any`), com `userId` e `revokedSessionCount`, sem token nem jti completo.
-5. **ALERT-05 (falha fatal / boot)** WHEN aparece log `Unhandled rejection` ou `Uncaught exception` (contexto `Process`) THEN o sistema SHALL notificar a cada ocorrência.
-6. **ALERT-06 (silêncio / flatline)** WHEN o `service.name` do app não gera nenhum log em 10 min THEN o sistema SHALL notificar (cobre o app que não subiu ou parou de exportar).
-7. **ALERT-07 (destino indisponível)** WHEN um destino de alerta falha THEN o ElastAlert SHALL registrar o erro em `elastalert_error` e SHALL tentar os demais destinos.
+1. **ALERT-01 (pico de 5xx)** WHEN ≥ `ELASTALERT_5XX_THRESHOLD` (10) logs de acesso com `attributes.res.statusCode` entre 500 e 599 ocorrem em 5 min THEN SHALL notificar.
+2. **ALERT-02 (APP-004)** WHEN ≥ `ELASTALERT_DB_UNAVAILABLE_THRESHOLD` (3) logs com `attributes.errorCode: APP-004` ocorrem em 2 min THEN SHALL notificar.
+3. **ALERT-03 (força bruta por IP)** WHEN ≥ `ELASTALERT_LOGIN_401_THRESHOLD` (20) respostas 401 em `/api/v1/auth/login` vêm do mesmo `attributes.req.remoteAddress` em 5 min THEN SHALL notificar, agrupado por IP.
+4. **ALERT-04 (reuso de refresh token)** WHEN aparece o log `Refresh token reuse detected` THEN SHALL notificar a cada ocorrência (`realert` 0), com `userId` e `revokedSessionCount`.
+5. **ALERT-05 (falha fatal)** WHEN aparece `Unhandled rejection` ou `Uncaught exception` THEN SHALL notificar a cada ocorrência.
+6. **ALERT-06 (silêncio)** WHEN `service.name` do app não gera log em 10 min THEN SHALL notificar.
+7. **ALERT-07 (contas bloqueadas, depende do PR #240)** WHEN ≥ `ELASTALERT_LOCKED_THRESHOLD` (5) logs `Account locked after repeated login failures` ocorrem em 5 min THEN SHALL notificar. O status de auditoria `LOCKED` do #240 fica em `auth.login_audits` (Postgres), que o ElastAlert não lê; o sinal no ES é o log `warn` que o #240 emite ao bloquear uma conta. Sem o #240 a regra não dispara.
+8. **ALERT-08 (p95 de latência por rota)** WHEN o p95 de `duration` dos spans `kind: Server` de uma rota (`attributes.http.route`) passa de `ELASTALERT_P95_THRESHOLD_MS` (1000 ms) numa janela de 5 min THEN SHALL notificar, agrupado por rota.
+9. **ALERT-09 (destinos)** WHEN só o webhook está configurado THEN as regras SHALL usar só ele; WHEN `ELASTALERT_SLACK_WEBHOOK_URL` está definida THEN SHALL somar o Slack; WHEN `ELASTALERT_SMTP_PASSWORD` e `ELASTALERT_EMAIL_TO` estão definidas THEN SHALL somar o e-mail por `smtp.resend.com:465` (SSL).
 
-**Independent Test**: com o webhook local, gerar 20 logins inválidos e um reuso de refresh token e ver as duas notificações chegarem.
+**Independent Test**: `make test-observability` recebe ALERT-03 e ALERT-04 no webhook local.
 
----
+### P1: Kibana provisionado ⭐ MVP
+
+1. **KIB-01** WHEN o `kibana-setup` roda THEN SHALL criar as data views `logs-*`, `traces-*` e `metrics-*` com ids fixos, sendo `logs-*` a padrão.
+2. **KIB-02** WHEN o `kibana-setup` roda THEN SHALL importar as buscas salvas: erros (`severity_text: error`), 5xx, logins 401, eventos de auth (reuso, bloqueio, sessões) e spans lentos.
+3. **KIB-03** WHEN o `kibana-setup` roda THEN SHALL importar o dashboard "nest-template overview" com: erros por nível, 5xx e 4xx ao longo do tempo, RPS, p95 de latência por rota, logins 401 e eventos de auth.
+4. **KIB-04** WHEN o setup roda de novo THEN SHALL sobrescrever os objetos sem duplicar (`overwrite=true`, ids fixos).
 
 ### P2: Retenção (ILM)
 
-1. **ILM-01** WHEN um índice de apoio do data stream passa de 1 GB **ou** 1 dia THEN o ES SHALL fazer rollover.
-2. **ILM-02** WHEN um índice tem mais de 7 dias (valor de D5) THEN o ES SHALL apagá-lo.
-3. **ILM-03** WHEN o setup roda de novo THEN SHALL ser idempotente (PUT de policy, roles e users sem erro).
+1. **ILM-01** WHEN o `es-setup` roda THEN SHALL criar as policies `nest-logs`, `nest-traces` e `nest-metrics` (rollover `max_primary_shard_size` 1 GB ou `max_age` 1 d; delete aos `ES_RETENTION_DAYS`, padrão 7) e apontá-las pelos component templates `logs-otel@custom`, `traces-otel@custom` e `metrics-otel@custom`.
+2. **ILM-02** WHEN um data stream novo é criado THEN o backing index SHALL ter `index.lifecycle.name` da policy do seu sinal.
+3. **ILM-03** WHEN o setup roda de novo THEN SHALL ser idempotente.
 
 ### P2: E2E dos alertas
 
-1. **E2E-01** WHEN `make test-observability` roda THEN SHALL subir um projeto compose descartável (nome único, portas livres), injetar logs OTLP no Collector, esperar as notificações de ALERT-03 e ALERT-04 no webhook local em até 3 min e derrubar só os próprios containers e volumes.
+1. **E2E-01** WHEN `make test-observability` roda THEN SHALL subir um projeto compose descartável (nome único, sem `container_name`, portas livres), validar o Collector com o overlay, injetar logs OTLP, esperar ALERT-03 e ALERT-04 no webhook local em até 3 min, conferir SEC-01..03, ILM-02 e KIB-01..03, e derrubar só os próprios containers e volumes.
 
 ### P3: Guia de produção
 
-1. **DOC-01** WHEN o guia é lido THEN SHALL cobrir TLS, senhas fora do `.env`, tamanho de heap, retenção, número de réplicas e o aviso de licença (Basic, ELv2).
+1. **DOC-01** WHEN o guia é lido THEN SHALL cobrir uso em dev, TLS, senhas fora do `.env`, heap, retenção de 30 dias, réplicas, o aviso de licença, o que é pago no Kibana, exemplos de ES|QL e o que daria para aposentar.
 
 ---
 
 ## Edge Cases
 
-- WHEN o ES reinicia THEN o Collector SHALL reenviar o que está na fila (`sending_queue`) até o limite, e logs além disso SHALL ser descartados com métrica de drop, sem travar o pipeline do Loki.
-- WHEN o ElastAlert sobe antes do ES ficar pronto THEN SHALL esperar o healthcheck do setup (`depends_on: service_completed_successfully`).
-- WHEN o disco do host passa do watermark do ES THEN o ES SHALL bloquear escrita; o guia SHALL documentar isso (dev não trata).
-- WHEN nenhum destino além do webhook está configurado THEN as regras SHALL usar só o webhook (sem falhar no boot).
-
----
+- WHEN o ES reinicia THEN o exporter SHALL reenviar o que está na fila até o limite, sem travar os outros exporters.
+- WHEN o ElastAlert sobe antes do setup terminar THEN SHALL esperar (`service_completed_successfully`).
+- WHEN uma env de limiar não está definida THEN o compose SHALL passar o padrão.
 
 ## Implicit-requirement sweep
 
 | Dimension | Coverage |
 | --- | --- |
-| Input validation & bounds | Limiares e janelas por env com padrão; regras validadas pelo `elastalert-test-rule` no e2e |
-| Failure / partial-failure | ES-04, ALERT-07, edge cases |
-| Idempotency / retry | ILM-03; `realert` evita alertas duplicados |
-| Auth boundaries & rate limits | SEC-01..03; ALERT-03 |
-| Concurrency / ordering | N/A: o ElastAlert consulta por janela de tempo; a ordem de chegada não muda a contagem |
-| Data lifecycle / expiry | ILM-01/02 |
-| Observability | ES-02; logs do próprio Collector e do ElastAlert no stdout |
-| External-dependency failure | ES-04, ALERT-07 |
+| Input validation & bounds | Limiares por env com padrão no compose |
+| Failure / partial-failure | ES-04, edge cases |
+| Idempotency / retry | ILM-03, KIB-04, `realert` |
+| Auth boundaries & rate limits | SEC-01..03; ALERT-03, ALERT-07 |
+| Concurrency / ordering | N/A: o ElastAlert conta por janela de tempo |
+| Data lifecycle / expiry | ILM-01..02 |
+| Observability | É a própria feature |
+| External-dependency failure | ES-04; destinos opcionais (ALERT-09) |
 | State-transition integrity | N/A: sem estado de domínio novo |
-
----
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
+| Requirement ID | Story | Task | Status |
 | --- | --- | --- | --- |
-| ES-01..05 | P1 Logs no ES | Design | Pending |
-| SEC-01..06 | P1 Segurança | Design | Pending |
-| ALERT-01..07 | P1 Alertas | Design | Pending |
-| ILM-01..03 | P2 Retenção | Design | Pending |
-| E2E-01 | P2 E2E | Design | Pending |
-| DOC-01 | P3 Guia | Design | Pending |
+| ERR-01 (D9) | P1 Alertas (ALERT-02) | T2 | Pending |
+| ES-01..05, SEC-01..06, ILM-01..03 | P1/P2 | T3 | Pending |
+| KIB-01..04 | P1 Kibana | T4 | Pending |
+| ALERT-01..09 | P1 Alertas | T5 | Pending |
+| E2E-01 | P2 E2E | T6 | Pending |
+| DOC-01 | P3 Guia | T7 | Pending |
 
-**Coverage:** 23 total, 0 mapped to tasks (aguardando aprovação).
+**ERR-01** WHEN o `GlobalExceptionFilter` loga um erro ou aviso THEN o objeto do log SHALL ter `errorCode` igual ao `code` da resposta (ex.: `APP-004` no 503 do banco).
+
+**Coverage:** 32 requisitos, todos mapeados a tarefas.
 
 ## Success Criteria
 
-- [ ] `make test-observability` verde localmente, recebendo ALERT-03 e ALERT-04 no webhook.
-- [ ] CI do PR verde, com 100% de cobertura mantida.
-- [ ] `docker compose up` sem profile idêntico ao atual.
+- [ ] `make test-observability` verde localmente.
+- [ ] CI do PR verde, 100% de cobertura.
+- [ ] `docker compose config --services` sem profile igual ao de hoje.

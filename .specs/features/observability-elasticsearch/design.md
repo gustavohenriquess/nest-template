@@ -1,25 +1,7 @@
 # Observability: Elasticsearch + ElastAlert 2 Design
 
 **Spec**: `.specs/features/observability-elasticsearch/spec.md`
-**Status**: Draft — aguardando as decisões abaixo
-
----
-
-## Decisões em aberto (o dono decide; cada uma traz uma proposta)
-
-| # | Decisão | Opções | Proposta | Por quê |
-| --- | --- | --- | --- | --- |
-| D1 | Ingestão | (a) Collector atual + exporter `elasticsearch` do contrib; (b) EDOT Collector; (c) APM Server | **(a)** | Só config: o app já manda OTLP ao `otel-collector` 0.167 (contrib, que tem o exporter). EDOT troca a imagem do Collector; APM Server é mais um serviço e um protocolo a manter |
-| D2 | Sinais no ES | só logs; logs + traces; tudo | **Só logs** | Jaeger e Prometheus já cobrem traces e métricas; as regras só leem logs; disco menor. Ligar traces depois é uma linha no pipeline |
-| D3 | Destinos | Slack, e-mail (SMTP do Resend), webhook (`post2`), Teams, Discord | **Webhook sempre + Slack opcional + e-mail opcional** (cada um ligado por env não vazia) | Webhook viabiliza o e2e; Teams/Discord são alerters nativos do ElastAlert 2 e entram depois sem código |
-| D4 | Regras iniciais | ver ALERT-01..06 no spec | **As 6**, com limiares do spec | Todas batem em logs que o código já emite (ver "Fontes dos sinais") |
-| D5 | Retenção/ILM | dias e tamanho | **Dev: rollover 1 GB/1 d, delete 7 d.** Guia de produção sugere 30 d | Laptop de dev; produção decide por custo |
-| D6 | Ambientes e portas | só dev; dev + guia | **Profile `observability` + guia `docs/guides/{en,pt-BR}/elasticsearch.md`**. Portas padrão: ES `127.0.0.1:9201`, Kibana `127.0.0.1:5602` (9200 e 5601 livres hoje, mas evitamos conflito com ES/Kibana locais) | Pedido explícito; guia evita o dev virar receita de produção |
-| D7 | Segurança | xpack on/off em dev; TLS em dev; usuários | **Security on em dev (senha), TLS HTTP off em dev, TLS exigido no guia; usuários `otel_writer` e `elastalert`; `elastic` só no setup** | Nó único não exige TLS de transporte; TLS em dev pede geração de CA e complica o e2e. O ElastAlert grava `elastalert_status*`, então ganha escrita só nesses índices |
-| D8 | Versões | — | **ES e Kibana 9.x estável mais recente (mesma versão), ElastAlert 2 estável mais recente, todos `tag@sha256`** | Confirmo as versões e digests na Fase 2; Renovate já atualiza digest. Risco R1 abaixo |
-| D9 | Código TS | zero TS; 1 campo no filtro | **Adicionar `errorCode` ao log do `GlobalExceptionFilter`** (`global-exception.filter.ts:103-109`) | Hoje o log de erro só tem a mensagem `GET /x 503 - ...`; o código APP-004 não vai ao log. Sem isso, ALERT-02 usa `res.statusCode: 503`, o que também pega 503 de outras origens. Teste unitário mantém 100% |
-| D10 | Como ligar o exporter ES só com o profile | (a) overlay de config do Collector por env; (b) segundo Collector no profile | **(a)**: `otel-collector` passa a rodar `--config=base.yml --config=${OTEL_COLLECTOR_OVERLAY:-/etc/otelcol/none.yml}`; `make observability-up` define o overlay `elasticsearch.yml` e o profile | Sem o overlay o Collector é idêntico ao de hoje (ES-03). (b) exigiria o app mandar OTLP a dois destinos ou o Collector principal exportar para um host que não existe fora do profile |
-| A1 | E2E no CI | script local; job no CI | **Script local `make test-observability`**; opcional depois um workflow manual (`workflow_dispatch`) | ES ~1 GB de imagem e ~1 min de boot; não pesa no CI do PR |
+**Status**: Approved
 
 ---
 
@@ -31,23 +13,62 @@ graph LR
   Col -- logs --> Loki
   Col -- traces --> Jaeger
   Col -- metrics --> Prom[Prometheus]
-  Col -. "logs (overlay, profile observability)" .-> ES[(Elasticsearch 9.x<br/>Basic, security on)]
-  Setup[es-setup job<br/>curl: ILM, roles, users] --> ES
-  Kibana --> ES
-  EA[ElastAlert 2] -- "search logs-*<br/>write elastalert*" --> ES
+  Col -. "logs, traces, metrics<br/>(overlay elasticsearch.yml)" .-> ES[(Elasticsearch 9.5.9<br/>Basic, security on)]
+  EsSetup[es-setup<br/>ILM, templates, roles, users] --> ES
+  Kibana[Kibana 9.5.9] --> ES
+  KibSetup[kibana-setup<br/>data views, searches, dashboard] --> Kibana
+  EA[ElastAlert 2 2.32.0] -- "read logs/traces/metrics<br/>write elastalert*" --> ES
   EA --> Hook[Webhook post2]
   EA -.-> Slack
   EA -.-> Mail[SMTP Resend]
 ```
 
-Serviços novos (todos `profiles: [observability]`, limites de CPU/memória como os existentes):
+### Ativação (D10)
+
+`otel-collector` passa a rodar com dois `--config`: o arquivo de hoje e `${OTEL_COLLECTOR_OVERLAY:-/etc/otelcol/overlays/none.yml}`. `none.yml` é vazio, então sem a env o Collector é o de hoje (ES-03). `make observability-up` exporta `OTEL_COLLECTOR_OVERLAY=/etc/otelcol/overlays/elasticsearch.yml` e sobe com `--profile observability`. O merge de config do Collector troca listas inteiras, por isso o overlay repete os exporters de cada pipeline (`[otlp, elasticsearch]`, `[prometheus, elasticsearch]`, `[otlphttp/loki, elasticsearch]`).
+
+### Serviços novos (todos `profiles: [observability]`)
 
 | Serviço | Imagem | Papel |
 | --- | --- | --- |
-| `elasticsearch` | `docker.elastic.co/elasticsearch/elasticsearch:9.x@sha256:…` | nó único, `discovery.type=single-node`, `xpack.security.enabled=true`, `xpack.security.http.ssl.enabled=false`, heap 512 MB, volume `es_data` |
-| `es-setup` | mesma imagem do ES (tem `curl`) | job one-shot: espera o ES, define a senha do `kibana_system`, cria ILM `logs-app`, component template que aplica o ILM a `logs-*.otel-*`, roles e users; idempotente |
-| `kibana` | `docker.elastic.co/kibana/kibana:9.x@sha256:…` | UI, usuário `kibana_system` |
-| `elastalert` | `jertel/elastalert2:<ver>@sha256:…` | regras em `elastalert/rules/*.yaml`, config em `elastalert/config.yaml` |
+| `elasticsearch` | `elasticsearch:9.5.9@sha256:6c764e…` | Nó único, security on, TLS HTTP off, heap 512 MB, volume `es_data`, `127.0.0.1:${ES_PORT:-9201}` |
+| `es-setup` | mesma do ES | `elasticsearch/setup.sh es`: senha do `kibana_system`, ILM, `@custom` templates, roles e users |
+| `kibana` | `kibana:9.5.9@sha256:2755bc…` | `127.0.0.1:${KIBANA_PORT:-5602}`, healthcheck em `/api/status` |
+| `kibana-setup` | mesma do ES (tem `curl`) | `elasticsearch/setup.sh kibana`: data views e `_import` de `kibana/saved-objects.ndjson` |
+| `elastalert` | `jertel/elastalert2:2.32.0@sha256:863e1e…` | `elastalert/entrypoint.sh` gera os destinos por env e chama o `run.sh` da imagem |
+
+### ILM (D5)
+
+O mapping otel cria data streams pelos templates embutidos `logs-otel@template`, `traces-otel@template` e `metrics-otel@template`, com as policies gerenciadas `logs`, `traces@lifecycle` e `metrics` (sem delete). A documentação manda customizar por `*-otel@custom`: o setup cria `nest-logs`, `nest-traces` e `nest-metrics` e aponta cada `*-otel@custom` para a sua (`index.lifecycle.name`). Nada das policies gerenciadas é editado.
+
+### Segurança (D7)
+
+| Usuário | Cluster | Índices |
+| --- | --- | --- |
+| `otel_writer` | `monitor` | `logs-*`, `traces-*`, `metrics-*`: `auto_configure`, `create_doc` |
+| `elastalert` | `monitor` | os três: `read`, `view_index_metadata`; `elastalert*`: `all` |
+| `kibana_system` | embutido | senha definida pelo setup |
+| `elastic` | superuser | só o setup e o login humano no Kibana em dev |
+
+### Regras (D4)
+
+Todas com `timestamp_type: unix_ms` (ver compatibilidade no spec). Limiares vêm de env com padrão no compose (o ElastAlert aplica `os.path.expandvars` ao YAML). Cada regra faz `import: /tmp/elastalert/destinations.yaml`, gerado pelo entrypoint.
+
+| Regra | Tipo | Índice | Filtro |
+| --- | --- | --- | --- |
+| ALERT-01 | frequency | `logs-*` | `range attributes.res.statusCode "500".."599"` (flattened: comparação de string, válida para 3 dígitos) |
+| ALERT-02 | frequency | `logs-*` | `term attributes.errorCode: APP-004` |
+| ALERT-03 | frequency, `query_key: attributes.req.remoteAddress` | `logs-*` | `term attributes.req.url: /api/v1/auth/login` + `term attributes.res.statusCode: "401"` |
+| ALERT-04 | any | `logs-*` | `match_phrase body.text` |
+| ALERT-05 | any | `logs-*` | `match_phrase` de cada mensagem (`should`) |
+| ALERT-06 | flatline | `logs-*` | `term resource.attributes.service.name` |
+| ALERT-07 | frequency | `logs-*` | `match_phrase body.text: "Account locked after repeated login failures"` |
+| ALERT-08 | metric_aggregation (`percentiles`, 95), `query_key: attributes.http.route` | `traces-*` | `term kind: Server`; limiar em ns |
+
+### Kibana (KIB)
+
+- Data views por `POST /api/data_views/data_view` com `override: true` e ids fixos (`nest-logs`, `nest-traces`, `nest-metrics`); `logs-*` como padrão.
+- Buscas salvas e o dashboard num NDJSON versionado (`kibana/saved-objects.ndjson`), importado com `overwrite=true`. Painéis Lens sobre `traces-*` para HTTP (status, RPS, p95 por rota), porque ES|QL e agregações numéricas não leem os campos `flattened` dos logs; painéis sobre `logs-*` para níveis e eventos de auth.
 
 ---
 
@@ -55,72 +76,55 @@ Serviços novos (todos `profiles: [observability]`, limites de CPU/memória como
 
 | Componente | Local | Uso |
 | --- | --- | --- |
-| Collector e pipeline de logs | `otel-collector/otel-collector-config.yml` | Base intacta; o overlay só redefine `service.pipelines.logs.exporters: [otlphttp/loki, elasticsearch]` (o merge do Collector troca listas, por isso a lista inteira) |
-| Redação de dados sensíveis | `src/core/config/logger.config.ts` | Nada a mudar; a redação ocorre antes do OTLP |
-| Padrão de compose com profile | `docker-compose.yml` (`app`, `postgres-test`) | Mesmo padrão de `profiles`, `healthcheck`, `deploy.resources` |
-| Projeto compose descartável | `docker-compose.test.yml` + `make test-docker` | Mesmo modelo (`-p` único, sem `container_name`, remove tudo no fim) para `make test-observability` |
-| Renovate | `renovate.json` | Atualiza digests das imagens novas |
-
-## Fontes dos sinais (o que cada regra lê)
-
-| Regra | Log de origem | Campo/filtro no ES (mapping `otel`) |
-| --- | --- | --- |
-| ALERT-01 | access log do pino-http | `attributes.res.statusCode >= 500` |
-| ALERT-02 | `global-exception.filter.ts:103` | `attributes.errorCode: APP-004` (D9) ou `attributes.res.statusCode: 503` |
-| ALERT-03 | access log de `POST /auth/login` 401 | `attributes.req.url: /auth/login` + `statusCode: 401`, `query_key` no IP (`attributes.req.remoteAddress`) |
-| ALERT-04 | `refresh-token.use-case.ts:127` | `body.text: "Refresh token reuse detected"` |
-| ALERT-05 | `exit-after-flush.ts:70,75` | `body.text: "Unhandled rejection" OR "Uncaught exception"` |
-| ALERT-06 | qualquer log | `flatline` por `resource.attributes.service.name` |
-
-Os nomes exatos dos campos dependem de como o `pino-opentelemetry-transport` achata objetos aninhados (`req`, `res`, `err`) e do mapping `otel`. **Não verificado** — confirmo com um documento real no início da Fase 2 e ajusto as regras (R2).
-
-Nota: o pedido cita "LOCKED" de login; o código não tem bloqueio de conta nem esse status (busca em `src/`). ALERT-03 usa só 401. Se houver bloqueio planejado, a regra ganha um filtro depois.
-
----
+| Pipelines do Collector | `otel-collector/otel-collector-config.yml` | Intacto; o overlay só soma o exporter |
+| Redação | `src/core/config/logger.config.ts` | Nada muda |
+| `errorCode` da resposta | `src/core/filters/global-exception.filter.ts` (`code`) | Mesmo valor vai ao log (D9) |
+| Padrão de compose com profile | `docker-compose.yml` (`app`, `postgres-test`) | `profiles`, `healthcheck`, `deploy.resources` |
+| Projeto descartável | `docker-compose.test.yml` + `make test-docker` | Mesmo modelo para `make test-observability` |
+| Renovate | `renovate.json` | Atualiza tag e digest |
 
 ## Components (arquivos)
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| `docker-compose.yml` | 4 serviços no profile; `otel-collector.command` com o overlay (D10); volume `es_data` |
-| `otel-collector/elasticsearch.yml` | exporter `elasticsearch` (`endpoint`, `user`/`password` de env, `mapping.mode: otel`, `sending_queue`, `retry_on_failure`) + pipeline de logs |
-| `otel-collector/none.yml` | overlay vazio (`{}`) |
-| `elasticsearch/setup.sh` | job de setup idempotente (curl) |
-| `elastalert/config.yaml` | conexão, `run_every: 1m`, `buffer_time`, `writeback_index` |
-| `elastalert/rules/*.yaml` | 6 regras; alerters por env |
-| `.env.example` | `ELASTIC_PASSWORD`, `KIBANA_SYSTEM_PASSWORD`, `OTEL_ES_PASSWORD`, `ELASTALERT_ES_PASSWORD`, `ES_PORT`, `KIBANA_PORT`, `ELASTALERT_WEBHOOK_URL`, `ELASTALERT_SLACK_WEBHOOK_URL`, `ELASTALERT_SMTP_*`, todos placeholders |
-| `Makefile` | `observability-up`, `observability-down`, `test-observability` |
-| `scripts/test-observability.sh` | e2e: projeto `-p` único, portas livres, webhook local (container `python:3-alpine` com `http.server` que grava o corpo), injeta logs OTLP com `curl` no Collector, espera os alertas |
-| `src/core/filters/global-exception.filter.ts` (+ spec) | só se D9 = sim: `errorCode` no objeto do log |
-| `docs/guides/{en,pt-BR}/elasticsearch.md` | uso em dev + guia de produção (DOC-01) |
-
----
+| `src/core/filters/global-exception.filter.ts` (+ spec) | `errorCode` nos dois logs |
+| `docker-compose.yml` | 5 serviços no profile; overlay no `otel-collector`; volume `es_data` |
+| `otel-collector/overlays/{none,elasticsearch}.yml` | Overlay |
+| `elasticsearch/setup.sh` | Setup ES e Kibana, idempotente |
+| `kibana/saved-objects.ndjson` | Buscas salvas e dashboard |
+| `elastalert/config.yaml`, `elastalert/entrypoint.sh`, `elastalert/rules/*.yaml` | ElastAlert |
+| `docker-compose.observability-test.yml`, `scripts/test-observability.sh`, `Makefile` | E2E e alvos |
+| `.env.example` | Placeholders |
+| `docs/guides/{en,pt-br}/elasticsearch.md` | Guia |
 
 ## Error Handling Strategy
 
 | Cenário | Tratamento | Impacto |
 | --- | --- | --- |
-| ES fora do ar | `retry_on_failure` + `sending_queue` limitada no exporter ES; pipeline do Loki é outro exporter | Logs atrasam ou são descartados só no ES |
-| Setup falha | `es-setup` sai ≠ 0; Kibana e ElastAlert não sobem (`service_completed_successfully`) | Falha visível no `compose up` |
-| Destino de alerta falha | ElastAlert registra em `elastalert_error` e segue | Outros destinos recebem |
-| Regra inválida | `elastalert-test-rule` no e2e | Quebra o e2e, não a produção |
-
----
+| ES fora do ar | Fila e retry do exporter ES; os outros exporters são independentes | Atraso ou descarte só no ES |
+| Setup falha | Job sai ≠ 0; dependentes não sobem | Visível no `compose up` |
+| Destino falha | ElastAlert registra em `elastalert_error` e segue | Outros destinos recebem |
+| Regra inválida | O e2e roda o ElastAlert com todas as regras | Quebra o e2e |
 
 ## Risks & Concerns
 
 | Concern | Location | Impact | Mitigation |
 | --- | --- | --- | --- |
-| R1: ElastAlert 2 usa o client Python `elasticsearch` 8; compatibilidade com ES 9 não verificada | imagem `jertel/elastalert2` | Regras não rodam | Verificar no início da Fase 2; se falhar, pinar ES/Kibana na última 8.x (ainda suportada) e registrar |
-| R2: nome dos campos no ES desconhecido até indexar um log real | `pino-opentelemetry-transport` + mapping `otel` | Regras não casam | Primeiro passo da Fase 2: indexar e inspecionar; e2e cobre |
-| R3: APP-004 não aparece no log hoje | `src/core/filters/global-exception.filter.ts:103` | ALERT-02 impreciso | D9 |
-| R4: erros antes do logger existir (ex.: validação de env em `NestFactory.create`) não passam pelo pino OTLP | `src/main.ts:15-23` | ALERT-05 não vê falha de boot precoce | ALERT-06 (flatline) cobre o app que não sobe; documentar |
-| R5: merge de config do Collector troca listas | overlay | Esquecer o Loki no overlay o desligaria | Overlay repete `[otlphttp/loki, elasticsearch]`; o e2e roda `otelcol validate` e confere a lista de exporters do pipeline |
-| R6: o `.env` local não tem as variáveis novas | `env_file: .env` | Serviços do profile falham ao subir | Padrões `${VAR:?}` com mensagem clara; `.env.example` atualizado |
-| R7: `package-lock.json` modificado na worktree antes desta feature | worktree | Commit acidental | Não entra em nenhum commit desta feature |
-
----
+| R1: APM UI do Kibana não mostra serviços com dados do contrib | Kibana + exporter contrib | Sem a UI de APM | Registrado no spec; dashboard e Discover sobre `traces-*`; EDOT fica como decisão futura |
+| R2: `req`/`res`/`err` viram `flattened` | mapping otel | ES\|QL e Lens numérico não leem | Painéis HTTP sobre `traces-*`; regras em DSL funcionam |
+| R3: `@timestamp` em epoch ms no `_source` | mapping otel | ElastAlert quebra no parser ISO | `timestamp_type: unix_ms` em todas as regras |
+| R4: erros antes do logger existir não vão ao OTLP | `src/main.ts` | ALERT-05 não vê falha precoce de boot | ALERT-06 (silêncio) cobre |
+| R5: merge do Collector troca listas | overlay | Esquecer um exporter o desligaria | Overlay repete as listas; e2e valida a config final |
+| R6: `container_name` fixos no compose de dev | `docker-compose.yml` | E2E colidiria com o dev | E2E usa arquivo próprio sem `container_name` |
+| R7: ALERT-07 depende do #240 | `login.use-case.ts` no #240 | Não dispara antes do merge | Documentado |
+| R8: `package-lock.json` alterado na worktree antes da feature | worktree | Commit acidental | Fora de todos os commits |
 
 ## Tech Decisions
 
-Após a aprovação, D1, D7 e D10 entram em `.specs/STATE.md` como `AD-007..009` (convenções de observabilidade para features futuras).
+| Decision | Choice | Rationale |
+| --- | --- | --- |
+| Destinos por env | Entrypoint gera `destinations.yaml` importado pelas regras | O ElastAlert não tem alerter condicional; `import` e `expandvars` são nativos |
+| Versão do ES | 9.5.9 (patch mais recente da 9.5, 2026-12-22) e não 9.6.0 | Testada no smoke; 9.6 ainda no `.0` |
+| ILM por `*-otel@custom` | Policies próprias | Caminho documentado pela Elastic; não edita policies gerenciadas |
+
+Registradas em `.specs/STATE.md`: AD-007 (telemetria no ES pelo Collector contrib, mapping otel, overlay) e AD-008 (alertas pelo ElastAlert 2; nada de recurso pago do Kibana).
