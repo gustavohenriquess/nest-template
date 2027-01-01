@@ -99,8 +99,8 @@ Campos reais (mapping otel): `attributes.req`, `attributes.res` e `attributes.er
 ### P1: Segurança e versões ⭐ MVP
 
 1. **SEC-01** WHEN um cliente chama o ES sem credencial THEN o ES SHALL responder 401.
-2. **SEC-02** WHEN o Collector indexa THEN SHALL usar `otel_writer`, com só `auto_configure` e `create_doc` em `logs-*`, `traces-*` e `metrics-*` (mais `monitor` no cluster, que o exporter usa para ler a versão); uma busca com ele SHALL falhar com 403.
-3. **SEC-03** WHEN o ElastAlert consulta THEN SHALL usar `elastalert`, com `read` e `view_index_metadata` nos três padrões e `all` só em `elastalert*`; uma escrita em `logs-*` SHALL falhar com 403.
+2. **SEC-02** WHEN o Collector indexa THEN SHALL usar `otel_writer`, com só `auto_configure` e `create_doc` em `logs-*`, `traces-*` e `metrics-*` (mais `cluster:monitor/main` no cluster, só o `GET /` em que o exporter lê a versão); uma busca com ele SHALL falhar com 403.
+3. **SEC-03** WHEN o ElastAlert consulta THEN SHALL usar `elastalert`, com `read` e `view_index_metadata` nos três padrões, `all` só em `elastalert*` e, no cluster, só `cluster:monitor/main` (o `GET /`: sem ele o ElastAlert não lê a versão do ES e cai com 403 na partida, verificado); uma escrita em `logs-*` SHALL falhar com 403.
 4. **SEC-04** WHEN o `.env.example` é lido THEN SHALL ter só placeholders para senhas, webhook, Slack e SMTP.
 5. **SEC-05** WHEN o compose é lido THEN toda imagem nova SHALL ser `tag@sha256:<digest>`.
 6. **SEC-06** WHEN as portas são publicadas THEN SHALL ser em `127.0.0.1`, configuráveis por `ES_PORT` e `KIBANA_PORT`.
@@ -175,7 +175,7 @@ Cada regra: limiar e janela com padrão e env para ajustar; `realert` de 15 min 
 | E2E-01 | P2 E2E | T6 | Verified |
 | DOC-01 | P3 Guia | T7 | Verified |
 
-**ERR-01** WHEN o `GlobalExceptionFilter` loga um erro ou aviso THEN o objeto do log SHALL ter `errorCode` igual ao `code` da resposta (ex.: `APP-004` no 503 do banco).
+**ERR-01** WHEN o `GlobalExceptionFilter` loga um erro ou aviso THEN o objeto do log SHALL ter `errorCode` igual ao `code` da resposta (ex.: `APP-004` no 503 do banco). WHEN o `code` não é string (o 503 do health do Terminus traz o relatório como objeto em `error`) THEN o log SHALL omitir `errorCode`, e o `logs-otel@custom` SHALL fixar `attributes.errorCode` como `keyword`: um objeto antes faria o campo virar `flattened` e descartaria os APP-004 seguintes (ALERT-02).
 
 **Coverage:** 32 requisitos, todos mapeados a tarefas.
 

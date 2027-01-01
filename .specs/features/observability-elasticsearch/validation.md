@@ -34,6 +34,15 @@
 | Filtro sem `errorCode` no error | 1 teste falhou (morto) |
 | Filtro sem `errorCode` no warn | 2 testes falharam (morto) |
 | Regra de força bruta com a URL errada | e2e falhou em "no 'Login brute force by IP' alert" (morto) |
+| Filtro gravando `errorCode` objeto (revisão do #244) | teste unitário falhou (morto) |
+| `logs-otel@custom` sem o pin `keyword` de `attributes.errorCode` | e2e falhou em "APP-004 log not searchable after an object errorCode" (morto; reproduz o bug da revisão) |
+
+## Review of #244 (round 1)
+
+- `errorCode` só vai ao log quando é string; `attributes.errorCode` fixado como `keyword` no `logs-otel@custom`; o e2e manda um objeto e depois `APP-004` e exige o `APP-004` pesquisável.
+- Senhas escapadas no JSON do setup (`json_string`; caracteres de controle recusados no `require`); o e2e usa uma senha do ElastAlert com aspas e barra invertida.
+- `extra_hosts: host.docker.internal:host-gateway` no `elastalert`.
+- `monitor` trocado por `cluster:monitor/main` nos dois roles: sem ele o ElastAlert cai com 403 na partida (verificado), e `_cluster/health` passa a ser negado.
 
 ## Gaps / not covered
 

@@ -26,8 +26,8 @@ Um stack opcional, ao lado do Loki, do Jaeger e do Prometheus (que continuam com
 | --- | --- | --- |
 | `elastic` | tudo (superuser) | os jobs de setup e você, no Kibana |
 | `kibana_system` | usuário interno do Kibana | Kibana |
-| `otel_writer` | `auto_configure` e `create_doc` em `logs-*`, `traces-*`, `metrics-*`; `monitor` (o exporter lê a versão) | o Collector. Uma busca falha com 403 |
-| `elastalert` | `read` e `view_index_metadata` nos três; `all` só em `elastalert*` (os índices de status dele) | o ElastAlert. Uma escrita em `logs-*` falha com 403 |
+| `otel_writer` | `auto_configure` e `create_doc` em `logs-*`, `traces-*`, `metrics-*`; `cluster:monitor/main` (só o `GET /`, onde o exporter lê a versão) | o Collector. Uma busca falha com 403 |
+| `elastalert` | `read` e `view_index_metadata` nos três; `all` só em `elastalert*` (os índices de status dele); `cluster:monitor/main` (`GET /`: sem ele o ElastAlert não lê a versão e para na partida com 403) | o ElastAlert. Uma escrita em `logs-*` falha com 403 |
 
 Em dev o xpack security está ligado (senhas), mas o TLS HTTP está desligado, em `127.0.0.1`. O que está nos logs já foi redigido pelo pino (`logger.config.ts`): authorization, cookies, senhas, e-mails e tokens chegam como `[REDACTED]`.
 

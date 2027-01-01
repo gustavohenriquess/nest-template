@@ -26,8 +26,8 @@ An optional stack, next to Loki, Jaeger and Prometheus (which keep working as th
 | --- | --- | --- |
 | `elastic` | everything (superuser) | the setup jobs and you, in Kibana |
 | `kibana_system` | Kibana's internal user | Kibana |
-| `otel_writer` | `auto_configure` and `create_doc` on `logs-*`, `traces-*`, `metrics-*`; `monitor` (the exporter reads the version) | the Collector. A search fails with 403 |
-| `elastalert` | `read` and `view_index_metadata` on the three; `all` only on `elastalert*` (its own status indices) | ElastAlert. A write to `logs-*` fails with 403 |
+| `otel_writer` | `auto_configure` and `create_doc` on `logs-*`, `traces-*`, `metrics-*`; `cluster:monitor/main` (only `GET /`, where the exporter reads the version) | the Collector. A search fails with 403 |
+| `elastalert` | `read` and `view_index_metadata` on the three; `all` only on `elastalert*` (its own status indices); `cluster:monitor/main` (`GET /`: without it ElastAlert cannot read the version and stops at start with a 403) | ElastAlert. A write to `logs-*` fails with 403 |
 
 In dev, xpack security is on (passwords) but HTTP TLS is off, on `127.0.0.1`. What is in the logs was already redacted by pino (`logger.config.ts`): authorization, cookies, passwords, e-mails and tokens arrive as `[REDACTED]`.
 

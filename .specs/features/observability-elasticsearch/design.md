@@ -45,8 +45,8 @@ O mapping otel cria data streams pelos templates embutidos `logs-otel@template`,
 
 | Usuário | Cluster | Índices |
 | --- | --- | --- |
-| `otel_writer` | `monitor` | `logs-*`, `traces-*`, `metrics-*`: `auto_configure`, `create_doc` |
-| `elastalert` | `monitor` | os três: `read`, `view_index_metadata`; `elastalert*`: `all` |
+| `otel_writer` | `cluster:monitor/main` (só o `GET /`, onde o exporter lê a versão) | `logs-*`, `traces-*`, `metrics-*`: `auto_configure`, `create_doc` |
+| `elastalert` | `cluster:monitor/main` (o `GET /`; sem ele o ElastAlert não lê a versão e cai com 403 na partida) | os três: `read`, `view_index_metadata`; `elastalert*`: `all` |
 | `kibana_system` | embutido | senha definida pelo setup |
 | `elastic` | superuser | só o setup e o login humano no Kibana em dev |
 
