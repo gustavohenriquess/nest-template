@@ -32,6 +32,12 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Optional: return and accept the refresh token in the body (see below)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Optional: per-account lockout and the delay of a refusal without a hash (see below)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=18
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -169,6 +175,40 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
+
+## Per-Account Lockout
+
+On top of the IP throttler, login counts wrong passwords per account in `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), so many IPs cannot try passwords on one account without limit:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (default `5`) wrong passwords within `AUTH_LOCKOUT_WINDOW` (default `15m`, counted from the first failure) lock the account for `AUTH_LOCKOUT_BASE_DURATION` (default `1m`).
+- Each failure after a lock (within the window, which restarts at the end of the lock) doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
+- Each failure is a single `UPDATE ... RETURNING` on the user row: failures at the same time wait for the row lock and are all counted.
+- While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without verifying the hash, and is not counted.
+- A successful login clears the three columns. An inactive user with the right password (`403`) is not counted. A future social login must not read or count the lock.
+- Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` and the `userId`; the failure that starts a lock logs a `warn` with the `userId` and `lockedUntil`, without the e-mail.
+
+### A delay instead of the dummy hash
+
+An unknown e-mail or a locked account does not run argon2: the answer comes, through `setTimeout`, after `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` plus up to 10% at random. A wrong password on an existing account still verifies the real hash.
+
+The EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) is the exponential moving average (alpha 0.1), in memory per instance, of the time of each real `argon2.verify`: wrong passwords and successful logins, with no extra hash. On boot a single hash of a random password gives the first value. A sample over 5x the EMA (a GC pause) is discarded; the 3rd in a row is kept, so the EMA climbs back if the first value was too low. `AUTH_LOGIN_REJECT_DELAY_MS` (default `18`) is only the floor. Tests use a `0` floor (`test/.env.e2e`), and the service is tested with fake timers and a mocked clock.
+
+The default floor comes from timing `argon2.verify` with the current parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up:
+
+| Environment | p50 | p90 | max |
+| --- | --- | --- | --- |
+| Apple M5, host | 18.5 ms | 19.9 ms | 24.1 ms |
+| Apple M5, Docker `node:26-alpine` | 18.4 ms | 19.1 ms | 22.6 ms |
+| Apple M5, Docker `node:26-alpine` with `--cpus=1` | 99.9 ms | 103.6 ms | 106.3 ms |
+
+End to end with the adaptive delay (M5 with background load, local Postgres, 200 interleaved samples; the EMA in the app settled at ~47 ms):
+
+| Floor | Wrong password p50 / p95 | Unknown e-mail p50 / p95 | Locked account p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62.7 / 71.1 ms | 57.2 / 63.1 ms | 61.3 / 67.4 ms |
+| 0 ms | 58.1 / 65.4 ms | 53.1 / 57.4 ms | 56.5 / 61.3 ms |
+
+The EMA covers argon2 only: the lockout queries (the lock check and the count `UPDATE`, which an unknown e-mail skips) leave a ~4–5 ms gap, measurable with tens of samples. The IP throttler and the lock itself limit the samples per account.
 
 ## Login Audit Retention
 

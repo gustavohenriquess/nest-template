@@ -110,6 +110,17 @@ const envObjectSchema = z.object({
     .min(0)
     .max(300)
     .default(20),
+  // Per-account login lockout (columns of auth.users): after MAX_ATTEMPTS
+  // failures within WINDOW the account is locked for BASE_DURATION, doubling
+  // on each further failure up to MAX_DURATION
+  AUTH_LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+  AUTH_LOCKOUT_WINDOW: durationMsFromEnv('15m'),
+  AUTH_LOCKOUT_BASE_DURATION: durationMsFromEnv('1m'),
+  AUTH_LOCKOUT_MAX_DURATION: durationMsFromEnv('15m'),
+  // Floor of the wait before refusing an unknown e-mail or a locked account
+  // without argon2: the wait is the average of the real argon2 checks of this
+  // instance, never under this, plus up to 10%
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
@@ -206,6 +217,14 @@ export const envSchema = envObjectSchema
         path: ['PASSWORD_MAX_LENGTH'],
         message:
           'PASSWORD_MAX_LENGTH must not be less than PASSWORD_MIN_LENGTH',
+      });
+    }
+    if (env.AUTH_LOCKOUT_MAX_DURATION < env.AUTH_LOCKOUT_BASE_DURATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_LOCKOUT_MAX_DURATION'],
+        message:
+          'AUTH_LOCKOUT_MAX_DURATION must not be shorter than AUTH_LOCKOUT_BASE_DURATION',
       });
     }
     const gcpEnabled =

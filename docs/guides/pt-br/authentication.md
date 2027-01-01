@@ -32,6 +32,12 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Opcional: devolve e aceita o refresh token no body (veja abaixo)
    AUTH_REFRESH_TOKEN_IN_BODY=false
+   # Opcional: bloqueio por conta e atraso da recusa sem hash (veja abaixo)
+   AUTH_LOCKOUT_MAX_ATTEMPTS=5
+   AUTH_LOCKOUT_WINDOW=15m
+   AUTH_LOCKOUT_BASE_DURATION=1m
+   AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=18
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -169,6 +175,40 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/login \
   -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"..."}'
 curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 ```
+
+## Bloqueio por Conta (Lockout)
+
+Além do throttler por IP, o login conta as falhas de senha por conta em `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), então muitos IPs não conseguem testar senhas de uma mesma conta sem limite:
+
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (padrão `5`) senhas erradas dentro de `AUTH_LOCKOUT_WINDOW` (padrão `15m`, contado da primeira falha) bloqueiam a conta por `AUTH_LOCKOUT_BASE_DURATION` (padrão `1m`).
+- Cada falha depois de um bloqueio (dentro da janela, que recomeça no fim do bloqueio) dobra a duração (1m, 2m, 4m...), até `AUTH_LOCKOUT_MAX_DURATION` (padrão `15m`, nunca menor que a base).
+- Cada falha é um único `UPDATE ... RETURNING` na linha do usuário: falhas simultâneas esperam o lock da linha e todas são contadas.
+- Durante o bloqueio, qualquer login (inclusive com a senha certa) recebe o mesmo `401 Incorrect email or password` da senha errada, sem verificar o hash, e não conta como falha.
+- O login com sucesso zera as três colunas. Usuário inativo com a senha certa (`403`) não conta. Um login social futuro não deve consultar nem contar o bloqueio.
+- Tentativas recusadas pelo bloqueio vão para `auth.login_audits` com status `LOCKED` e o `userId`; a falha que inicia um bloqueio gera um log `warn` com o `userId` e o `lockedUntil`, sem o e-mail.
+
+### Atraso no lugar do hash falso
+
+E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai, por `setTimeout`, depois de `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais até 10% aleatórios. Senha errada numa conta existente continua verificando o hash real.
+
+A EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) é a média móvel exponencial (alpha 0,1), em memória por instância, do tempo de cada `argon2.verify` real: senhas erradas e logins com sucesso, sem hash extra. No boot um único hash de uma senha aleatória dá o valor inicial. Uma amostra acima de 5x a EMA (pausa de GC) é descartada; a 3ª seguida é aceita, para a EMA voltar a subir se o valor inicial foi baixo demais. `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `18`) é só o piso. Nos testes o piso é `0` (`test/.env.e2e`) e o serviço é testado com fake timers e relógio simulado.
+
+O piso padrão vem da medição do `argon2.verify` com os parâmetros atuais (`m=65536,t=3,p=4`), 40 rodadas após aquecimento:
+
+| Ambiente | p50 | p90 | máx. |
+| --- | --- | --- | --- |
+| Apple M5, host | 18,5 ms | 19,9 ms | 24,1 ms |
+| Apple M5, Docker `node:26-alpine` | 18,4 ms | 19,1 ms | 22,6 ms |
+| Apple M5, Docker `node:26-alpine` com `--cpus=1` | 99,9 ms | 103,6 ms | 106,3 ms |
+
+Ponta a ponta com o atraso adaptativo (M5 com carga de fundo, Postgres local, 200 amostras intercaladas; a EMA no app ficou em ~47 ms):
+
+| Piso | Senha errada p50 / p95 | E-mail inexistente p50 / p95 | Conta bloqueada p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms | 62,7 / 71,1 ms | 57,2 / 63,1 ms | 61,3 / 67,4 ms |
+| 0 ms | 58,1 / 65,4 ms | 53,1 / 57,4 ms | 56,5 / 61,3 ms |
+
+A EMA cobre só o argon2: as consultas do lockout (a checagem do bloqueio e o `UPDATE` da contagem, que o e-mail inexistente não faz) deixam ~4–5 ms de diferença, mensurável com dezenas de amostras. O throttler por IP e o próprio bloqueio limitam o número de amostras por conta.
 
 ## Retenção da Auditoria de Login
 
