@@ -38,6 +38,7 @@ describe('GetUsersUseCase', () => {
       existsByEmail: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      replacePasswordHash: vi.fn(),
     };
     useCase = new GetUsersUseCase(userRepository);
   });

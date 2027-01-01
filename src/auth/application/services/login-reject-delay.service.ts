@@ -29,22 +29,15 @@ export class LoginRejectDelay implements OnApplicationBootstrap {
     private readonly passwordHasher: PasswordHasher,
   ) {}
 
-  // One hash of a random password gives the first value
+  // One hash of a random password, with the current parameters, gives the
+  // first value
   async onApplicationBootstrap(): Promise<void> {
-    await this.time(() =>
-      this.passwordHasher.hash(randomBytes(16).toString('hex')),
+    await this.passwordHasher.hash(randomBytes(16).toString('hex'), (ms) =>
+      this.record(ms),
     );
   }
 
-  /** Runs an argon2 call and adds how long it took to the average. */
-  async time<T>(check: () => Promise<T>): Promise<T> {
-    const startedAt = performance.now();
-    try {
-      return await check();
-    } finally {
-      this.record(performance.now() - startedAt);
-    }
-  }
+  /** Adds one argon2 time (measured inside the queue slot) to the average. */
 
   record(sampleMs: number): void {
     if (this.averageMs === null) {

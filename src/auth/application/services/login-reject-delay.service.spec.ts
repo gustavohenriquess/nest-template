@@ -19,7 +19,12 @@ describe('LoginRejectDelay', () => {
 
   beforeEach(() => {
     floorMs = 0;
-    hasher = { hash: vi.fn().mockResolvedValue('hash'), verify: vi.fn() };
+    hasher = {
+      hash: vi.fn().mockResolvedValue('hash'),
+      verify: vi.fn(),
+      needsRehash: vi.fn(),
+      runInQueue: vi.fn(),
+    };
     delay = new LoginRejectDelay(
       { getOrThrow: () => floorMs } as unknown as ConfigService,
       hasher,
@@ -75,27 +80,12 @@ describe('LoginRejectDelay', () => {
     expect(baseOf()).toBeGreaterThanOrEqual(95);
   });
 
-  it('times a check with the clock, also when it throws', async () => {
-    delay.record(20);
-    const now = vi
-      .spyOn(performance, 'now')
-      .mockReturnValueOnce(1000)
-      .mockReturnValueOnce(1030)
-      .mockReturnValueOnce(2000)
-      .mockReturnValueOnce(2030);
-
-    await expect(delay.time(() => Promise.resolve(true))).resolves.toBe(true);
-    await expect(
-      delay.time(() => Promise.reject(new Error('argon2'))),
-    ).rejects.toThrow('argon2');
-
-    expect(now).toHaveBeenCalledTimes(4);
-    // 20 -> 21 -> 21.9
-    expect(baseOf()).toBe(22);
-  });
-
   it('starts the average on boot with one hash of a random password', async () => {
-    vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValueOnce(40);
+    // The hasher reports the argon2 time measured inside its queue slot
+    hasher.hash.mockImplementation((_password, onArgon2Ms) => {
+      onArgon2Ms?.(40);
+      return Promise.resolve('hash');
+    });
 
     await delay.onApplicationBootstrap();
 

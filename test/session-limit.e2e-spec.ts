@@ -1,5 +1,5 @@
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -41,7 +41,7 @@ describe('AUTH_MAX_ACTIVE_SESSIONS under concurrent logins (e2e)', () => {
         data: {
           name: 'Burst',
           email: 'burst@session-limit.test',
-          password: await argon2.hash('Burst12345'),
+          password: await hashPassword('Burst12345'),
           status: 'ACTIVE',
         },
       })

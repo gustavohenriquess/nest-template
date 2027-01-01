@@ -203,8 +203,8 @@ describe('envSchema', () => {
     },
   );
 
-  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 18 and accept 0', () => {
-    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(18);
+  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 12 and accept 0', () => {
+    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(12);
     expect(
       validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: '0' })
         .AUTH_LOGIN_REJECT_DELAY_MS,
@@ -254,6 +254,43 @@ describe('envSchema', () => {
       validate({ ...validConfig, AUTH_REFRESH_TOKEN_IN_BODY: 'true' })
         .AUTH_REFRESH_TOKEN_IN_BODY,
     ).toBe(true);
+  });
+
+  it('should default argon2 to the OWASP minimum and leave the limits to the hasher', () => {
+    const env = validate(validConfig);
+    expect(env).toMatchObject({
+      ARGON2_MEMORY_KIB: 19456,
+      ARGON2_TIME_COST: 2,
+      ARGON2_PARALLELISM: 1,
+    });
+    expect(env.ARGON2_MAX_CONCURRENCY).toBeUndefined();
+    expect(env.ARGON2_MAX_QUEUE).toBeUndefined();
+    expect(
+      validate({
+        ...validConfig,
+        ARGON2_MAX_CONCURRENCY: '3',
+        ARGON2_MAX_QUEUE: '0',
+      }),
+    ).toMatchObject({ ARGON2_MAX_CONCURRENCY: 3, ARGON2_MAX_QUEUE: 0 });
+    expect(() =>
+      validate({ ...validConfig, ARGON2_MAX_CONCURRENCY: '0' }),
+    ).toThrow('Invalid environment variables');
+  });
+
+  it.each([
+    ['ARGON2_MEMORY_KIB', '19455'],
+    ['ARGON2_TIME_COST', '1'],
+  ])('should refuse %s=%s, below the OWASP minimum', (key, value) => {
+    expect(() => validate({ ...validConfig, [key]: value })).toThrow(
+      'Invalid environment variables',
+    );
+    expect(
+      validate({
+        ...validConfig,
+        ARGON2_MEMORY_KIB: '65536',
+        ARGON2_TIME_COST: '3',
+      }),
+    ).toMatchObject({ ARGON2_MEMORY_KIB: 65536, ARGON2_TIME_COST: 3 });
   });
 
   it('should throw error on missing required fields', () => {

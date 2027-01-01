@@ -27,8 +27,8 @@ import {
   ConflictError,
   UnauthorizedError,
   ForbiddenError,
-  DomainError,
   ServiceUnavailableError,
+  DomainError,
 } from '@/core/errors/domain.error';
 import { ErrorCode } from '@/core/errors/error-codes';
 
@@ -321,6 +321,25 @@ describe('GlobalExceptionFilter', () => {
     expect(logError).toHaveBeenCalledWith(
       { err: expect.any(Error) as unknown },
       'GET /test 503 - timeout exceeded when trying to connect',
+    );
+  });
+
+  it('should map ServiceUnavailableError to 503 with its Retry-After', () => {
+    filter.catch(
+      new ServiceUnavailableError('Service temporarily unavailable', 1),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(mockResponse.header).toHaveBeenCalledWith('Retry-After', '1');
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: ErrorCode.SERVICE_UNAVAILABLE,
+        }) as unknown,
+      }) as unknown,
     );
   });
 

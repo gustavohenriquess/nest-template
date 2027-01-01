@@ -37,7 +37,7 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    AUTH_LOCKOUT_WINDOW=15m
    AUTH_LOCKOUT_BASE_DURATION=1m
    AUTH_LOCKOUT_MAX_DURATION=15m
-   AUTH_LOGIN_REJECT_DELAY_MS=18
+   AUTH_LOGIN_REJECT_DELAY_MS=12
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -189,11 +189,11 @@ On top of the IP throttler, login counts wrong passwords per account in `auth.us
 
 ### A delay instead of the dummy hash
 
-An unknown e-mail or a locked account does not run argon2: the answer comes, through `setTimeout`, after `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` plus up to 10% at random. A wrong password on an existing account still verifies the real hash.
+An unknown e-mail or a locked account does not run argon2: the answer comes, through `setTimeout`, after `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` plus up to 10% at random. That wait runs inside the argon2 queue (`PasswordHasher.runInQueue`, see [argon2 Cost and Login Saturation](#argon2-cost-and-login-saturation)): it waits in the same queue, holds the slot for about a check and gets the same `503` when the queue is full, so under load a direct refusal does not stand out from a real account. A wrong password on an existing account still verifies the real hash.
 
-The EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) is the exponential moving average (alpha 0.1), in memory per instance, of the time of each real `argon2.verify`: wrong passwords and successful logins, with no extra hash. On boot a single hash of a random password gives the first value. A sample over 5x the EMA (a GC pause) is discarded; the 3rd in a row is kept, so the EMA climbs back if the first value was too low. `AUTH_LOGIN_REJECT_DELAY_MS` (default `18`) is only the floor. Tests use a `0` floor (`test/.env.e2e`), and the service is tested with fake timers and a mocked clock.
+The EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) is the exponential moving average (alpha 0.1), in memory per instance, of the time of each real `argon2.verify`, measured inside the queue slot (without the wait in the queue, which would inflate the average under load): wrong passwords and successful logins, with no extra hash. On boot a single hash of a random password, with the current parameters, gives the first value. A sample over 5x the EMA (a GC pause) is discarded; the 3rd in a row is kept, so the EMA climbs back if the first value was too low. `AUTH_LOGIN_REJECT_DELAY_MS` (default `12`) is only the floor. Tests use a `0` floor (`test/.env.e2e`), and the service is tested with fake timers and a mocked clock.
 
-The default floor comes from timing `argon2.verify` with the current parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up:
+The default floor comes from timing `argon2.verify` with the previous parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up; with the current ones (m=19456, t=2, p=1) argon2 costs less and the EMA follows on its own (measured below):
 
 | Environment | p50 | p90 | max |
 | --- | --- | --- | --- |
@@ -210,9 +210,39 @@ End to end with the adaptive delay (M5 with background load, local Postgres, 200
 
 The EMA covers argon2 only: the lockout queries (the lock check and the count `UPDATE`, which an unknown e-mail skips) leave a ~4–5 ms gap, measurable with tens of samples. The IP throttler and the lock itself limit the samples per account.
 
+With the current parameters (production image, `--cpus 2`, throwaway Postgres and Redis, no load, 200 interleaved samples of each; `argon2.verify` p50 13.3 ms in the container) the default floor is now `12`, just under `verify`, so the EMA decides:
+
+| Floor | Wrong password p50 / p95 | Unknown e-mail p50 / p95 | Locked account p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms (previous) | 19.5 / 23.8 ms | 23.1 / 26.1 ms | 23.5 / 26.3 ms |
+| 12 ms (default) | 18.0 / 21.5 ms | 19.7 / 22.8 ms | 20.0 / 23.5 ms |
+| 0 ms | 18.0 / 21.9 ms | 19.7 / 22.4 ms | 19.6 / 23.0 ms |
+
+With the old 18 ms floor, above the new argon2 cost, a direct refusal was ~3.6 ms slower than a wrong password; with 12 ms the gap is ~1.7 ms (the up to 10% jitter and the lockout `UPDATE`).
+
 ## Login Audit Retention
 
 Every login attempt writes a row to `auth.login_audits` with the IP and the User-Agent, which are personal data. `PrismaLoginAuditRepository` is one of the `CLEANABLE_TOKEN_REPOSITORIES`, so the auth cleanup job (the scheduler and `POST /api/v1/auth/cleanup`) deletes attempts older than `LOGIN_AUDIT_RETENTION_DAYS` (default `90`, a positive integer). Raise it if an investigation or a legal rule needs a longer history.
+
+## argon2 Cost and Login Saturation
+
+Passwords use argon2id with the OWASP minimum by default: `ARGON2_MEMORY_KIB=19456` (19 MiB), `ARGON2_TIME_COST=2`, `ARGON2_PARALLELISM=1` (`Argon2PasswordHasher`, `src/users/infrastructure/crypto`); below m=19456 or t=2 the app refuses to boot. The seed (`prisma/seed.ts`) and the tests (`test/utils/hash-password.ts`) use the same values. A hash stored with other parameters (the previous default was m=64 MiB, t=3, p=4) still works: after a successful login, `LoginUseCase` calls the Users `USER_PASSWORD_REHASHER`, which stores a hash with the current parameters only while the stored hash is still the verified one (`updateMany` with the old hash in the `where`), so a concurrent password change is never undone. The rehash runs in the background after the session is created, without delaying the response; a failure (a full queue, for one) only logs an error and waits for the next login. When a concurrent login of the same user already rehashed the verified hash, the session check refuses the old one; the login then re-reads the stored hash and, when it has the current parameters and accepts the password, tries the session once more with it. An unknown e-mail and a locked account wait the EMA inside the same queue (previous section); until its first successful login, an account with an old hash costs the old price (~4x) and stands out by timing.
+
+Each instance computes at most `ARGON2_MAX_CONCURRENCY` hashes at a time (default: the available CPUs, `os.availableParallelism()`, which follows the container `--cpus`, capped at `UV_THREADPOOL_SIZE - 1`) and queues up to `ARGON2_MAX_QUEUE` more (default: 16 x the concurrency, a wait of about 16 hashes). With the queue full, login, user creation and password change get `503` `APP-004` with `Retry-After: 1` at once, without hashing; known and unknown e-mails and locked accounts go through the same queue, so the `503` reveals no account. The limit is per process: with several replicas the capacity adds up.
+
+`UV_THREADPOOL_SIZE`: argon2 runs on the libuv thread pool (default 4), the one `dns.lookup` (used by pg to connect by host name), `fs` and async crypto also use. With the limit below the pool size at least one thread stays free for them, so on 2 vCPU (concurrency 2) nothing needs changing. On machines with more CPUs, to use them all, raise the pool before Node starts, e.g. `UV_THREADPOOL_SIZE=<CPUs + 2>` in the container environment. Without a limit, in the original load test (p=4), 10 concurrent logins took the pool and the CPUs and the pg pool timed out opening connections.
+
+Load test (production image, `--cpus 2 --memory 2g`, throwaway Postgres and Redis, k6 closed-loop VUs, 5 s timeout, 2000 users):
+
+| Scenario | Before (develop, m=64 MiB, t=3, p=4) | After (m=19 MiB, t=2, p=1, queue) |
+|---|---|---|
+| 10 VUs, all correct passwords | 11.5 RPS, p50 819 ms, p95 1090 ms | 101 RPS, p50 96 ms, p95 123 ms |
+| 25 VUs, all correct passwords | 11.2 RPS, p95 2694 ms, 4.1% timeouts | 107 RPS, p50 228 ms, p95 273 ms, no errors |
+| 25 VUs, 20% wrong passwords | (10 VUs: 11.5 RPS, p95 1009 ms) | 91.5 RPS, p95 384 ms, no errors |
+| 10 VUs, first login of old hashes (rehash) | — | 13 RPS, p95 922 ms, no errors; the 525 users who logged in now have m=19456,t=2,p=1 |
+| 50 / 100 VUs | (not sustained: 5 s timeouts from 15 VUs) | about 65 successful logins/s; the rest get `503` at p50 9 ms / 75 ms, no timeouts or 500s; `GET /health` during 50 VUs: p95 41 ms (before, at 25 VUs: 76 ms) |
+
+With the queue full, a client retrying at once without honoring `Retry-After` still costs about 1 ms of CPU per `503` (the user lookup and the response), and 50 closed-loop VUs take about 40% of the login throughput that way; the per-IP throttler (`THROTTLE_LIMIT`, off in the test) is the defense against that volume.
 
 ## Generating a JWT for Development
 

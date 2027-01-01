@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
 import { createHash } from 'node:crypto';
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
@@ -40,7 +40,7 @@ describe('Password policy (e2e)', () => {
       data: {
         email: 'admin@policy.test',
         name: 'Admin',
-        password: await argon2.hash(password),
+        password: await hashPassword(password),
         status: 'ACTIVE',
         roles: {
           connectOrCreate: {

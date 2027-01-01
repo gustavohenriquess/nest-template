@@ -49,6 +49,28 @@ export function runsProductionChecks(nodeEnv: string | undefined): boolean {
   return nodeEnv !== 'development' && nodeEnv !== 'test';
 }
 
+// argon2id cost (OWASP minimum by default) and how many hashes one instance
+// computes at a time. Also read by prisma/seed.ts
+export const argon2EnvSchema = z.object({
+  // Below the OWASP minimum (19 MiB, 2 passes) the app refuses to boot
+  ARGON2_MEMORY_KIB: z.coerce
+    .number()
+    .int()
+    .min(19456, 'ARGON2_MEMORY_KIB must be at least 19456 (OWASP minimum)')
+    .default(19456),
+  ARGON2_TIME_COST: z.coerce
+    .number()
+    .int()
+    .min(2, 'ARGON2_TIME_COST must be at least 2 (OWASP minimum)')
+    .default(2),
+  ARGON2_PARALLELISM: z.coerce.number().int().min(1).default(1),
+  // Unset: the available CPUs, at most UV_THREADPOOL_SIZE - 1
+  ARGON2_MAX_CONCURRENCY: z.coerce.number().int().min(1).optional(),
+  // Unset: 16 x ARGON2_MAX_CONCURRENCY (a wait of about 16 hashes); beyond it
+  // the request gets a 503
+  ARGON2_MAX_QUEUE: z.coerce.number().int().min(0).optional(),
+});
+
 // Also read on its own by the seed (prisma/seed.ts), which runs without the
 // rest of the app env
 export const passwordPolicyEnvSchema = z.object({
@@ -68,6 +90,7 @@ export const passwordPolicyEnvSchema = z.object({
 });
 
 const envObjectSchema = z.object({
+  ...argon2EnvSchema.shape,
   // Unset means development once validated (see runsProductionChecks)
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   PORT: z.coerce.number().default(3000),
@@ -120,7 +143,7 @@ const envObjectSchema = z.object({
   // Floor of the wait before refusing an unknown e-mail or a locked account
   // without argon2: the wait is the average of the real argon2 checks of this
   // instance, never under this, plus up to 10%
-  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(12),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),

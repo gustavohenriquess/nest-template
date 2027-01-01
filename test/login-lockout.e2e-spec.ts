@@ -2,7 +2,7 @@
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import type { MockInstance } from 'vitest';
 import { type INestApplication } from '@nestjs/common';
 import { CustomThrottlerGuard } from '@/core/guards/custom-throttler.guard';
@@ -39,7 +39,7 @@ describe('Login lockout per account (e2e)', () => {
       data: {
         email,
         name: 'Lockout User',
-        password: await argon2.hash(PASSWORD),
+        password: await hashPassword(PASSWORD),
         status: 'ACTIVE',
       },
     });

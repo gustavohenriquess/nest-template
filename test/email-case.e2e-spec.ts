@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import request from 'supertest';
-import * as argon2 from 'argon2';
+import { hashPassword } from './utils/hash-password';
 import { Client } from 'pg';
 import { type INestApplication } from '@nestjs/common';
 import { E2EHelper } from './utils/e2e-helper';
@@ -54,7 +54,7 @@ describe('Case-insensitive e-mail (e2e)', () => {
       data: {
         name: 'Case Admin',
         email: 'admin@email-case.test',
-        password: await argon2.hash('Admin123!'),
+        password: await hashPassword('Admin123!'),
         status: 'ACTIVE',
         roles: {
           connectOrCreate: {
@@ -118,7 +118,7 @@ describe('Case-insensitive e-mail (e2e)', () => {
     await db.query(
       `INSERT INTO "auth"."users" ("id", "name", "email", "password", "status", "updatedAt")
        VALUES (gen_random_uuid(), 'Legacy', 'Legacy.User@Email-Case.TEST', $1, 'ACTIVE', now())`,
-      [await argon2.hash('Legacy123')],
+      [await hashPassword('Legacy123')],
     );
 
     // As `prisma migrate deploy` runs it
