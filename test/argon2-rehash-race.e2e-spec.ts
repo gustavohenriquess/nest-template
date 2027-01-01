@@ -66,7 +66,7 @@ describe('concurrent logins with an old argon2 hash (e2e)', () => {
         Array(BURST).fill(200),
       );
       await waitFor(async () =>
-        /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test(await storedHash())
+        /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test((await storedHash()) ?? '')
           ? true
           : null,
       );

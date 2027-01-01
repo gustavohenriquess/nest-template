@@ -27,3 +27,29 @@ export function clearAuthCookies(
   res.clearCookie('refreshToken', { ...options, path: REFRESH_COOKIE_PATH });
   res.clearCookie('refreshToken', { ...options, path: LEGACY_COOKIE_PATH });
 }
+
+export interface AuthCookieTokens {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: Date;
+  refreshTokenExpiresAt: Date;
+}
+
+// Login (password or social) and refresh
+export function setAuthCookies(
+  res: Response,
+  tokens: AuthCookieTokens,
+  options: AuthCookieOptions,
+): void {
+  res.cookie('accessToken', tokens.accessToken, {
+    ...options,
+    expires: tokens.accessTokenExpiresAt,
+  });
+
+  res.clearCookie('refreshToken', { ...options, path: LEGACY_COOKIE_PATH });
+  res.cookie('refreshToken', tokens.refreshToken, {
+    ...options,
+    path: REFRESH_COOKIE_PATH,
+    expires: tokens.refreshTokenExpiresAt,
+  });
+}

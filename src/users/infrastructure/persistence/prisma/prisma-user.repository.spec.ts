@@ -11,7 +11,7 @@ import { type PrismaService } from '@/core/infrastructure/persistence/prisma/pri
 import { PrismaUserRepository } from './prisma-user.repository';
 import { Prisma } from '@prisma/client';
 import { type UserStatus } from '@/users/domain/entities/user.entity';
-import { NotFoundError } from '@/core/errors/domain.error';
+import { ConflictError, NotFoundError } from '@/core/errors/domain.error';
 
 // Only the Prisma delegates the repository uses
 const createPrismaMock = () => ({
@@ -233,6 +233,92 @@ describe('PrismaUserRepository', () => {
     expect(prismaService.user.create).toHaveBeenCalledWith(
       expect.objectContaining({ omit: { password: true } }),
     );
+  });
+
+  describe('createWithExternalIdentity', () => {
+    const identity = {
+      provider: 'google',
+      subject: 'sub-1',
+      email: 'test@test.com',
+      tenantId: null,
+    };
+
+    it('should create the user and its identity in one statement, without password', async () => {
+      prismaService.user.create.mockResolvedValue({
+        ...mockPrismaUser,
+        password: null,
+      });
+
+      const user = await repository.createWithExternalIdentity(
+        testUser(),
+        identity,
+      );
+
+      expect(user.password).toBeUndefined();
+      expect(prismaService.user.create).toHaveBeenCalledWith({
+        data: {
+          name: 'Test',
+          email: 'test@test.com',
+          status: 'ACTIVE',
+          emailVerifiedAt: null,
+          externalIdentities: { create: identity },
+        },
+        omit: { password: true },
+      });
+    });
+
+    it('should store the emailVerifiedAt of a proved e-mail', async () => {
+      const verifiedAt = new Date('2027-01-01T00:00:00Z');
+      prismaService.user.create.mockResolvedValue(mockPrismaUser);
+
+      await repository.createWithExternalIdentity(
+        testUser({ emailVerifiedAt: verifiedAt }),
+        identity,
+      );
+
+      expect(prismaService.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            emailVerifiedAt: verifiedAt,
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('should map a taken e-mail or identity to ConflictError', async () => {
+      prismaService.user.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique', {
+          code: 'P2002',
+          clientVersion: '1',
+        }),
+      );
+
+      await expect(
+        repository.createWithExternalIdentity(testUser(), identity),
+      ).rejects.toBeInstanceOf(ConflictError);
+    });
+
+    it('should rethrow other errors', async () => {
+      const error = new Error('down');
+      prismaService.user.create.mockRejectedValue(error);
+
+      await expect(
+        repository.createWithExternalIdentity(testUser(), identity),
+      ).rejects.toBe(error);
+    });
+  });
+
+  it('should map a null password hash to no password', async () => {
+    prismaService.user.findFirst.mockResolvedValue({
+      ...mockPrismaUser,
+      password: null,
+    });
+
+    const user = await repository.findWithRolesAndPermissions({
+      email: 'test@test.com',
+    });
+
+    expect(user?.password).toBeUndefined();
   });
 
   it('should find all paginated', async () => {

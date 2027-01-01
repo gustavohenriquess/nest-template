@@ -16,8 +16,9 @@ export interface SessionLimit {
   maxActiveSessions: number;
   // Expiry of the blacklist entries of the evicted sessions' access tokens
   revokedAccessExpiresAt: Date;
-  // The hash the login verified the password against
-  verifiedPasswordHash: string;
+  // The hash the password login verified; unset for a social login, which
+  // checks only that the user is still active
+  verifiedPasswordHash?: string;
 }
 
 export interface CreatedWithinLimit {
@@ -40,8 +41,8 @@ export interface SessionRepository {
    * used active ones so at most maxActiveSessions stay active: their access
    * tokens are blacklisted and their refresh tokens and sessions revoked.
    * Concurrent logins of the same user never pass the limit.
-   * Returns null, creating nothing, when the user is no longer active or the
-   * password changed since the login verified it: a session opened with the
+   * Returns null, creating nothing, when the user is no longer active or,
+   * given verifiedPasswordHash, the password changed since the login verified it: a session opened with the
    * old password would outlive the revocation of the credential change.
    */
   createWithinLimit(

@@ -10,6 +10,8 @@ import type {
 } from '@/core/interfaces/paginated-result.interface';
 import { PrismaService } from '@/core/infrastructure/persistence/prisma/prisma.service';
 import { rethrowNotFound } from '@/core/infrastructure/persistence/prisma/rethrow-not-found';
+import { rethrowConflict } from '@/core/infrastructure/persistence/prisma/rethrow-conflict';
+import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 import type {
   UpdateUserData,
   UserRepository,
@@ -22,7 +24,7 @@ import { Permission } from '@/permissions/domain/entities/permission.entity';
 
 // Most queries omit the hash; only the login query (by email) loads it
 type PrismaUserRecord = Omit<PrismaUser, 'password'> & {
-  password?: string;
+  password?: string | null;
   roles?: (PrismaRole & { permissions?: PrismaPermission[] })[];
   permissions?: PrismaPermission[];
 };
@@ -42,6 +44,25 @@ export class PrismaUserRepository implements UserRepository {
       },
       omit: { password: true },
     });
+    return this.mapToDomain(created);
+  }
+
+  async createWithExternalIdentity(
+    user: User,
+    identity: ExternalIdentityData,
+  ): Promise<User> {
+    const created = await this.prisma.user
+      .create({
+        data: {
+          name: user.name,
+          email: user.email,
+          status: user.status,
+          emailVerifiedAt: user.emailVerifiedAt ?? null,
+          externalIdentities: { create: identity },
+        },
+        omit: { password: true },
+      })
+      .catch(rethrowConflict('Email or external identity already in use'));
     return this.mapToDomain(created);
   }
 
@@ -196,7 +217,7 @@ export class PrismaUserRepository implements UserRepository {
       {
         name: prismaUser.name,
         email: prismaUser.email,
-        password: prismaUser.password,
+        password: prismaUser.password ?? undefined,
         avatarUrl: prismaUser.avatarUrl,
         status: prismaUser.status as UserStatus,
         emailVerifiedAt: prismaUser.emailVerifiedAt,

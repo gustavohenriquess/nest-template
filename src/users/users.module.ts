@@ -11,6 +11,8 @@ import { UpdateUserUseCase } from './application/use-cases/update-user.use-case'
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
 import { USER_AUTH_READER } from './application/ports/user-auth-reader.port';
 import { UserAuthReaderService } from './application/ports/user-auth-reader.service';
+import { USER_PROVISIONER } from './application/ports/user-provisioner.port';
+import { UserProvisionerService } from './application/ports/user-provisioner.service';
 import { USER_ACCOUNT_WRITER } from './application/ports/user-account-writer.port';
 import { UserAccountWriterService } from './application/ports/user-account-writer.service';
 import { USER_PASSWORD_REHASHER } from './application/ports/user-password-rehasher.port';
@@ -37,6 +39,7 @@ import { HibpBreachedPasswordChecker } from './infrastructure/hibp/hibp-breached
     UpdateUserUseCase,
     DeleteUserUseCase,
     { provide: USER_AUTH_READER, useClass: UserAuthReaderService },
+    { provide: USER_PROVISIONER, useClass: UserProvisionerService },
     { provide: USER_ACCOUNT_WRITER, useClass: UserAccountWriterService },
     { provide: USER_PASSWORD_REHASHER, useClass: UserPasswordRehasherService },
     DefaultAdminPasswordCheck,
@@ -48,11 +51,13 @@ import { HibpBreachedPasswordChecker } from './infrastructure/hibp/hibp-breached
   ],
   // Auth reads users only through USER_AUTH_READER, changes them only through
   // USER_ACCOUNT_WRITER (recovery, verification) and USER_PASSWORD_REHASHER.
-  // PasswordPolicy is the check for any other place that sets a password
+  // PasswordPolicy is the check for any other place that sets a password.
+  // USER_PROVISIONER creates the user of a first social login
   exports: [
     USER_AUTH_READER,
     USER_ACCOUNT_WRITER,
     USER_PASSWORD_REHASHER,
+    USER_PROVISIONER,
     PASSWORD_HASHER,
     PasswordPolicy,
   ],

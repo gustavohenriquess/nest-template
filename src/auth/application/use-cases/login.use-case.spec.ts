@@ -815,6 +815,27 @@ describe('LoginUseCase', () => {
         expect(passwordHasher.verify).not.toHaveBeenCalled();
       },
     );
+
+    // An account a social login created has no password: it must look like a
+    // wrong password, time included, and still count toward the lockout
+    it('waits the same delay in the argon2 queue for an account without password', async () => {
+      userReader.findForLogin.mockResolvedValue(
+        testUser({ id: 'social-1', password: undefined }),
+      );
+      const login = useCase.execute(loginDto, metadata);
+      const state = track(login);
+
+      await vi.advanceTimersByTimeAsync(99);
+      expect(state.settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(11);
+      await expect(login).rejects.toThrow(
+        new UnauthorizedError('Incorrect email or password'),
+      );
+      expect(passwordHasher.runInQueue).toHaveBeenCalledTimes(1);
+      expect(passwordHasher.verify).not.toHaveBeenCalled();
+      expect(loginLockout.registerFailure).toHaveBeenCalledWith('social-1');
+      expect(passwordRehasher.rehashIfNeeded).not.toHaveBeenCalled();
+    });
   });
 
   it('should rehash the verified password after the session is created', async () => {

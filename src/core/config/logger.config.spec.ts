@@ -89,6 +89,7 @@ const captureAccessLog = async (
   try {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       headers,
+      redirect: 'manual',
     });
     await response.text();
   } finally {
@@ -185,6 +186,32 @@ describe('loggerConfig', () => {
           res: { headers: Record<string, unknown> };
         };
         expect(logged.res.headers['set-cookie']).toBe('[REDACTED]');
+      });
+
+      it('should hide the state and nonce of a social login redirect', async () => {
+        const lines = await captureAccessLog(
+          '/api/v1/auth/oidc/google/authorize',
+          {
+            respond: (res) => {
+              res.statusCode = 302;
+              res.setHeader(
+                'Location',
+                'https://idp.test/authorize?state=secret-state&nonce=secret-nonce',
+              );
+              res.end();
+            },
+          },
+        );
+
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toContain('secret-state');
+        expect(lines[0]).not.toContain('secret-nonce');
+        const logged = JSON.parse(lines[0]) as {
+          res: { headers: Record<string, unknown> };
+        };
+        expect(logged.res.headers.location).toBe(
+          'https://idp.test/authorize?state=REDACTED&nonce=REDACTED',
+        );
       });
 
       it('should not log the Authorization and Cookie request headers', async () => {

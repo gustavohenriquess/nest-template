@@ -68,6 +68,15 @@ export const loggerConfig: Params = {
       censor: '[REDACTED]',
     },
     serializers: {
+      // The redirects of the social login carry state, nonce and the error
+      // code in the Location query
+      res: (res: { headers?: Record<string, unknown> }) => {
+        const location = res.headers?.location;
+        if (typeof location === 'string') {
+          res.headers = { ...res.headers, location: redactUrlQuery(location) };
+        }
+        return res;
+      },
       // A search can carry an e-mail: keep the query keys, hide the values
       // outside the pagination and sorting allowlist
       req: (req: { url: string; query?: Record<string, unknown> }) => {

@@ -38,10 +38,13 @@ export class UserAccountWriterService implements UserAccountWriter {
   }
 
   // UserCredentialsChangedEvent revokes every session of the user, as in
-  // UpdateUserUseCase
+  // UpdateUserUseCase; passwordSet also unlinks the social identities that
+  // never proved the e-mail (RemoveUntrustedIdentitiesUseCase)
   async resetPassword(id: string, passwordHash: string): Promise<void> {
     await this.userRepository.update(id, { password: passwordHash });
-    await this.eventPublisher.publish(new UserCredentialsChangedEvent(id));
+    await this.eventPublisher.publish(
+      new UserCredentialsChangedEvent(id, true),
+    );
     await this.userRepository.markEmailVerified(id);
   }
 

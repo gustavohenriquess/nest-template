@@ -173,7 +173,7 @@ Public routes in `AccountController` (`src/auth/interface/controllers`). The lin
 - Changing the e-mail through `PATCH /api/v1/users/:id` clears `emailVerifiedAt` and, in the same transaction, deletes the unused reset and verification tokens: a link sent to the old address stops working. A token being issued during the change waits for it (per-user lock and `FOR SHARE`) and is not sent to the old e-mail.
 - `forgot-password`, `reset-password`, `verify-email` and `verify-email/resend` accept 5 calls per 15 min per IP (per user when authenticated); then `429` with `Retry-After`.
 - So the answer does not reveal which e-mails exist, `forgot-password` and the resend do not wait for the e-mail, and a failed send only reaches the log.
-- `AUTH_REQUIRE_VERIFIED_EMAIL=true` makes the login of a user without `emailVerifiedAt` answer `403` `Email not verified`. Off by default.
+- `AUTH_REQUIRE_VERIFIED_EMAIL=true` makes the password login of a user without `emailVerifiedAt` answer `403` `Email not verified`. Off by default. The social login does not read this flag: the provider already identified the user, so a user created by Entra ID (no `emailVerifiedAt`) logs in through Entra even with the flag on.
 
 **E-mail.** Messages go through the `MAILER` port (`src/core/mail/mailer.port.ts`), picked by `MAIL_DRIVER`:
 
@@ -208,7 +208,7 @@ On top of the IP throttler, login counts wrong passwords per account in `auth.us
 - Each failure after a lock (within the window, which restarts at the end of the lock) doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
 - Each failure is a single `UPDATE ... RETURNING` on the user row: failures at the same time wait for the row lock and are all counted.
 - While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without verifying the hash, and is not counted.
-- A successful login clears the three columns. An inactive user with the right password (`403`) is not counted. A future social login must not read or count the lock.
+- A successful login clears the three columns. An inactive user with the right password (`403`) is not counted. The social login neither reads nor counts the lock.
 - Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` and the `userId`; the failure that starts a lock logs a `warn` with the `userId` and `lockedUntil`, without the e-mail.
 
 ### A delay instead of the dummy hash
@@ -243,6 +243,67 @@ With the current parameters (production image, `--cpus 2`, throwaway Postgres an
 | 0 ms | 18.0 / 21.9 ms | 19.7 / 22.4 ms | 19.6 / 23.0 ms |
 
 With the old 18 ms floor, above the new argon2 cost, a direct refusal was ~3.6 ms slower than a wrong password; with 12 ms the gap is ~1.7 ms (the up to 10% jitter and the lockout `UPDATE`).
+
+## Social Login (OIDC)
+
+Login with **Google** (personal accounts), **Google Workspace** (restricted by domain), **Apple** and **Microsoft Entra ID** (single and multi-tenant), through authorization code + PKCE (S256) + `state` + `nonce` with the `openid-client` library. A social login ends in `SessionOpenerService`, with the same rules as the password login: it opens the session within `AUTH_MAX_ACTIVE_SESSIONS`, sets the same `accessToken`/`refreshToken` cookies, writes the login audit, and works the same with refresh, logout and `GET /api/v1/auth/sessions`. Full spec in `.specs/features/auth-oidc-social-login/`.
+
+### Feature flags per login method
+
+| Method | Flag | Default |
+|---|---|---|
+| Password (`POST /api/v1/auth/login`) | `AUTH_PASSWORD_LOGIN_ENABLED` | `true` |
+| Google | `OIDC_GOOGLE_ENABLED` | `false` |
+| Google Workspace | `OIDC_GOOGLE_WORKSPACE_ENABLED` | `false` |
+| Apple | `OIDC_APPLE_ENABLED` | `false` |
+| Microsoft Entra ID | `OIDC_MICROSOFT_ENABLED` | `false` |
+
+They accept only `true` or `false` (any case); any other value (`ture`) fails the boot instead of switching the login off silently, and so does turning every method off. A method that is off answers `404`, like a route that does not exist, and is left out of `GET /api/v1/auth/providers` (a public route listing the enabled methods, e.g. `{ "providers": ["password", "google"] }`). The session routes (refresh, logout, sessions) keep working with the password login off, and turning a method off does not end the sessions it opened.
+
+### Flow
+
+1. The front end sends the browser to `GET /api/v1/auth/oidc/<provider>/authorize?redirect=/dashboard` (`redirect` is optional and only a relative path; an absolute URL, `//host` or `\` is ignored).
+2. The API sets the `oidc_tx` cookie (`HttpOnly`, `Path=/api/v1/auth/oidc`, lifetime `OIDC_TRANSACTION_TTL`, default `10m`): a JWT holding `state`, `nonce`, the `code_verifier` and a `jti`, signed with a key derived from `JWT_SECRET` (it never passes as an access token). It answers `302` to the provider; in the access log the `state` and `nonce` of the `Location` show as `REDACTED`.
+3. The provider comes back to `GET /api/v1/auth/oidc/<provider>/callback` (Apple uses `POST`, `form_post`). The API clears `oidc_tx`, checks `state`, marks the `jti` as used with an `INSERT` into `auth.oidc_consumed_transactions` (a second callback with the same cookie violates the key and gets `invalid_state` before reaching the provider; with the database down the callback fails closed, like the rest of auth), exchanges the `code` with the `code_verifier` and validates the ID token (signature against the JWKS, `iss`, `aud`, `exp`, `nonce`).
+4. Success: session cookies and `302` to `OIDC_SUCCESS_REDIRECT_URL` + `redirect`. Failure: `302` to `OIDC_ERROR_REDIRECT_URL?error=<code>`, with a `FAILED` audit and a `warn` log (no tokens).
+
+Error codes: `access_denied` (the user cancelled), `invalid_state` (cookie missing, expired, of another flow or replayed), `invalid_token` (failed exchange or ID token, a used `code` included), `domain_not_allowed`, `tenant_not_allowed`, `email_not_verified`, `account_not_found`, `inactive_user`, `provider_unavailable` (discovery, JWKS or exchange down or slower than `OIDC_HTTP_TIMEOUT_MS`).
+
+### User and identity
+
+- External identities live in `auth.external_identities`, unique per (`provider`, `subject`) and one per provider per user. Once linked, the login uses the identity's user, even if the e-mail changed at the provider.
+- **First login**: with `OIDC_LINK_BY_EMAIL=true` (default) it links to the user with the same e-mail **only** when the provider asserts `email_verified` (Google, Workspace, Apple) and the e-mail proves current ownership. For consumer Google that means `@gmail.com` only: a Google account can carry any address, verified once at sign-up, and whoever left the company keeps it; company accounts come in through Workspace, checked by `hd`. Outside Gmail the Google login still requires `email_verified` and creates a user, but never links by e-mail. Otherwise it creates an `ACTIVE` user **without password and without any role or permission**: `@Roles`/`@Permissions` routes answer `403` until an admin grants roles; authenticated-only routes work. Name and avatar are filled in only on creation.
+- **An account created only by untrusted identities gets no link**: an account without password whose identities never proved the e-mail (Entra, or Google outside Gmail) answers `account_not_found` to a verified Google/Apple login with the same e-mail. Otherwise whoever creates the account through Entra with the victim's e-mail (pre-account hijacking) would later receive the victim's login. An account without password nor identity (created by an admin or a seed) stays linkable.
+- **Password set by an admin or by the password reset** (`PATCH /api/v1/users/:id` with `password`, or `POST /api/v1/auth/reset-password`): the account becomes joinable by e-mail, so the identities that do not prove the e-mail (Entra, Google outside Gmail) are removed and every session ends (sessions do not record the login method). Both paths publish `UserCredentialsChangedEvent` with `passwordSet`, and the listener calls `RemoveUntrustedIdentitiesUseCase`. The reset does not clear the account lockout.
+- **`emailVerifiedAt` of the created user (D-13)**: set on creation when the provider proves the e-mail (verified Gmail, Workspace, Apple, relay included); not set for Entra ID nor Google outside Gmail. Linking to an existing account leaves its `emailVerifiedAt` unchanged.
+- **Apple relay e-mail** (`@privaterelay.appleid.com`, "Hide My Email"): the address is unique to the app and proves no ownership of another account, so it never links by e-mail; a new user is created.
+- **Entra ID never links by e-mail** (Entra's `email` claim is not verified, the nOAuth attack): the user is identified by `<tid>:<oid>`, and an e-mail already taken answers `account_not_found`.
+- An `INACTIVE`/`PENDING` or deleted user cannot log in (`inactive_user`), as with the password login. A user created through OIDC (no password) who tries `POST /login` gets `401`, like a wrong password: the same delay in the argon2 queue, counted toward the lock and never rehashed.
+
+### Per-provider configuration
+
+```bash
+OIDC_CALLBACK_BASE_URL=https://api.example.com      # callback: <base>/api/v1/auth/oidc/<provider>/callback
+OIDC_SUCCESS_REDIRECT_URL=https://app.example.com/
+OIDC_ERROR_REDIRECT_URL=https://app.example.com/login
+OIDC_GOOGLE_ENABLED=true
+OIDC_GOOGLE_CLIENT_ID=...
+OIDC_GOOGLE_CLIENT_SECRET=...
+OIDC_GOOGLE_WORKSPACE_ENABLED=true                 # its own credentials
+OIDC_GOOGLE_WORKSPACE_ALLOWED_DOMAINS=acme.com     # checks the hd claim; the e-mail alone is not enough
+OIDC_APPLE_ENABLED=true
+OIDC_APPLE_CLIENT_ID=com.acme.web                  # Services ID
+OIDC_APPLE_TEAM_ID=...
+OIDC_APPLE_KEY_ID=...
+OIDC_APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."  # .p8; the ES256 client_secret is signed per exchange
+OIDC_MICROSOFT_ENABLED=true
+OIDC_MICROSOFT_TENANT=organizations                # or the tenant GUID (single tenant)
+OIDC_MICROSOFT_ALLOWED_TENANT_IDS=<tid>,<tid>      # required for multi-tenant; * allows any tenant
+```
+
+Apple requires HTTPS and gets the `oidc_tx` cookie as `SameSite=None; Secure`, because it posts the callback from its own site. Personal Microsoft accounts (`consumers`) are refused, and `OIDC_MICROSOFT_TENANT` only takes the tenant GUID, `organizations` or `common`: any other value (the `contoso.onmicrosoft.com` domain included) fails the boot.
+
+The single-use `state` lives in Postgres, so the social login does not depend on Redis (`CACHE_ENABLED` may stay `false`). Expired rows (`expiresAt` = use + `OIDC_TRANSACTION_TTL`) are deleted by the auth cleanup job, along with the blacklist. Each provider's discovery runs on its first login only: the API boots without external network.
 
 ## Login Audit Retention
 

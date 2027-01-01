@@ -6,6 +6,7 @@ import {
   type CreateUserProps,
   type User,
 } from '@/users/domain/entities/user.entity';
+import type { ExternalIdentityData } from '@/users/domain/entities/external-identity';
 
 export type UpdateUserData = Partial<
   Pick<
@@ -22,6 +23,14 @@ export type UserSortField = (typeof USER_SORT_FIELDS)[number];
 
 export interface UserRepository {
   create(user: User): Promise<User>;
+  /**
+   * Creates the user and its external identity atomically. Throws
+   * ConflictError when the e-mail or the identity is already taken.
+   */
+  createWithExternalIdentity(
+    user: User,
+    identity: ExternalIdentityData,
+  ): Promise<User>;
   findAll(
     page: number,
     limit: number,

@@ -73,13 +73,15 @@ describe('UserAccountWriterService', () => {
     });
   });
 
-  it('should store the hash, end every session, then verify the e-mail', async () => {
+  // passwordSet: auth also unlinks the identities that never proved the
+  // e-mail, as when an admin sets the password
+  it('should store the hash, end every session and unlink untrusted identities, then verify the e-mail', async () => {
     await writer.resetPassword('user-1', 'new-hash');
     expect(repository.update).toHaveBeenCalledWith('user-1', {
       password: 'new-hash',
     });
     expect(publisher.publish).toHaveBeenCalledWith(
-      new UserCredentialsChangedEvent('user-1'),
+      new UserCredentialsChangedEvent('user-1', true),
     );
     expect(calls).toEqual(['update:user-1', 'publish', 'verify:user-1']);
   });

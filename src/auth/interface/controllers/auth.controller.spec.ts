@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import type { Mocked } from 'vitest';
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
@@ -157,6 +157,32 @@ describe('AuthController', () => {
       'refresh-token',
       expect.objectContaining({ httpOnly: true }),
     );
+  });
+
+  it('should answer 404, like a missing route, when the password login is off', async () => {
+    config.AUTH_PASSWORD_LOGIN_ENABLED = false;
+
+    await expect(
+      controller.login(
+        { email: 'test@example.com', password: 'password123' },
+        {
+          headers: {},
+          method: 'POST',
+          originalUrl: '/api/v1/auth/login',
+        } as unknown as Request,
+        {} as Response,
+      ),
+    ).rejects.toThrow(new NotFoundException('Cannot POST /api/v1/auth/login'));
+    expect(loginUseCase.execute).not.toHaveBeenCalled();
+  });
+
+  it('should list only the enabled login methods', () => {
+    config.AUTH_PASSWORD_LOGIN_ENABLED = true;
+    config.OIDC_APPLE_ENABLED = true;
+
+    expect(controller.providers()).toEqual({
+      providers: ['password', 'apple'],
+    });
   });
 
   it('should normalize missing metadata and prefer dto.deviceName', async () => {

@@ -15,26 +15,28 @@ enum LoginAuditStatus {
 }
 
 model User {
-  id               String         @id @default(uuid())
-  name             String
-  email            String         @unique
-  password         String
-  avatarUrl        String?
-  status           UserStatus     @default(PENDING)
-  roles            Role[]
-  permissions      Permission[]
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  deletedAt        DateTime?
+  id                 String             @id @default(uuid())
+  name               String
+  email              String             @unique
+  // Null for users created by a social login (OIDC) without a password
+  password           String?
+  avatarUrl          String?
+  status             UserStatus         @default(PENDING)
+  roles              Role[]
+  permissions        Permission[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
   // Login lockout: failures since firstFailedAt, locked while lockedUntil is
   // in the future
-  failedLoginCount Int            @default(0)
-  firstFailedAt    DateTime?
-  lockedUntil      DateTime?
-  refreshTokens    RefreshToken[]
-  sessions         Session[]
-  emailVerifiedAt  DateTime?
-  accountTokens    AccountToken[]
+  failedLoginCount   Int                @default(0)
+  firstFailedAt      DateTime?
+  lockedUntil        DateTime?
+  refreshTokens      RefreshToken[]
+  sessions           Session[]
+  emailVerifiedAt    DateTime?
+  accountTokens      AccountToken[]
+  externalIdentities ExternalIdentity[]
 
   @@index([deletedAt, createdAt])
   @@map("users")
@@ -133,5 +135,36 @@ model LoginAudit {
   @@index([userId])
   @@index([createdAt])
   @@map("login_audits")
+  @@schema("auth")
+}
+
+// An account at an external OIDC provider (Google, Apple, Entra ID) linked to a user
+model ExternalIdentity {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 'google' | 'google-workspace' | 'apple' | 'microsoft'
+  provider  String
+  // The ID token sub; for Entra ID "<tid>:<oid>"
+  subject   String
+  email     String?
+  // tid (Entra ID) or hd (Google Workspace)
+  tenantId  String?
+  createdAt DateTime @default(now())
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("external_identities")
+  @@schema("auth")
+}
+
+// Social login transactions (the jti of the oidc_tx cookie) already used by a
+// callback, so a replayed state is refused; deleted by AuthCleanupService
+model OidcConsumedTransaction {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("oidc_consumed_transactions")
   @@schema("auth")
 }

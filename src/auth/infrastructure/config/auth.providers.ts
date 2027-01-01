@@ -12,6 +12,7 @@ import {
 import { PrismaAccountTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-account-token.repository';
 import { PrismaBlacklistRepository } from '@/auth/infrastructure/persistence/prisma/prisma-blacklist.repository';
 import { PrismaLoginAuditRepository } from '@/auth/infrastructure/persistence/prisma/prisma-login-audit.repository';
+import { PrismaOidcTransactionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-oidc-transaction.repository';
 import { PrismaRefreshTokenRepository } from '@/auth/infrastructure/persistence/prisma/prisma-refresh-token.repository';
 import { PrismaSessionRepository } from '@/auth/infrastructure/persistence/prisma/prisma-session.repository';
 
@@ -35,7 +36,8 @@ export const authTokenTtlProvider: FactoryProvider<AuthTokenTtl> = {
 };
 
 // Every repository whose expired rows AuthCleanupService deletes (login
-// audits expire after LOGIN_AUDIT_RETENTION_DAYS)
+// audits expire after LOGIN_AUDIT_RETENTION_DAYS; used social login
+// transactions after OIDC_TRANSACTION_TTL)
 export const cleanableTokenRepositoriesProvider: FactoryProvider<
   CleanableRepository[]
 > = {
@@ -46,6 +48,7 @@ export const cleanableTokenRepositoriesProvider: FactoryProvider<
     PrismaRefreshTokenRepository,
     PrismaSessionRepository,
     PrismaLoginAuditRepository,
+    PrismaOidcTransactionRepository,
     PrismaAccountTokenRepository,
   ],
 };

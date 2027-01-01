@@ -74,6 +74,14 @@
 - **Date**: 2027-01-01
 - **Status**: active
 
+### AD-010
+- **Decision**: Identidades de provedores externos (OIDC) ficam em `auth.external_identities`, únicas por (`provider`, `subject`) e uma por provedor por usuário, criadas junto com o usuário pela porta `USER_PROVISIONER` do módulo `users`. Todo login (senha ou social) termina no `SessionOpenerService` (sessão, tokens e auditoria), e cada tipo de login tem uma feature flag estrita no `env.schema.ts` (`AUTH_PASSWORD_LOGIN_ENABLED`, `OIDC_<PROVIDER>_ENABLED`); tipo desligado responde `404`.
+- **Reason**: O `SessionOpenerService` dá ao login social as mesmas regras de sessão, tokens e auditoria do login por senha (que, depois do merge da L1, mantém o próprio fluxo por causa do lockout, do atraso na fila do argon2 e do retry após rehash concorrente); a transação OIDC vai num cookie assinado e o `jti` usado no Postgres, sem depender do Redis.
+- **Trade-off**: `users.password` passou a aceitar `NULL`; `SessionLimit.verifiedPasswordHash` ficou opcional (o login social confere só o status).
+- **Scope**: `src/auth/`, `src/users/application/ports/`, `prisma/schema/auth.prisma`, `src/core/config/env.schema.ts`
+- **Date**: 2026-12-31
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/auth-multi-device-sessions/`

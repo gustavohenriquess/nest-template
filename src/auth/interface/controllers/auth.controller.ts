@@ -34,15 +34,18 @@ import { SessionIdParamDto } from '@/auth/interface/dto/session-id-param.dto';
 import { ApiEnvelopedResponse } from '@/core/decorators/api-enveloped-response.decorator';
 import { AuthTokensResponseDto } from '@/auth/interface/dto/auth-tokens-response.dto';
 import { SessionResponseDto } from '@/auth/interface/dto/session-response.dto';
+import { LoginProvidersResponseDto } from '@/auth/interface/dto/login-providers-response.dto';
+import { routeNotFound } from '@/auth/interface/route-not-found';
+import { enabledLoginMethods } from '@/auth/infrastructure/config/login-methods';
 import { CurrentUser } from '@/core/auth/decorators/current-user.decorator';
 import { Public } from '@/core/auth/decorators/public.decorator';
 import type { UserSession } from '@/core/auth/interfaces/user-session.interface';
 import {
   type AuthCookieOptions,
+  type AuthCookieTokens,
   authCookieOptions,
   clearAuthCookies,
-  LEGACY_COOKIE_PATH,
-  REFRESH_COOKIE_PATH,
+  setAuthCookies,
 } from '@/core/auth/auth-cookies';
 
 @ApiTags('Auth')
@@ -83,31 +86,8 @@ export class AuthController {
       : { accessToken: tokens.accessToken };
   }
 
-  private setAuthCookies(
-    res: Response,
-    tokens: {
-      accessToken: string;
-      refreshToken: string;
-      accessTokenExpiresAt: Date;
-      refreshTokenExpiresAt: Date;
-    },
-  ): void {
-    const baseOptions = this.getBaseCookieOptions();
-
-    res.cookie('accessToken', tokens.accessToken, {
-      ...baseOptions,
-      expires: tokens.accessTokenExpiresAt,
-    });
-
-    res.clearCookie('refreshToken', {
-      ...baseOptions,
-      path: LEGACY_COOKIE_PATH,
-    });
-    res.cookie('refreshToken', tokens.refreshToken, {
-      ...baseOptions,
-      path: REFRESH_COOKIE_PATH,
-      expires: tokens.refreshTokenExpiresAt,
-    });
+  private setAuthCookies(res: Response, tokens: AuthCookieTokens): void {
+    setAuthCookies(res, tokens, this.getBaseCookieOptions());
   }
 
   private resolveRefreshToken(
@@ -127,17 +107,34 @@ export class AuthController {
   }
 
   @Public()
+  @Get('providers')
+  @ApiOperation({ summary: 'List the enabled login methods' })
+  @ApiEnvelopedResponse(LoginProvidersResponseDto)
+  providers(): LoginProvidersResponseDto {
+    return { providers: enabledLoginMethods(this.configService) };
+  }
+
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and open a device session' })
   @ApiEnvelopedResponse(AuthTokensResponseDto)
   @ApiResponse({ status: 401, description: 'Incorrect email or password' })
   @ApiResponse({ status: 403, description: 'Inactive or pending user' })
+  @ApiResponse({
+    status: 404,
+    description: 'Password login is off (AUTH_PASSWORD_LOGIN_ENABLED=false)',
+  })
   async login(
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthTokensResponseDto> {
+    if (
+      this.configService.get<boolean>('AUTH_PASSWORD_LOGIN_ENABLED') === false
+    ) {
+      throw routeNotFound(req);
+    }
     const rawUserAgent = req.headers['user-agent'];
     const rawDeviceName = req.headers['x-device-name'];
     const deviceName =

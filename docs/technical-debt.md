@@ -44,7 +44,7 @@ related:
 # Auditoria de Padrões e Dependências Técnicas (Technical Debt)
 
 > **Data da Auditoria:** 2026-12-09  
-> **Última atualização de status:** 2027-01-01 (159 de 165 resolvidos: #1 a #111, #113 a #159 e #161; abertos: #112 (parcial), #160 e #162 a #165; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
+> **Última atualização de status:** 2027-01-01 (160 de 168 resolvidos: #1 a #111, #113 a #159, #161 e #166; abertos: #112 (parcial), #160, #162 a #165, #167 e #168; coluna `resolved` da [Seção 12](#12-matriz-completa-de-erros-e-dependências-técnicas))  
 > **Escopo:** Auditoria completa do repositório (`src/`, `prisma/`, `test/`, `docs/`, `.agents/`, `.specs/`, `.github/workflows/` e arquivos de configuração na raiz).
 
 ---
@@ -441,7 +441,7 @@ Os padrões abaixo estão estabelecidos em `.agents/rules/` e nas configuraçõe
 
 <!-- ai:section id="project-overview.technical-debt.matrix" category="architecture" tags="matrix,table,issues,prioritized" -->
 
-Tabela consolidada com todos os **165** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
+Tabela consolidada com todos os **168** achados identificados nesta auditoria, ordenados estritamente de **Crítica** à **Baixa** (achados registrados depois da auditoria entram no fim, com número novo).
 
 | number | Severidade | Concern | Location (file:line) | Impact | Mitigation | resolved |
 | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -610,5 +610,8 @@ Tabela consolidada com todos os **165** achados identificados nesta auditoria, o
 | 163 | Baixa | Troca de e-mail não envia nova verificação | `src/users/application/use-cases/update-user.use-case.ts` | O `PATCH /users/:id` com outro e-mail zera `emailVerifiedAt`, mas não manda o link para o endereço novo: com `AUTH_REQUIRE_VERIFIED_EMAIL=true`, o usuário só volta a logar depois de pedir `POST /auth/verify-email/resend` | Publicar um evento de e-mail alterado e reaproveitar o `UserCreatedListener` (envio pelo `AccountEmailService`). Registrado na onda L2. | [ ] |
 | 164 | Baixa | E-mails de conta sem fila nem retentativa | `src/auth/application/services/account-email.service.ts` | O envio é feito na hora, sem reenvio automático: se o Resend falhar, o erro só vai para o log e o usuário precisa pedir outro link. No `forgot-password` e no reenvio o envio nem é aguardado, para a resposta não revelar se o e-mail existe | Fila (Pub/Sub ou BullMQ) com retentativa e backoff, mantendo a resposta imediata. Registrado na onda L2. | [ ] |
 | 165 | Baixa | `MAIL_DRIVER=log` é aceito em produção | `src/core/config/env.schema.ts` (`MAIL_DRIVER`) | Com o padrão `log`, um deploy de produção que esquecer `MAIL_DRIVER=resend` sobe normalmente e nenhum e-mail sai (o corpo nem é logado em produção), então reset e verificação param em silêncio | Recusar `log` em produção no `refineProductionSecrets`, ou ao menos um warn no boot. Registrado na onda L2. | [ ] |
+| 166 | Média | Usuário criado pelo login social não grava `emailVerifiedAt` | `src/users/infrastructure/persistence/prisma/prisma-user.repository.ts` (`createWithExternalIdentity`); onda L2 | D-13 decidiu que o e-mail afirmado pelo provedor conta como verificado, mas a coluna `emailVerifiedAt` só chega com a onda L2 (não mergeada); até lá, um usuário criado via OIDC aparece como não verificado para a L2 | Ao mergear a L2, gravar `emailVerifiedAt = now()` no `createWithExternalIdentity` e no vínculo por e-mail verificado; registrado na onda L3 (#238). _Fechado no merge da L2 no #238: `createWithExternalIdentity` grava `emailVerifiedAt` quando o provedor comprova o e-mail (`vouchesForEmail`); Entra ID e Google fora do Gmail não gravam; o vínculo não altera a conta._ | [x] |
+| 167 | Baixa | Vincular/desvincular provedores na conta logada não existe | `.specs/features/auth-oidc-social-login/spec.md` (OIDC-60, OIDC-61) | O usuário não liga uma segunda conta (por exemplo Apple depois de Google) nem remove uma; o Entra, que nunca vincula por e-mail, não junta conta existente | Story P3 adiada na onda L3 (#238): `GET /api/v1/auth/oidc/<provider>/link` autenticado e remoção com `409` quando é a única forma de login. | [ ] |
+| 168 | Baixa | Login social só entrega a sessão por cookie | `src/auth/interface/controllers/oidc.controller.ts` (`finish`) | Clientes sem cookie (apps nativos, `AUTH_REFRESH_TOKEN_IN_BODY=true`) não recebem os tokens, porque o callback termina num redirect (D-08) | Quando houver cliente nativo, trocar por um código de uso único no redirect, resgatado num `POST`, ou PKCE do próprio app; registrado na onda L3 (#238). | [ ] |
 
 <!-- ai:doc-end id="project-overview.technical-debt" -->

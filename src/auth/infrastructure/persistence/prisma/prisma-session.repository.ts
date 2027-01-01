@@ -59,11 +59,15 @@ export class PrismaSessionRepository
       // FOR SHARE makes a password or status update wait for this commit, so
       // the revocation that follows it sees the new session; an update that
       // committed first shows here as another hash or status
-      const [user] = await tx.$queryRaw<{ password: string }[]>`
+      const [user] = await tx.$queryRaw<{ password: string | null }[]>`
         SELECT "password" FROM "auth"."users"
         WHERE "id" = ${input.userId} AND "status" = 'ACTIVE' AND "deletedAt" IS NULL
         FOR SHARE`;
-      if (user?.password !== verifiedPasswordHash) {
+      if (
+        !user ||
+        (verifiedPasswordHash !== undefined &&
+          user.password !== verifiedPasswordHash)
+      ) {
         return null;
       }
       const now = new Date();

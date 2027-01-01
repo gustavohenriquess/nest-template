@@ -155,11 +155,19 @@ export class LoginUseCase {
       return this.rejectAfterDelay();
     }
 
-    const isPasswordValid = await this.passwordHasher.verify(
-      user.password,
-      input.password,
-      this.recordArgon2,
-    );
+    // No password (an account a social login created): the same wait in the
+    // argon2 queue as a real check, then the refusal of a wrong password, so
+    // neither the time nor the answer tells it apart
+    let isPasswordValid = false;
+    if (user.password) {
+      isPasswordValid = await this.passwordHasher.verify(
+        user.password,
+        input.password,
+        this.recordArgon2,
+      );
+    } else {
+      await this.passwordHasher.runInQueue(() => this.rejectDelay.wait());
+    }
 
     if (!isPasswordValid) {
       const lockedUntil = await this.loginLockout.registerFailure(userId);
