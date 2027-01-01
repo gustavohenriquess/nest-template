@@ -30,18 +30,17 @@ Decisões ativas respeitadas: AD-001/AD-002 (repositórios atrás de portas; lim
 sequenceDiagram
     participant B as Navegador
     participant API as OidcController
-    participant R as Redis (transação)
     participant P as Provedor (Google/Apple/Entra)
     participant UC as OidcLoginUseCase
     participant DB as Postgres
 
     B->>API: GET /api/v1/auth/oidc/:provider/authorize?redirect=/painel
-    API->>R: SET oidc:tx:<txId> {provider,state,nonce,verifier,redirect} EX 600
-    API-->>B: 302 provedor + Set-Cookie oidc_tx=<txId>
+    API-->>B: 302 provedor + Set-Cookie oidc_tx=<JWT {jti,provider,state,nonce,verifier,redirect}>
     B->>P: login + consentimento
     P-->>B: 302 (GET) ou form_post (POST, Apple)
     B->>API: /api/v1/auth/oidc/:provider/callback?code&state (+ cookie oidc_tx)
-    API->>R: GETDEL oidc:tx:<txId>
+    API->>API: abre o oidc_tx (assinatura, exp, provedor, state)
+    API->>DB: INSERT oidc_consumed_transactions (jti) — repetido: invalid_state
     API->>P: POST token (code + code_verifier [+ client_secret JWT Apple])
     API->>API: valida id_token (JWKS, iss, aud, exp, nonce) + regra do provedor (hd / tid)
     API->>UC: execute(claims, metadata)
@@ -80,7 +79,7 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 | Cookies do login | `AuthController.setAuthCookies` + `src/core/auth/auth-cookies.ts` | Extrair `setAuthCookies` para `auth-cookies.ts` e chamar dos dois controllers. |
 | `normalizeEmail` | `src/users/domain/value-objects/email.ts` | Comparação de e-mail no vínculo. |
 | `UserAuthReader` | `src/users/application/ports/user-auth-reader.port.ts` | Ganha `findForOidc(email)` (sem hash) para o vínculo. |
-| `CacheService` (ioredis) | `src/core/cache/cache.service.ts` | Guarda a transação OIDC com TTL e `GETDEL` (método novo, se faltar). Hoje o `CacheService` degrada para o banco quando o Redis cai; para a transação OIDC a falta de Redis vira `503`. |
+| `CleanableRepository` + `AuthCleanupService` | `src/auth/application/services/auth-cleanup.service.ts` | O `PrismaOidcTransactionRepository` (Postgres, `auth.oidc_consumed_transactions`) marca cada `jti` usado e entra na limpeza das linhas vencidas, junto com a blacklist. A transação OIDC não usa o Redis. |
 | `env.schema.ts` (zod + `superRefine`) | `src/core/config/` | Variáveis por provedor, obrigatórias só quando o provedor está ligado. |
 | `@Public()` | `src/core/auth/decorators/public.decorator.ts` | Rotas `providers`, `authorize`, `callback`. |
 | Padrão `*_ENABLED` + `booleanFromEnv` + `superRefine` | `src/core/config/env.schema.ts` (`PUBSUB_ENABLED`, `CACHE_ENABLED`, regra do `GCP_PRIMARY_PROJECT_ID`) | É o mecanismo de feature flag que o projeto já tem; as cinco flags de login seguem o mesmo formato. Não há biblioteca de feature flag. |
@@ -135,11 +134,11 @@ Ideia central: a parte OIDC termina em um objeto de claims já validado (`Verifi
 
 ### `OidcTransactionStore`
 
-> Substituído na implementação: a transação vai no cookie `oidc_tx` e só o `jti` usado é gravado, por `PrismaOidcTransactionRepository.consume(jti, expiresAt)` (`CleanableRepository`). O desenho original abaixo fica como histórico.
+A transação inteira vai no cookie `oidc_tx` (`OidcTransactionCodec`); no banco fica só o `jti` já usado.
 
-- **Local**: porta `src/auth/domain/repositories/oidc-transaction.repository.ts`; implementação `src/auth/infrastructure/persistence/redis/redis-oidc-transaction.repository.ts`.
-- **Interface**: `save(txId, tx, ttlMs): Promise<void>`; `take(txId): Promise<OidcTransaction | null>` (`GETDEL`, uso único).
-- Sem `CleanableRepository`: o TTL do Redis limpa (AD-002 permite).
+- **Local**: `src/auth/infrastructure/persistence/prisma/prisma-oidc-transaction.repository.ts` (Postgres, tabela `auth.oidc_consumed_transactions`).
+- **Interface**: `consume(jti, expiresAt): Promise<boolean>` (`INSERT`; `false` quando o `jti` já existe, qualquer outra falha é relançada e o callback falha fechado).
+- `CleanableRepository`: `cleanupExpired()` apaga as linhas com `expiresAt` vencido, no `AuthCleanupService`.
 
 ### `ExternalIdentityRepository`
 - **Local**: porta `src/auth/domain/repositories/external-identity.repository.ts`; `PrismaExternalIdentityRepository` em `src/auth/infrastructure/persistence/prisma/` (AD-003).
@@ -296,7 +295,7 @@ O motivo detalhado vai só para o log (`provider`, `reason`, `userId`), nunca `c
 | Decisão | Escolha | Por quê |
 | --- | --- | --- |
 | Biblioteca | `openid-client` 6 | Menor número de dependências, PKCE/nonce/Entra nativos. |
-| Onde guardar a transação | Redis + cookie com `txId` | Redis já é obrigatório (throttler); cookie só amarra ao navegador. Alternativa (cookie cifrado com tudo) exigiria chave nova e cripto própria. |
+| Onde guardar a transação | Cookie `oidc_tx` assinado (JWT com chave derivada do `JWT_SECRET`) + `jti` usado no Postgres | O Redis é opcional no template e ficou fora por custo (decisão do dono, revisão do #238); o Postgres já é obrigatório e dá o uso único com uma chave primária. |
 | Entrega dos tokens | Cookies do login + `302` | D-08; nenhum token em URL. |
 | Feature flag | `*_ENABLED` no `env.schema.ts`, lidas por `LoginMethodFlags` | Mecanismo que o projeto já usa; sem dependência nova. |
 | Tipo desligado | `404` | Igual a rota inexistente; `403` revelaria que o método existe e só está fechado. |
