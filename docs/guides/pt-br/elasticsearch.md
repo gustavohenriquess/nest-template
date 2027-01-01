@@ -70,6 +70,8 @@ Provisionado pelo `kibana-setup`:
 - Buscas salvas: erros, respostas 5xx, logins com falha (401), eventos de auth (reuso, bloqueios, sessões expulsas, logouts) e requisições lentas (> 1 s).
 - Dashboard **nest-template overview**: logs por nível, 4xx e 5xx por status, requisições por segundo, p95 de latência no tempo e por rota, logins com falha e as tabelas de eventos de auth e de erros.
 
+O Kibana também instala sozinho os pacotes de conteúdo da Elastic **PostgreSQL OTel** (7 dashboards) e **Redis OTel** (2 dashboards) assim que aparecem `metrics-postgresqlreceiver.otel-*` e `metrics-redisreceiver.otel-*` (os receivers `postgresql` e `redis` do Collector). Eles consultam métricas que os receivers deixam desligadas por padrão (`postgresql.blks_hit`, `postgresql.blks_read`, `postgresql.database.locks`, `postgresql.tup_*`, `postgresql.deadlocks`, `postgresql.temp*`, `redis.maxmemory`) e os eventos `db.server.query_sample` (Active Queries); o overlay do Elasticsearch liga tudo isso, e as query samples passam pelo pipeline de logs com os literais já trocados por `?`. Os dois painéis de top queries do **Query Performance** ficam vazios: o `db.server.top_query` exige a extensão `pg_stat_statements` em `shared_preload_libraries`, o que pede reiniciar o Postgres, por isso fica desligado.
+
 O que funciona no Basic com estes dados OTel, e o que não:
 
 | Recurso | Situação |

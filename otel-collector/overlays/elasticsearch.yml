@@ -2,6 +2,32 @@
 # Elasticsearch, in the OTel-native schema (logs-*.otel-*, traces-*.otel-*,
 # metrics-*.otel-*). Loaded after the base config; the Collector replaces lists
 # when it merges, so each pipeline repeats the base exporters
+# The Kibana PostgreSQL OTel and Redis OTel dashboards (content packages that
+# Kibana installs on its own once metrics-postgresqlreceiver.otel-* and
+# metrics-redisreceiver.otel-* show up) query metrics these receivers leave
+# off by default, and the query samples of Active Queries
+receivers:
+  postgresql:
+    metrics:
+      postgresql.blks_hit: { enabled: true }
+      postgresql.blks_read: { enabled: true }
+      postgresql.deadlocks: { enabled: true }
+      postgresql.temp.io: { enabled: true }
+      postgresql.temp_files: { enabled: true }
+      postgresql.tup_deleted: { enabled: true }
+      postgresql.tup_fetched: { enabled: true }
+      postgresql.tup_inserted: { enabled: true }
+      postgresql.tup_returned: { enabled: true }
+      postgresql.tup_updated: { enabled: true }
+      postgresql.database.locks: { enabled: true }
+    # Sessions from pg_stat_activity, as log events. db.server.top_query stays
+    # off: it needs pg_stat_statements in shared_preload_libraries
+    events:
+      db.server.query_sample: { enabled: true }
+  redis:
+    metrics:
+      redis.maxmemory: { enabled: true }
+
 exporters:
   elasticsearch:
     endpoint: ${env:OTEL_ES_ENDPOINT}
@@ -18,4 +44,6 @@ service:
     metrics:
       exporters: [ prometheus, elasticsearch ]
     logs:
+      # postgresql: the query sample events above
+      receivers: [ otlp, postgresql ]
       exporters: [ otlphttp/loki, elasticsearch ]
