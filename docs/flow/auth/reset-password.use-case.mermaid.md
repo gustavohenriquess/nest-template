@@ -42,7 +42,8 @@ flowchart TD
     Won -- "Sim" --> Update["UserAccountWriter.resetPassword: UserRepository.update(password)"]
     Update --> Event["users.user.credentials-changed → LogoutAllUseCase (todas as sessões)"]
     Event --> Verify["UserRepository.markEmailVerified: emailVerifiedAt se nulo e PENDING → ACTIVE"]
-    Verify --> End(["Fim: void (204)"])
+    Verify --> Unlock["LoginLockout.reset: zera failedLoginCount, firstFailedAt e lockedUntil"]
+    Unlock --> End(["Fim: void (204)"])
 ```
 
 <!-- ai:doc-end id="docs.flow.reset-password-use-case" -->

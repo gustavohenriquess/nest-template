@@ -89,6 +89,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 5. **RESET-05** WHEN o token não existe, expirou, já foi usado ou é de outro tipo THEN o sistema SHALL responder `400` com a mesma mensagem e não mudar a senha.
 6. **RESET-06** WHEN o reset é concluído THEN o sistema SHALL gravar `emailVerifiedAt` se nulo e mudar `PENDING` para `ACTIVE`.
 7. **RESET-07** WHEN a `PasswordPolicy` recusa a nova senha (`400`), o HIBP em fail-closed responde `503` ou a fila do argon2 está cheia (`503` com `Retry-After`) THEN o sistema SHALL responder o erro sem marcar o token como usado e sem mudar a senha.
+8. **RESET-08** WHEN o reset é concluído THEN o sistema SHALL zerar `failedLoginCount`, `firstFailedAt` e `lockedUntil` (o mesmo `LoginLockout.reset` do login com sucesso); WHEN o reset é recusado (token inválido, `PasswordPolicy`, `503`) THEN SHALL não mexer no bloqueio.
 
 ### P1: Verificação de e-mail ⭐ MVP
 
@@ -129,7 +130,7 @@ O template não tem como um usuário que esqueceu a senha recuperar o acesso sem
 | Requirement ID | Story | Status |
 | --- | --- | --- |
 | MAIL-01..04 | P1: Porta de e-mail | Verified |
-| RESET-01..07 | P1: Reset | Verified |
+| RESET-01..08 | P1: Reset | Verified |
 | VERIFY-01..06 | P1: Verificação | Verified |
 | LOGIN-01..02 | P1: Flag de login | Verified |
 | RL-01 | P1: Rate limit | Verified |

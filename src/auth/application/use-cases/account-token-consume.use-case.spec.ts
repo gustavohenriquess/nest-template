@@ -18,6 +18,7 @@ describe('account token use cases', () => {
     resetPassword: ReturnType<typeof vi.fn>;
     markEmailVerified: ReturnType<typeof vi.fn>;
   };
+  let lockout: { reset: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     repository = { findActive: vi.fn(), consume: vi.fn() };
@@ -26,14 +27,16 @@ describe('account token use cases', () => {
       resetPassword: vi.fn().mockResolvedValue(undefined),
       markEmailVerified: vi.fn().mockResolvedValue(undefined),
     };
+    lockout = { reset: vi.fn().mockResolvedValue(undefined) };
   });
 
   describe('ResetPasswordUseCase', () => {
     const run = () =>
-      new ResetPasswordUseCase(repository as never, writer as never).execute(
-        TOKEN,
-        'NewPass123!',
-      );
+      new ResetPasswordUseCase(
+        repository as never,
+        writer as never,
+        lockout as never,
+      ).execute(TOKEN, 'NewPass123!');
 
     it('should check and hash the password, then consume the token and store the hash', async () => {
       repository.findActive.mockResolvedValue('user-1');
@@ -60,6 +63,8 @@ describe('account token use cases', () => {
         order(repository.consume),
       );
       expect(writer.resetPassword).toHaveBeenCalledWith('user-1', 'new-hash');
+      expect(lockout.reset).toHaveBeenCalledWith('user-1');
+      expect(order(writer.resetPassword)).toBeLessThan(order(lockout.reset));
     });
 
     it('should refuse an invalid, expired or used token without checking the password', async () => {
@@ -69,6 +74,7 @@ describe('account token use cases', () => {
       );
       expect(writer.hashNewPassword).not.toHaveBeenCalled();
       expect(repository.consume).not.toHaveBeenCalled();
+      expect(lockout.reset).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -85,6 +91,7 @@ describe('account token use cases', () => {
         await expect(run()).rejects.toBe(error);
         expect(repository.consume).not.toHaveBeenCalled();
         expect(writer.resetPassword).not.toHaveBeenCalled();
+        expect(lockout.reset).not.toHaveBeenCalled();
       },
     );
 
@@ -100,6 +107,7 @@ describe('account token use cases', () => {
       repository.consume.mockResolvedValue(null);
       await expect(run()).rejects.toThrow(BusinessRuleError);
       expect(writer.resetPassword).not.toHaveBeenCalled();
+      expect(lockout.reset).not.toHaveBeenCalled();
     });
   });
 

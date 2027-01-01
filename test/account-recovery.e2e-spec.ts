@@ -217,6 +217,49 @@ describe('Password reset and e-mail verification (e2e)', () => {
       await login('policy-reset', 'NewPass123').expect(200);
     });
 
+    it('should clear the account lockout only when the reset succeeds', async () => {
+      const user = await createUser('locked-reset', 'OldPass123');
+      const email = `locked-reset${DOMAIN}`;
+      const lockoutOf = () =>
+        prisma.user.findUniqueOrThrow({
+          where: { id: user.id },
+          select: {
+            failedLoginCount: true,
+            firstFailedAt: true,
+            lockedUntil: true,
+          },
+        });
+      for (let i = 0; i < 5; i++) {
+        await login('locked-reset', 'WrongPass123').expect(401);
+      }
+      await login('locked-reset', 'OldPass123').expect(401);
+      const locked = await lockoutOf();
+      expect(locked.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
+
+      await http().post('/api/v1/auth/forgot-password').send({ email });
+      const token = tokenFrom(await nextMail(email));
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token, password: 'short' })
+        .expect(400);
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token: 'a'.repeat(64), password: 'NewPass123' })
+        .expect(400);
+      expect(await lockoutOf()).toEqual(locked);
+
+      await http()
+        .post('/api/v1/auth/reset-password')
+        .send({ token, password: 'NewPass123' })
+        .expect(204);
+      expect(await lockoutOf()).toEqual({
+        failedLoginCount: 0,
+        firstFailedAt: null,
+        lockedUntil: null,
+      });
+      await login('locked-reset', 'NewPass123').expect(200);
+    });
+
     it('should refuse an expired token and a verification token', async () => {
       const user = await createUser('expired', 'OldPass123');
       const expired = 'e'.repeat(64);
