@@ -32,11 +32,12 @@ This guide explains the **Identity & Access Management (IAM)** implementation ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Optional: return and accept the refresh token in the body (see below)
    AUTH_REFRESH_TOKEN_IN_BODY=false
-   # Optional: per-account lockout (needs CACHE_ENABLED=true, see below)
+   # Optional: per-account lockout and the delay of a refusal without a hash (see below)
    AUTH_LOCKOUT_MAX_ATTEMPTS=5
    AUTH_LOCKOUT_WINDOW=15m
    AUTH_LOCKOUT_BASE_DURATION=1m
    AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=18
    ```
 2. **Auth Module** (`src/auth/auth.module.ts`):
    ```typescript
@@ -156,14 +157,28 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 
 ## Per-Account Lockout
 
-On top of the IP throttler, login counts failures per account (the e-mail, whether it exists or not) in Redis, so many IPs cannot try passwords on one account without limit:
+On top of the IP throttler, login counts wrong passwords per account in `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), so many IPs cannot try passwords on one account without limit:
 
-- `AUTH_LOCKOUT_MAX_ATTEMPTS` (default `5`) failures (unknown e-mail or wrong password) within `AUTH_LOCKOUT_WINDOW` (default `15m`, counted from the first failure) lock the account for `AUTH_LOCKOUT_BASE_DURATION` (default `1m`).
-- Each failure after a lock doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
-- While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without reading the user or verifying the hash, and is not counted. Unknown e-mails are locked too, so the answer does not reveal whether the account exists.
-- A successful login resets the counter. An inactive user with the right password (`403`) is not counted.
-- Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` (no `userId`, the user is not read); the failure that starts a lock logs a `warn` with the `userId` and the duration, without the e-mail.
-- The counter lives in `auth:lockout:<sha256 of the e-mail>`, with the e-mail hashed. Without Redis (`CACHE_ENABLED=false`) or while it fails, the lockout is off (fail-open, `warn` log) and only the IP throttler limits login.
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (default `5`) wrong passwords within `AUTH_LOCKOUT_WINDOW` (default `15m`, counted from the first failure) lock the account for `AUTH_LOCKOUT_BASE_DURATION` (default `1m`).
+- Each failure after a lock (within the window, which restarts at the end of the lock) doubles it (1m, 2m, 4m...), up to `AUTH_LOCKOUT_MAX_DURATION` (default `15m`, never shorter than the base).
+- Each failure is a single `UPDATE ... RETURNING` on the user row: failures at the same time wait for the row lock and are all counted.
+- While locked, any login (the right password included) gets the same `401 Incorrect email or password` as a wrong password, without verifying the hash, and is not counted.
+- A successful login clears the three columns. An inactive user with the right password (`403`) is not counted. A future social login must not read or count the lock.
+- Attempts refused by the lock go to `auth.login_audits` with status `LOCKED` and the `userId`; the failure that starts a lock logs a `warn` with the `userId` and `lockedUntil`, without the e-mail.
+
+### A delay instead of the dummy hash
+
+An unknown e-mail or a locked account does not run argon2: the answer comes after `AUTH_LOGIN_REJECT_DELAY_MS` (default `18`) plus up to 10% at random, through `setTimeout`. A wrong password on an existing account still verifies the real hash. Tests use `0` (`test/.env.e2e`) or fake timers.
+
+The default comes from timing `argon2.verify` with the current parameters (`m=65536,t=3,p=4`), 40 runs after a warm-up:
+
+| Environment | p50 | p90 | max |
+| --- | --- | --- | --- |
+| Apple M5, host | 18.5 ms | 19.9 ms | 24.1 ms |
+| Apple M5, Docker `node:26-alpine` | 18.4 ms | 19.1 ms | 22.6 ms |
+| Apple M5, Docker `node:26-alpine` with `--cpus=1` | 99.9 ms | 103.6 ms | 106.3 ms |
+
+With `p=4` the time depends on the core count: measure on the production hardware and set the variable. End to end (M5, local Postgres, delay 18, 60 samples) a wrong password took p50 26.5 ms and an unknown e-mail 23.1 ms: the two lockout queries add ~3.5 ms the delay does not cover, and with tens of samples that gap still tells existing accounts from unknown ones. The IP throttler and the lock itself limit the samples; to close the gap, calibrate the delay on the end-to-end time of a wrong password, not on argon2 alone.
 
 ## Login Audit Retention
 

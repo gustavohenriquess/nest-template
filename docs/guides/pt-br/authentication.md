@@ -32,11 +32,12 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_REFRESH_TOKEN_TTL=7d
    # Opcional: devolve e aceita o refresh token no body (veja abaixo)
    AUTH_REFRESH_TOKEN_IN_BODY=false
-   # Opcional: bloqueio por conta (precisa de CACHE_ENABLED=true, veja abaixo)
+   # Opcional: bloqueio por conta e atraso da recusa sem hash (veja abaixo)
    AUTH_LOCKOUT_MAX_ATTEMPTS=5
    AUTH_LOCKOUT_WINDOW=15m
    AUTH_LOCKOUT_BASE_DURATION=1m
    AUTH_LOCKOUT_MAX_DURATION=15m
+   AUTH_LOGIN_REJECT_DELAY_MS=18
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -156,14 +157,28 @@ curl -c jar -b jar -X POST http://localhost:3000/api/v1/auth/refresh
 
 ## Bloqueio por Conta (Lockout)
 
-Além do throttler por IP, o login conta as falhas por conta (o e-mail, exista ou não) no Redis, então muitos IPs não conseguem testar senhas de uma mesma conta sem limite:
+Além do throttler por IP, o login conta as falhas de senha por conta em `auth.users` (`failedLoginCount`, `firstFailedAt`, `lockedUntil`), então muitos IPs não conseguem testar senhas de uma mesma conta sem limite:
 
-- `AUTH_LOCKOUT_MAX_ATTEMPTS` (padrão `5`) falhas (e-mail desconhecido ou senha errada) dentro de `AUTH_LOCKOUT_WINDOW` (padrão `15m`, contado da primeira falha) bloqueiam a conta por `AUTH_LOCKOUT_BASE_DURATION` (padrão `1m`).
-- Cada falha depois de um bloqueio dobra a duração (1m, 2m, 4m...), até `AUTH_LOCKOUT_MAX_DURATION` (padrão `15m`, nunca menor que a base).
-- Durante o bloqueio, qualquer login (inclusive com a senha certa) recebe o mesmo `401 Incorrect email or password` da senha errada, sem consultar o usuário nem verificar o hash, e não conta como falha. Como e-mails inexistentes também são bloqueados, a resposta não revela se a conta existe.
-- O login com sucesso zera o contador. Usuário inativo com a senha certa (`403`) não conta.
-- Tentativas recusadas pelo bloqueio vão para `auth.login_audits` com status `LOCKED` (sem `userId`, pois o usuário não é lido); a falha que inicia um bloqueio gera um log `warn` com o `userId` e a duração, sem o e-mail.
-- O contador fica em `auth:lockout:<sha256 do e-mail>`, com o e-mail em hash. Sem Redis (`CACHE_ENABLED=false`) ou com ele falhando, o lockout fica desligado (fail-open, log `warn`) e só o throttler por IP limita o login.
+- `AUTH_LOCKOUT_MAX_ATTEMPTS` (padrão `5`) senhas erradas dentro de `AUTH_LOCKOUT_WINDOW` (padrão `15m`, contado da primeira falha) bloqueiam a conta por `AUTH_LOCKOUT_BASE_DURATION` (padrão `1m`).
+- Cada falha depois de um bloqueio (dentro da janela, que recomeça no fim do bloqueio) dobra a duração (1m, 2m, 4m...), até `AUTH_LOCKOUT_MAX_DURATION` (padrão `15m`, nunca menor que a base).
+- Cada falha é um único `UPDATE ... RETURNING` na linha do usuário: falhas simultâneas esperam o lock da linha e todas são contadas.
+- Durante o bloqueio, qualquer login (inclusive com a senha certa) recebe o mesmo `401 Incorrect email or password` da senha errada, sem verificar o hash, e não conta como falha.
+- O login com sucesso zera as três colunas. Usuário inativo com a senha certa (`403`) não conta. Um login social futuro não deve consultar nem contar o bloqueio.
+- Tentativas recusadas pelo bloqueio vão para `auth.login_audits` com status `LOCKED` e o `userId`; a falha que inicia um bloqueio gera um log `warn` com o `userId` e o `lockedUntil`, sem o e-mail.
+
+### Atraso no lugar do hash falso
+
+E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai depois de `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `18`) mais até 10% aleatórios, por `setTimeout`. Senha errada numa conta existente continua verificando o hash real. Nos testes o valor é `0` (`test/.env.e2e`) ou o tempo é simulado com fake timers.
+
+O padrão vem da medição do `argon2.verify` com os parâmetros atuais (`m=65536,t=3,p=4`), 40 rodadas após aquecimento:
+
+| Ambiente | p50 | p90 | máx. |
+| --- | --- | --- | --- |
+| Apple M5, host | 18,5 ms | 19,9 ms | 24,1 ms |
+| Apple M5, Docker `node:26-alpine` | 18,4 ms | 19,1 ms | 22,6 ms |
+| Apple M5, Docker `node:26-alpine` com `--cpus=1` | 99,9 ms | 103,6 ms | 106,3 ms |
+
+Com `p=4` o tempo depende do número de núcleos: meça no hardware de produção e ajuste a env. Ponta a ponta (M5, Postgres local, atraso 18, 60 amostras) a senha errada levou p50 26,5 ms e o e-mail inexistente 23,1 ms: as duas consultas do lockout somam ~3,5 ms que o atraso não cobre, e com dezenas de amostras essa diferença ainda separa contas existentes de inexistentes. O throttler por IP e o próprio bloqueio limitam o número de amostras; para fechar a diferença, calibre o atraso pelo tempo ponta a ponta de uma senha errada, não só pelo argon2.
 
 ## Retenção da Auditoria de Login
 
