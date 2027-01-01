@@ -2,6 +2,7 @@ import {
   HttpException,
   HttpStatus,
   NotFoundException,
+  ServiceUnavailableException,
   type ArgumentsHost,
 } from '@nestjs/common';
 import { type Request, type Response } from 'express';
@@ -344,6 +345,24 @@ describe('GlobalExceptionFilter', () => {
           code: ErrorCode.SERVICE_UNAVAILABLE,
         }) as unknown,
       }) as unknown,
+    );
+  });
+
+  // Review of #244: a health report object as errorCode made the field
+  // flattened in Elasticsearch and dropped the later APP-004 logs
+  it('should leave errorCode out of the log when the code is not a string', () => {
+    const report = { prisma_default: { status: 'down' } };
+    filter.catch(
+      new ServiceUnavailableException({ status: 'error', error: report }),
+      mockArgumentsHost,
+    );
+
+    expect(mockResponse.status).toHaveBeenCalledWith(
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    expect(logError).toHaveBeenLastCalledWith(
+      { err: expect.any(ServiceUnavailableException) as unknown },
+      expect.stringMatching(/^GET \/test 503 - /),
     );
   });
 

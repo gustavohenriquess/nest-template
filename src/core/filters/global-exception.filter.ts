@@ -106,16 +106,20 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // also where the message repeats the URL (the router 404)
     const logUrl = redactUrlQuery(request.originalUrl);
     logMessage = logMessage.replaceAll(request.originalUrl, logUrl);
-    // errorCode lets log searches and alerts match a code (e.g. APP-004)
+    // errorCode lets log searches and alerts match a code (e.g. APP-004).
+    // Only a string: the Terminus 503 puts its health report object in
+    // `error`, and one object would turn the field into flattened in
+    // Elasticsearch, where later string codes are then dropped
+    const errorCode = typeof code === 'string' ? { errorCode: code } : {};
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        { err: exception, errorCode: code },
+        { err: exception, ...errorCode },
         `${request.method} ${logUrl} ${status} - ${logMessage}`,
       );
       this.recordOnServerSpan(exception, code);
     } else {
       this.logger.warn(
-        { errorCode: code },
+        errorCode,
         `${request.method} ${logUrl} ${status} - ${logMessage}`,
       );
     }
