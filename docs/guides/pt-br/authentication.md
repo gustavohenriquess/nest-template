@@ -37,7 +37,7 @@ Este guia explica a implementação de **Identity & Access Management (IAM)** ba
    AUTH_LOCKOUT_WINDOW=15m
    AUTH_LOCKOUT_BASE_DURATION=1m
    AUTH_LOCKOUT_MAX_DURATION=15m
-   AUTH_LOGIN_REJECT_DELAY_MS=18
+   AUTH_LOGIN_REJECT_DELAY_MS=12
    ```
 2. **Módulo de Autenticação** (`src/auth/auth.module.ts`):
    ```typescript
@@ -191,7 +191,7 @@ Além do throttler por IP, o login conta as falhas de senha por conta em `auth.u
 
 E-mail inexistente e conta bloqueada não rodam argon2: a resposta sai, por `setTimeout`, depois de `max(AUTH_LOGIN_REJECT_DELAY_MS, EMA)` mais até 10% aleatórios. Essa espera roda dentro da fila do argon2 (`PasswordHasher.runInQueue`, veja [Custo do argon2 e Saturação do Login](#custo-do-argon2-e-saturação-do-login)): espera a mesma fila, ocupa o slot pelo tempo de uma verificação e recebe o mesmo `503` quando a fila está cheia, então sob carga a recusa direta não se distingue de uma conta real. Senha errada numa conta existente continua verificando o hash real.
 
-A EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) é a média móvel exponencial (alpha 0,1), em memória por instância, do tempo de cada `argon2.verify` real, medido dentro do slot da fila (sem a espera na fila, que sob carga inflaria a média): senhas erradas e logins com sucesso, sem hash extra. No boot um único hash de uma senha aleatória, com os parâmetros atuais, dá o valor inicial. Uma amostra acima de 5x a EMA (pausa de GC) é descartada; a 3ª seguida é aceita, para a EMA voltar a subir se o valor inicial foi baixo demais. `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `18`) é só o piso. Nos testes o piso é `0` (`test/.env.e2e`) e o serviço é testado com fake timers e relógio simulado.
+A EMA (`LoginRejectDelay`, `src/auth/application/services/login-reject-delay.service.ts`) é a média móvel exponencial (alpha 0,1), em memória por instância, do tempo de cada `argon2.verify` real, medido dentro do slot da fila (sem a espera na fila, que sob carga inflaria a média): senhas erradas e logins com sucesso, sem hash extra. No boot um único hash de uma senha aleatória, com os parâmetros atuais, dá o valor inicial. Uma amostra acima de 5x a EMA (pausa de GC) é descartada; a 3ª seguida é aceita, para a EMA voltar a subir se o valor inicial foi baixo demais. `AUTH_LOGIN_REJECT_DELAY_MS` (padrão `12`) é só o piso. Nos testes o piso é `0` (`test/.env.e2e`) e o serviço é testado com fake timers e relógio simulado.
 
 O piso padrão vem da medição do `argon2.verify` com os parâmetros anteriores (`m=65536,t=3,p=4`), 40 rodadas após aquecimento; com os atuais (m=19456, t=2, p=1) o argon2 custa menos e a EMA acompanha sozinha (medição abaixo):
 
@@ -209,6 +209,16 @@ Ponta a ponta com o atraso adaptativo (M5 com carga de fundo, Postgres local, 20
 | 0 ms | 58,1 / 65,4 ms | 53,1 / 57,4 ms | 56,5 / 61,3 ms |
 
 A EMA cobre só o argon2: as consultas do lockout (a checagem do bloqueio e o `UPDATE` da contagem, que o e-mail inexistente não faz) deixam ~4–5 ms de diferença, mensurável com dezenas de amostras. O throttler por IP e o próprio bloqueio limitam o número de amostras por conta.
+
+Com os parâmetros atuais (imagem de produção, `--cpus 2`, Postgres e Redis descartáveis, sem carga, 200 amostras intercaladas de cada; `argon2.verify` p50 13,3 ms no container) o piso padrão passou a `12`, logo abaixo do `verify`, para a EMA decidir:
+
+| Piso | Senha errada p50 / p95 | E-mail inexistente p50 / p95 | Conta bloqueada p50 / p95 |
+| --- | --- | --- | --- |
+| 18 ms (anterior) | 19,5 / 23,8 ms | 23,1 / 26,1 ms | 23,5 / 26,3 ms |
+| 12 ms (padrão) | 18,0 / 21,5 ms | 19,7 / 22,8 ms | 20,0 / 23,5 ms |
+| 0 ms | 18,0 / 21,9 ms | 19,7 / 22,4 ms | 19,6 / 23,0 ms |
+
+Com o piso antigo de 18 ms, acima do argon2 novo, a recusa direta ficava ~3,6 ms mais lenta que a senha errada; com 12 ms a diferença é ~1,7 ms (os até 10% aleatórios e o `UPDATE` do lockout).
 
 ## Retenção da Auditoria de Login
 

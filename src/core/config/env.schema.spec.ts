@@ -203,8 +203,8 @@ describe('envSchema', () => {
     },
   );
 
-  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 18 and accept 0', () => {
-    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(18);
+  it('should default AUTH_LOGIN_REJECT_DELAY_MS to 12 and accept 0', () => {
+    expect(validate(validConfig).AUTH_LOGIN_REJECT_DELAY_MS).toBe(12);
     expect(
       validate({ ...validConfig, AUTH_LOGIN_REJECT_DELAY_MS: '0' })
         .AUTH_LOGIN_REJECT_DELAY_MS,

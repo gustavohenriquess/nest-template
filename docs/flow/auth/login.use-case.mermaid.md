@@ -33,8 +33,8 @@ flowchart TD
     FindUser --> Exists{"Usuário existe?"}
     Exists -- "Não" --> AuditUnknown["Emite LoginAttemptedEvent FAILED (sem userId)"] --> Delay
     Exists -- "Sim" --> IsLocked{"LoginLockout.isLocked: lockedUntil no futuro?"}
-    IsLocked -- "Sim" --> AuditLocked["Emite LoginAttemptedEvent LOCKED com userId"] --> Delay["Espera max(AUTH_LOGIN_REJECT_DELAY_MS, EMA do argon2) + até 10% (sem argon2)"] --> ErrDelay["Throw UnauthorizedError (mesma mensagem da senha errada)"]
-    IsLocked -- "Não" --> Verify["PasswordHasher.verify (argon2 com o hash real; o tempo entra na EMA do LoginRejectDelay)"]
+    IsLocked -- "Sim" --> AuditLocked["Emite LoginAttemptedEvent LOCKED com userId"] --> Delay["PasswordHasher.runInQueue: na fila do argon2 (mesmo 503 se cheia), espera max(AUTH_LOGIN_REJECT_DELAY_MS, EMA do argon2) + até 10% (sem argon2)"] --> ErrDelay["Throw UnauthorizedError (mesma mensagem da senha errada)"]
+    IsLocked -- "Não" --> Verify["PasswordHasher.verify (argon2 com o hash real; o tempo dentro do slot da fila entra na EMA do LoginRejectDelay)"]
 
     Verify --> CheckCredentials{"Senha confere?"}
     CheckCredentials -- "Não" --> CountFailure["LoginLockout.registerFailure: um UPDATE atômico em auth.users conta a falha; no limite grava lockedUntil (backoff dobrando até o máximo) e loga warn"] --> Audit1["Emite LoginAttemptedEvent FAILED"] --> Err1["Throw UnauthorizedError"]

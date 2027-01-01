@@ -143,7 +143,7 @@ const envObjectSchema = z.object({
   // Floor of the wait before refusing an unknown e-mail or a locked account
   // without argon2: the wait is the average of the real argon2 checks of this
   // instance, never under this, plus up to 10%
-  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(18),
+  AUTH_LOGIN_REJECT_DELAY_MS: z.coerce.number().int().min(0).default(12),
   // Login attempts (with IP and User-Agent) older than this are deleted by
   // the auth cleanup job
   LOGIN_AUDIT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
