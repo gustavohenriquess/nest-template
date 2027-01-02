@@ -138,12 +138,12 @@ O ES|QL não lê `attributes.req`, `attributes.res` e `attributes.err` (ver abai
 
 ## Carga (dev)
 
-O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 2 CPUs e 2 GiB (heap de 1g), o Collector tem 0,5 CPU (`OTEL_COLLECTOR_CPUS`) e 1 GiB (`OTEL_COLLECTOR_MEMORY`), e o gateway EDOT 0,5 CPU (`EDOT_CPUS`) e 512 MiB (`EDOT_MEMORY`), cada um com um `memory_limiter` que recusa dados a 75% do seu limite. A 3.000 req/s, 256 MiB cada foi pouco: o Collector recusou cerca de 19 mil spans e o EDOT chegou ao limite. O Docker fora do Swarm não tem reserva de CPU, então o EDOT recebe o dobro do peso padrão na disputa (`EDOT_CPU_SHARES=2048`). Medido em 2027-01-02 com o app (8 instâncias) a 3.000 req/s:
+O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 2 CPUs e 2 GiB (heap de 1g), o Collector tem 0,5 CPU (`OTEL_COLLECTOR_CPUS`) e 1 GiB (`OTEL_COLLECTOR_MEMORY`), e o gateway EDOT 0,5 CPU (`EDOT_CPUS`) e 512 MiB (`EDOT_MEMORY`), cada um com um `memory_limiter` que recusa dados a 75% do seu limite. Numa rodada sintética em 2027-01-01 a 3.000 req/s, 256 MiB cada foi pouco: o Collector recusou cerca de 19 mil spans e o EDOT chegou ao limite. O Docker fora do Swarm não tem reserva de CPU, então o EDOT recebe o dobro do peso padrão na disputa (`EDOT_CPU_SHARES=2048`). Medido em 2027-01-02 com o app (8 instâncias), alvo de 3.000 req/s; o app entregou cerca de 940 (cerca de 12 spans por requisição, 11 a 12 mil spans/s), com o Elasticsearch em `ES_HEAP_SIZE=2g` e `ES_MEMORY_LIMIT=4G`, acima dos defaults:
 
 - **15 s**: todos os traces e logs indexados; a fila do EDOT no Collector chegou a 85 mil spans.
-- **60 s**: todos os logs, mas 59% dos traces. A fila do EDOT (100 mil) enche por volta dos 15 s e o Collector descarta o que não cabe: o Elasticsearch, com 2 CPUs, é o gargalo, a cerca de 4.650 spans/s.
+- **60 s**: todos os logs, mas 59% dos traces. A fila do EDOT (100 mil) enche por volta dos 15 s e o Collector descarta o que não cabe. O caminho EDOT→Elasticsearch ficou em cerca de 4.650 spans/s com o host de 10 CPUs saturado (Elasticsearch entre 74% e 169% dos seus 200%, a fila do próprio EDOT para ele, de 20 mil, cheia); quando a carga parou, subiu para cerca de 23 mil spans/s, então num host sem disputa de CPU o Elasticsearch aguenta bem mais.
 
-Para aguentar mais, amostre os traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1` guarda 10%), ponha a fila em disco (`sending_queue.storage` com a extensão `file_storage`) ou dê mais CPU ao Elasticsearch (`ES_CPUS`).
+Para aguentar mais, amostre os traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1` guarda 10%) ou ponha a fila em disco (`sending_queue.storage` com a extensão `file_storage`, que também exige um volume no Collector). Dê mais CPU ao host ou ao Elasticsearch (`ES_CPUS`) só quando ele estiver no teto.
 
 O que o overlay (`otel-collector/overlays/elasticsearch.yml`) define:
 

@@ -138,12 +138,12 @@ ES|QL does not read `attributes.req`, `attributes.res` and `attributes.err` (see
 
 ## Load (dev)
 
-The `observability` profile is sized for a laptop: Elasticsearch has 2 CPUs and 2 GiB (heap 1g), the Collector has 0.5 CPU (`OTEL_COLLECTOR_CPUS`) and 1 GiB (`OTEL_COLLECTOR_MEMORY`), and the EDOT gateway 0.5 CPU (`EDOT_CPUS`) and 512 MiB (`EDOT_MEMORY`), each with a `memory_limiter` that refuses data at 75% of its limit. At 3,000 req/s, 256 MiB each was too little: the Collector refused about 19,000 spans and EDOT reached its limit. Docker outside Swarm has no CPU reservation, so EDOT gets twice the default weight under contention (`EDOT_CPU_SHARES=2048`). Measured on 2027-01-02 with the app (8 instances) at 3,000 req/s:
+The `observability` profile is sized for a laptop: Elasticsearch has 2 CPUs and 2 GiB (heap 1g), the Collector has 0.5 CPU (`OTEL_COLLECTOR_CPUS`) and 1 GiB (`OTEL_COLLECTOR_MEMORY`), and the EDOT gateway 0.5 CPU (`EDOT_CPUS`) and 512 MiB (`EDOT_MEMORY`), each with a `memory_limiter` that refuses data at 75% of its limit. In a synthetic run on 2027-01-01 at 3,000 req/s, 256 MiB each was too little: the Collector refused about 19,000 spans and EDOT reached its limit. Docker outside Swarm has no CPU reservation, so EDOT gets twice the default weight under contention (`EDOT_CPU_SHARES=2048`). Measured on 2027-01-02 with the app (8 instances), target 3,000 req/s; the app delivered about 940 (about 12 spans per request, 11,000 to 12,000 spans/s), with Elasticsearch at `ES_HEAP_SIZE=2g` and `ES_MEMORY_LIMIT=4G`, above the defaults:
 
 - **15 s**: every trace and log indexed; EDOT's queue in the Collector peaked at 85,000 spans.
-- **60 s**: every log, but 59% of the traces. EDOT's queue (100,000) fills at about 15 s and the Collector drops what does not fit: Elasticsearch, with 2 CPUs, is the bottleneck at about 4,650 spans/s.
+- **60 s**: every log, but 59% of the traces. EDOT's queue (100,000) fills at about 15 s and the Collector drops what does not fit. EDOT to Elasticsearch held about 4,650 spans/s with the 10-CPU host saturated (Elasticsearch at 74% to 169% of its 200%, EDOT's own 20,000 queue to it full); when the load stopped it rose to about 23,000 spans/s, so on a host without CPU contention Elasticsearch takes much more.
 
-To take more, sample the traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1` keeps 10%), put the queue on disk (`sending_queue.storage` with the `file_storage` extension), or give Elasticsearch more CPU (`ES_CPUS`).
+To take more, sample the traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1` keeps 10%) or put the queue on disk (`sending_queue.storage` with the `file_storage` extension, which also needs a volume on the Collector). Give the host or Elasticsearch (`ES_CPUS`) more CPU only when Elasticsearch is at its limit.
 
 What the overlay (`otel-collector/overlays/elasticsearch.yml`) sets:
 
