@@ -138,7 +138,7 @@ ES|QL does not read `attributes.req`, `attributes.res` and `attributes.err` (see
 
 ## Load (dev)
 
-The `observability` profile is sized for a laptop: Elasticsearch has 1 CPU and 2 GiB (heap 1g), the Collector has 0.5 CPU and 1 GiB (`OTEL_COLLECTOR_MEMORY`), and the EDOT gateway 1 CPU (`EDOT_CPUS`) and 512 MiB (`EDOT_MEMORY`), each with a `memory_limiter` that refuses data at 75% of its limit. At 3,000 req/s, 256 MiB each was too little: the Collector refused about 19,000 spans and EDOT reached its limit. Docker outside Swarm has no CPU reservation, so instead of a 0.5 CPU minimum EDOT gets twice the default weight under contention (`EDOT_CPU_SHARES=2048`). Measured on 2027-01-01 with synthetic OTLP (10 spans and 2 logs per request) for 40 to 60 s:
+The `observability` profile is sized for a laptop: Elasticsearch has 1 CPU and 2 GiB (heap 1g), the Collector has 1 CPU (`OTEL_COLLECTOR_CPUS`) and 1 GiB (`OTEL_COLLECTOR_MEMORY`), and the EDOT gateway 1 CPU (`EDOT_CPUS`) and 512 MiB (`EDOT_MEMORY`), each with a `memory_limiter` that refuses data at 75% of its limit. At 3,000 req/s, 256 MiB each was too little: the Collector refused about 19,000 spans and EDOT reached its limit. Docker outside Swarm has no CPU reservation, so instead of a 0.5 CPU minimum EDOT gets twice the default weight under contention (`EDOT_CPU_SHARES=2048`). Measured on 2027-01-01 with synthetic OTLP (10 spans and 2 logs per request) for 40 to 60 s:
 
 | Load | Result |
 | --- | --- |

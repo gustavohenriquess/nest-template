@@ -186,7 +186,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.50'
+          cpus: '${OTEL_COLLECTOR_CPUS:-1.0}'
           memory: ${OTEL_COLLECTOR_MEMORY:-1G}
         reservations:
           cpus: '0.10'
