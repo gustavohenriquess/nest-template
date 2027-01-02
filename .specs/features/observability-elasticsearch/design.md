@@ -1,7 +1,7 @@
 # Observability: Elasticsearch + ElastAlert 2 Design
 
 **Spec**: `.specs/features/observability-elasticsearch/spec.md`
-**Status**: Approved
+**Status**: Delivered (PR #244)
 
 ---
 

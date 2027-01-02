@@ -89,6 +89,7 @@
 - **Scope**: `docker-compose.yml`, `otel-collector/` (overlay e `edot-gateway.yml`), `elasticsearch/`, `kibana/`
 - **Date**: 2027-01-01
 - **Status**: active
+- **Delivered**: PR #244 (2027-01-02); limites, fila do EDOT e adiamentos em `.specs/features/observability-elasticsearch/spec.md` (Decisões finais)
 
 ### AD-012
 - **Decision**: Alertas sobre a telemetria no Elasticsearch ficam no ElastAlert 2 (regras em `elastalert/rules/`, destinos por env: webhook sempre, Slack e e-mail pelo SMTP do Resend opcionais). Nenhum recurso pago do Kibana (conectores, SLOs, service map, ML, Watcher).

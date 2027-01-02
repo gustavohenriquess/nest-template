@@ -1,7 +1,7 @@
 # Observability: Elasticsearch + ElastAlert 2 Tasks
 
 **Design**: `.specs/features/observability-elasticsearch/design.md`
-**Status**: Approved
+**Status**: Delivered (PR #244)
 
 7 tarefas, um lote: execução inline (sem sub-agentes). A skill `ponytail` pedida não existe neste repo; o princípio dela (a menor mudança possível) é aplicado via `coding-principles.md` do tlc.
 

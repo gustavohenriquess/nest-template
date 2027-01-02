@@ -1,6 +1,6 @@
 # Observability: Elasticsearch + ElastAlert 2 Specification
 
-**Status**: Approved (decisões D1–D10 e A1 fechadas pelo dono em 2027-01-01)
+**Status**: Delivered (PR #244, 2027-01-02; decisões D1–D10 e A1 fechadas pelo dono em 2027-01-01)
 
 ## Problem Statement
 
@@ -40,6 +40,13 @@ O app já exporta logs, traces e métricas por OTLP (pino + OpenTelemetry SDK) p
 | D9 | TS | `errorCode` no log do `GlobalExceptionFilter`, com teste |
 | D10 | Ativação | Overlay de config do Collector (`OTEL_COLLECTOR_OVERLAY`), definido por `make observability-up` |
 | A1 | E2E | `make test-observability`, local, fora do CI do PR |
+
+### Decisões finais (entrega, 2027-01-02)
+
+- Limites: Collector 1G e 0.5 CPU; EDOT 512M e 0.5 CPU; Elasticsearch 2 CPUs.
+- Fila do EDOT no Collector: 100000 itens (`OTEL_EDOT_QUEUE_SIZE`).
+- Alertas por e-mail adiados pelo dono: o destino fica no código, opcional por env, sem validação.
+- Containers no Inventory do Kibana só com CPU e memória.
 
 ## Compatibilidade verificada (smoke local, 2027-01-01)
 
