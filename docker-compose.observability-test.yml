@@ -4,7 +4,6 @@
 # container_name: every run is its own compose project (-p), so it never
 # touches the dev stack or another run, and the script removes it at the end.
 # Test-only passwords, never used outside this stack
-x-es-image: &es-image docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
 x-passwords: &passwords
   ELASTIC_PASSWORD: test-elastic-pw
   KIBANA_SYSTEM_PASSWORD: test-kibana-pw
@@ -14,7 +13,8 @@ x-passwords: &passwords
 
 services:
   elasticsearch:
-    image: *es-image
+    # Anchor on a service image, not in an x- key, so Renovate bumps it too
+    image: &es-image docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
     environment:
       <<: *passwords
       discovery.type: single-node
