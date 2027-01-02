@@ -54,7 +54,8 @@ fi
 #   Elasticsearch answers (a stuck scheduler or rules disabled after an error)
 /opt/elastalert/run.sh "$@" &
 pid=$!
-trap 'kill "$pid" 2>/dev/null' TERM INT
+stopping=
+trap 'stopping=1; kill "$pid" 2>/dev/null' TERM INT
 STALE_SECONDS=$(( ${ELASTALERT_RUN_EVERY_SECONDS:-60} * 5 ))
 [ "$STALE_SECONDS" -ge 600 ] || STALE_SECONDS=600
 started=$(date +%s)
@@ -69,17 +70,20 @@ print(int((d.datetime.now(d.UTC) - t).total_seconds()) if t else "")'
 }
 
 while kill -0 "$pid" 2>/dev/null; do
-  sleep 60 & wait $!
+  # docker stop interrupts this wait (143): with set -e the shell would exit
+  # before ElastAlert finishes its own shutdown, in the wait at the end
+  sleep 60 & wait $! || true
+  [ -z "$stopping" ] || break
   kill -0 "$pid" 2>/dev/null || break
   if ! ls /opt/elastalert/rules/*.yaml >/dev/null 2>&1; then
     echo "watchdog: no rules in /opt/elastalert/rules (host folder replaced?); exiting so Docker restarts and mounts it again" >&2
-    kill "$pid"; wait "$pid"; exit 1
+    kill "$pid"; wait "$pid" || true; exit 1
   fi
   [ $(( $(date +%s) - started )) -ge "$STALE_SECONDS" ] || continue
   age=$(last_run_age 2>/dev/null || true)
   if [ -n "$age" ] && [ "$age" -gt "$STALE_SECONDS" ]; then
     echo "watchdog: no rule ran for ${age}s (limit ${STALE_SECONDS}s); exiting so Docker restarts ElastAlert" >&2
-    kill "$pid"; wait "$pid"; exit 1
+    kill "$pid"; wait "$pid" || true; exit 1
   fi
 done
 wait "$pid"
