@@ -143,7 +143,7 @@ O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 
 | Carga | Resultado |
 | --- | --- |
 | 1.000 req/s (10.000 spans/s, 2.000 logs/s) | tudo indexado, p95 do export OTLP de 22 ms |
-| 3.000 req/s (30.000 spans/s, 6.000 logs/s) | todos os logs e de 89 a 98,5% dos spans indexados, p95 de 57 a 113 ms. Os traces são o limite: o gateway EDOT rodou no teto de CPU (então 0,5), o Jaeger (em memória, sem limite de traces, 512 MiB) enche e reinicia, e as filas deles no Collector transbordam |
+| 3.000 req/s (30.000 spans/s, 6.000 logs/s) | todos os logs e de 89 a 98,5% dos spans indexados, p95 de 57 a 113 ms. Os traces são o limite: o gateway EDOT rodou no teto de 0,5 CPU, o Jaeger (em memória, sem limite de traces, 512 MiB) enche e reinicia, e as filas deles no Collector transbordam |
 
 Um teste de carga do app a cerca de 1.000 req/s gera cerca de 30 spans por requisição, ou seja, cerca de 30.000 spans/s: o teto do que a stack de dev aguenta. Para mais, ou para rodadas de mais de alguns minutos, amostre os traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1`) ou dê mais recursos à stack.
 
