@@ -34,9 +34,16 @@ processors:
   cumulative_to_delta/cpu:
     # The first point has the collector's start as its start time: a wrong rate
     initial_value: drop
+    # Forget removed containers after 10 min (the default 0 keeps them forever)
+    max_staleness: 10m
     include:
       metrics: [ docker.cpu.total.pct ]
       match_type: strict
+  # A delta with no interval has no rate: drop it instead of sending ns
+  filter/cpu-no-interval:
+    metrics:
+      datapoint:
+        - metric.name == "docker.cpu.total.pct" and datapoint.time_unix_nano <= datapoint.start_time_unix_nano
   # Kibana 9.5 Infrastructure > Inventory lists containers from ECS fields
   # only (no OTel schema for containers, unlike hosts): event.module docker
   # plus docker.cpu.total.pct (cores) and docker.memory.usage.pct (fraction
@@ -52,7 +59,7 @@ processors:
           - set(metric.unit, "1") where metric.name == "docker.cpu.total.pct"
           - copy_metric(name="docker.memory.usage.pct") where metric.name == "container.memory.percent"
       - statements:
-          - set(datapoint.value_double, Double(datapoint.value_int) / Double(datapoint.time_unix_nano - datapoint.start_time_unix_nano)) where metric.name == "docker.cpu.total.pct" and datapoint.time_unix_nano > datapoint.start_time_unix_nano
+          - set(datapoint.value_double, Double(datapoint.value_int) / Double(datapoint.time_unix_nano - datapoint.start_time_unix_nano)) where metric.name == "docker.cpu.total.pct"
           - set(datapoint.value_double, datapoint.value_double / 100) where metric.name == "docker.memory.usage.pct"
       - statements:
           - copy_metric(name="container.cpu.utilization") where metric.name == "docker.cpu.total.pct"
@@ -85,7 +92,7 @@ service:
       exporters: [ elasticapm, elasticsearch ]
     metrics/containers:
       receivers: [ docker_stats ]
-      processors: [ transform/cpu-copy, cumulative_to_delta/cpu, transform/inventory ]
+      processors: [ transform/cpu-copy, cumulative_to_delta/cpu, filter/cpu-no-interval, transform/inventory ]
       exporters: [ elasticsearch ]
     metrics/aggregated-otel-metrics:
       receivers: [ elasticapm ]
