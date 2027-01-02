@@ -16,28 +16,48 @@ receivers:
     # docker-socket-proxy in docker-compose.yml: GET on containers and events only
     endpoint: tcp://docker-socket-proxy:2375
     collection_interval: 30s
+    metrics:
+      # With the API's one-shot stats (no previous sample) this is the average
+      # since the container started, not the current use: derived below
+      container.cpu.utilization: { enabled: false }
 
 connectors:
   elasticapm: {}
 
 processors:
   elasticapm: {}
+  # CPU in use, from the cumulative container.cpu.usage.total (ns): the delta
+  # between two collections over their interval, in cores
+  transform/cpu-copy:
+    metric_statements:
+      - copy_metric(name="docker.cpu.total.pct") where metric.name == "container.cpu.usage.total"
+  cumulative_to_delta/cpu:
+    # The first point has the collector's start as its start time: a wrong rate
+    initial_value: drop
+    include:
+      metrics: [ docker.cpu.total.pct ]
+      match_type: strict
   # Kibana 9.5 Infrastructure > Inventory lists containers from ECS fields
   # only (no OTel schema for containers, unlike hosts): event.module docker
-  # plus docker.cpu.total.pct and docker.memory.usage.pct, fractions of 1.
-  # Copies of the docker_stats metrics under those names; the OTel ones stay
+  # plus docker.cpu.total.pct (cores) and docker.memory.usage.pct (fraction
+  # of 1). container.cpu.utilization (percent, read by the [Metrics Docker]
+  # dashboards) comes back as the same rate
   transform/inventory:
+    # One list per context (resource, metric, datapoint), in this order
     metric_statements:
-      - context: resource
-        statements:
-          - set(attributes["event.module"], "docker")
-      - context: metric
-        statements:
-          - copy_metric(name="docker.cpu.total.pct") where name == "container.cpu.utilization"
-          - copy_metric(name="docker.memory.usage.pct") where name == "container.memory.percent"
-      - context: datapoint
-        statements:
-          - set(value_double, value_double / 100) where metric.name == "docker.cpu.total.pct" or metric.name == "docker.memory.usage.pct"
+      - statements:
+          - set(resource.attributes["event.module"], "docker")
+      - statements:
+          - convert_sum_to_gauge() where metric.name == "docker.cpu.total.pct"
+          - set(metric.unit, "1") where metric.name == "docker.cpu.total.pct"
+          - copy_metric(name="docker.memory.usage.pct") where metric.name == "container.memory.percent"
+      - statements:
+          - set(datapoint.value_double, Double(datapoint.value_int) / Double(datapoint.time_unix_nano - datapoint.start_time_unix_nano)) where metric.name == "docker.cpu.total.pct" and datapoint.time_unix_nano > datapoint.start_time_unix_nano
+          - set(datapoint.value_double, datapoint.value_double / 100) where metric.name == "docker.memory.usage.pct"
+      - statements:
+          - copy_metric(name="container.cpu.utilization") where metric.name == "docker.cpu.total.pct"
+      - statements:
+          - set(datapoint.value_double, datapoint.value_double * 100) where metric.name == "container.cpu.utilization"
 
 exporters:
   elasticsearch:
@@ -65,7 +85,7 @@ service:
       exporters: [ elasticapm, elasticsearch ]
     metrics/containers:
       receivers: [ docker_stats ]
-      processors: [ transform/inventory ]
+      processors: [ transform/cpu-copy, cumulative_to_delta/cpu, transform/inventory ]
       exporters: [ elasticsearch ]
     metrics/aggregated-otel-metrics:
       receivers: [ elasticapm ]
