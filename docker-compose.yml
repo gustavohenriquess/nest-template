@@ -325,7 +325,8 @@ services:
       # Dev only: plain HTTP on 127.0.0.1. Production turns TLS on (docs/guides)
       - xpack.security.http.ssl.enabled=false
       - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      # Dev sizing (docs/guides/en/elasticsearch.md, "Load"): heap about half of ES_MEMORY_LIMIT
+      - ES_JAVA_OPTS=-Xms${ES_HEAP_SIZE:-1g} -Xmx${ES_HEAP_SIZE:-1g}
     ports:
       - "127.0.0.1:${ES_PORT:-9201}:9200"
     volumes:
@@ -340,8 +341,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 1G
+          cpus: '${ES_CPUS:-1.0}'
+          memory: ${ES_MEMORY_LIMIT:-2G}
         reservations:
           cpus: '0.25'
           memory: 768M

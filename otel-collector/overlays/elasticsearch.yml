@@ -30,6 +30,21 @@ receivers:
     metrics:
       redis.maxmemory: { enabled: true }
 
+# The base batch sends at most 100 items a request: at 30000 spans/s that is
+# 300 requests/s to each exporter, and the queues fill. 2000 items a request
+# cuts that by 20; the 10 s flush stays for low traffic.
+# memory_limiter: near the container's 256 MiB, the OTLP receiver answers 503
+# (the SDK retries or drops) instead of the Collector sitting at its memory
+# limit, at full CPU and losing data without a log line
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+
 exporters:
   elasticsearch:
     endpoint: ${env:OTEL_ES_ENDPOINT}
@@ -49,14 +64,31 @@ exporters:
   # Kibana APM UI needs and writes them to Elasticsearch
   otlp_http/edot:
     endpoint: ${env:OTEL_EDOT_ENDPOINT:-http://edot-collector:4318}
+    sending_queue: &items_queue
+      # The default queue counts 1000 requests; with 2000-item batches that
+      # is up to 2 million items in memory per exporter. Count items instead
+      sizer: items
+      queue_size: 10000
+  otlp:
+    sending_queue: *items_queue
+  otlphttp/loki:
+    sending_queue: *items_queue
 
 service:
+  # The base config logs at debug: every bulk and every Prometheus scrape,
+  # about 4000 lines a minute at idle, on 0.5 CPU
+  telemetry:
+    logs:
+      level: info
   pipelines:
     traces:
+      processors: [ memory_limiter, batch ]
       exporters: [ otlp, otlp_http/edot ]
     metrics:
+      processors: [ memory_limiter, batch ]
       exporters: [ prometheus, elasticsearch ]
     logs:
+      processors: [ memory_limiter, batch ]
       # postgresql: the query sample events above
       receivers: [ otlp, postgresql ]
       exporters: [ otlphttp/loki, elasticsearch ]

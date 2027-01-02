@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { FORCED_EXIT_AFTER_MS } from '@/core/bootstrap/exit-after-flush';
+import { logExportTimeoutMs } from '@/core/config/logger.config';
 import { shutdownOtel } from '@/tracing';
 import { findUnknownTracesSampler } from '@/core/infrastructure/telemetry/traces-sampler';
 
@@ -34,11 +35,17 @@ export class LifecycleService
       this.logger.info({ signal }, 'Received shutdown signal');
     }
 
-    // Without a Collector the SDK retries its exports for about 8 s; stop
-    // waiting at the same limit as the fatal error path
+    // Without a Collector, or with one under pressure, the SDK retries its
+    // exports for seconds. SIGTERM gets FORCED_EXIT_AFTER_MS in all, like the
+    // fatal error path, and process.exit then waits for the last log export
+    // (up to OTEL_LOG_EXPORT_TIMEOUT_MS), so the SDK gets what is left
+    const timeoutMs = Math.max(
+      1000,
+      FORCED_EXIT_AFTER_MS - logExportTimeoutMs(),
+    );
     let timer: NodeJS.Timeout | undefined;
     const timedOut = new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), FORCED_EXIT_AFTER_MS);
+      timer = setTimeout(() => resolve(false), timeoutMs);
     });
 
     try {
@@ -50,10 +57,7 @@ export class LifecycleService
       if (finished) {
         this.logger.info('OpenTelemetry SDK shut down successfully');
       } else {
-        this.logger.warn(
-          { timeoutMs: FORCED_EXIT_AFTER_MS },
-          'OpenTelemetry SDK shutdown timed out',
-        );
+        this.logger.warn({ timeoutMs }, 'OpenTelemetry SDK shutdown timed out');
       }
     } catch (error) {
       this.logger.error(

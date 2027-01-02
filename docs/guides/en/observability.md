@@ -9,7 +9,7 @@ We replaced the default NestJS logger with **Pino**.
 - **Why?** Pino is extremely fast and outputs logs in structured JSON format instead of plain text.
 - **Benefits**: JSON logs are much easier to parse in tools like Loki, Datadog, or Kibana.
 - **Security**: It features an automatic PII redactor. If a developer accidentally logs an object containing a `password` or `token`, Pino will mask it (`"password": "[REDACTED]"`).
-- **OTLP export**: with `OTEL_ENABLED`, logs also go to the Collector, at `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` when set (used as-is) or `$OTEL_EXPORTER_OTLP_ENDPOINT/v1/logs`. `OTEL_LOG_EXPORT_TIMEOUT_MS` (default `2000`) bounds each export: a batch the Collector does not accept in time is dropped, and stdout still has it. pino holds the exit until the last export ends, so without a Collector SIGTERM takes about 5 s (the SDK shutdown limit) plus this timeout; keep the sum under the 10 s of `docker stop`.
+- **OTLP export**: with `OTEL_ENABLED`, logs also go to the Collector, at `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` when set (used as-is) or `$OTEL_EXPORTER_OTLP_ENDPOINT/v1/logs`. `OTEL_LOG_EXPORT_TIMEOUT_MS` (default `2000`) bounds each export: a batch the Collector does not accept in time is dropped, and stdout still has it. pino holds the exit until the last export ends, so SIGTERM takes at most about 5 s in all: the SDK shutdown gets 5 s minus this timeout (at least 1 s), then the last log export gets this timeout. It stays under the 10 s of `docker stop` even with a slow or missing Collector.
 
 ### 2. Distributed Tracing (OpenTelemetry + Jaeger)
 Tracing allows us to see the entire lifecycle of a request as it travels through controllers, services, and databases.

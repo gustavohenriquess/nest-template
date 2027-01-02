@@ -16,7 +16,7 @@ An optional stack, next to Loki, Jaeger and Prometheus (which keep working as th
 3. Kibana: <http://127.0.0.1:5602> (user `elastic`). Elasticsearch: <http://127.0.0.1:9201>. Both listen on `127.0.0.1` only; `ES_PORT` and `KIBANA_PORT` move them.
 4. `make observability-down` stops and removes the profile's containers (keeping the `es_data` volume) and recreates the Collector without the overlay.
 
-`docker compose up` without the profile starts the same services as before. Elasticsearch takes about 1 GB of memory and Kibana about 1 GB.
+`docker compose up` without the profile starts the same services as before. Elasticsearch takes up to 2 GB of memory (see [Load](#load-dev)) and Kibana about 1 GB.
 
 `make test-observability` runs the e2e in a throwaway compose project (`docker-compose.observability-test.yml`, no published ports, no `container_name`): setup, users, ILM, the three signals, the Kibana objects, all rules running, the brute-force and refresh-token-reuse alerts on a local webhook, and the Collector still taking data with Elasticsearch down. It removes its own containers and volumes at the end. It is not part of the PR CI (the images weigh about 2 GB).
 
@@ -53,6 +53,7 @@ Rules in `elastalert/rules/`, thresholds in the environment (defaults in `docker
 - `accounts-locked` watches the `warn` the login lockout (PR #240, `login.use-case.ts`) logs when it locks an account. The `LOCKED` audit status itself lives in Postgres (`auth.login_audits`), out of ElastAlert's reach.
 - After an alert a rule stays silent for 15 min (`realert`), except the two "each" rules.
 - Errors before the logger exists (e.g. an env validation failure in `NestFactory.create`) never reach OTLP, so `fatal-error` cannot see them; `app-silent` covers an app that does not come up.
+- `elastalert/entrypoint.sh` checks ElastAlert every minute and exits, so Docker restarts it, when `rules/` is empty or no rule has run for 5 × `run_every` (at least 10 min). When git replaces `elastalert/rules/` (checkout, rebase), the container keeps the old, deleted folder: ElastAlert drops every rule with only an INFO line and stays idle. That is what stopped the alerts in a load test.
 
 Destinations (`elastalert/entrypoint.sh` writes them at start):
 
@@ -134,6 +135,25 @@ FROM logs-*
 ```
 
 ES|QL does not read `attributes.req`, `attributes.res` and `attributes.err` (see below): use the span attributes for HTTP status and routes, or KQL in Discover (`attributes.res.statusCode >= "500"`).
+
+## Load (dev)
+
+The `observability` profile is sized for a laptop: Elasticsearch has 1 CPU and 2 GiB (heap 1g), and the Collector and the EDOT gateway have 0.5 CPU and 256 MiB each. Measured on 2027-01-01 with synthetic OTLP (10 spans and 2 logs per request) for 40 to 60 s:
+
+| Load | Result |
+| --- | --- |
+| 1,000 req/s (10,000 spans/s, 2,000 logs/s) | everything indexed, p95 of the OTLP export 22 ms |
+| 3,000 req/s (30,000 spans/s, 6,000 logs/s) | every log and 89 to 98.5% of the spans indexed, p95 57 to 113 ms. The traces are the limit: the EDOT gateway runs at its 0.5 CPU, Jaeger (in memory, no trace limit, 512 MiB) fills up and restarts, and their queues in the Collector overflow |
+
+A load test of the app at about 1,000 req/s makes about 30 spans per request, so about 30,000 spans/s: the top of what the dev stack takes. For more, or for runs longer than a few minutes, sample traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1`) or give the stack more room.
+
+What the overlay (`otel-collector/overlays/elasticsearch.yml`) sets:
+
+- **Batch** of up to 2,000 items. The base batch sends at most 100, which at 30,000 spans/s is 300 requests/s to each exporter; with it, 68% of the same 3,000 req/s was refused.
+- **One queue per exporter**, counted in items. Logs and traces do not share a queue; the traces go to both Jaeger and EDOT, and a full queue drops only that exporter's copy.
+- **`memory_limiter`**: near 75% of its 256 MiB the Collector answers 503 and the SDK retries or drops. Without it, after the load the Collector sat at its memory limit and at full CPU for minutes, did not answer, and lost data with no log line.
+
+Elasticsearch sizing, by env (defaults in `docker-compose.yml`): `ES_HEAP_SIZE` (1g), `ES_MEMORY_LIMIT` (2G), `ES_CPUS` (1.0). Keep the heap at about half the memory limit. The heap used to be 512m: with a few million documents it stayed at 85% at idle, the parent circuit breaker refused requests and the bulks took 8 to 42 s. With 1g it stayed between 27% and 52% at 3,000 req/s, with no rejected write. On a smaller machine, `ES_HEAP_SIZE=512m ES_MEMORY_LIMIT=1G` still takes light traffic; lower the retention (`ES_RETENTION_DAYS`) with it.
 
 ## Compatibility
 

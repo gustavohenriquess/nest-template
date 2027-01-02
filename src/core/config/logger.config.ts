@@ -13,6 +13,9 @@ import { isOtelEnabled, otelResourceAttributes } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
 export const DEFAULT_LOG_EXPORT_TIMEOUT_MS = 2000;
+export const logExportTimeoutMs = (): number =>
+  Number(process.env.OTEL_LOG_EXPORT_TIMEOUT_MS) ||
+  DEFAULT_LOG_EXPORT_TIMEOUT_MS;
 
 const redactFields = [
   'password',
@@ -156,11 +159,9 @@ export const loggerConfig: Params = {
                           process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
                           `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
                         // pino blocks process.exit until this transport closes,
-                        // which waits for the last export. Without a Collector
-                        // SIGTERM takes about 5 s plus this timeout
-                        timeoutMillis:
-                          Number(process.env.OTEL_LOG_EXPORT_TIMEOUT_MS) ||
-                          DEFAULT_LOG_EXPORT_TIMEOUT_MS,
+                        // which waits for the last export. LifecycleService
+                        // gives the SDK shutdown 5 s minus this timeout
+                        timeoutMillis: logExportTimeoutMs(),
                       },
                     },
                   },

@@ -16,7 +16,7 @@ Um stack opcional, ao lado do Loki, do Jaeger e do Prometheus (que continuam com
 3. Kibana: <http://127.0.0.1:5602> (usuário `elastic`). Elasticsearch: <http://127.0.0.1:9201>. Os dois escutam só em `127.0.0.1`; `ES_PORT` e `KIBANA_PORT` mudam as portas.
 4. `make observability-down` para e remove os containers do profile (mantendo o volume `es_data`) e recria o Collector sem o overlay.
 
-`docker compose up` sem o profile sobe os mesmos serviços de antes. O Elasticsearch usa cerca de 1 GB de memória e o Kibana cerca de 1 GB.
+`docker compose up` sem o profile sobe os mesmos serviços de antes. O Elasticsearch usa até 2 GB de memória (ver [Carga](#carga-dev)) e o Kibana cerca de 1 GB.
 
 `make test-observability` roda o e2e num projeto compose descartável (`docker-compose.observability-test.yml`, sem portas publicadas e sem `container_name`): setup, usuários, ILM, os três sinais, os objetos do Kibana, todas as regras rodando, os alertas de força bruta e de reuso de refresh token num webhook local, e o Collector ainda aceitando dados com o Elasticsearch fora do ar. No fim ele remove os próprios containers e volumes. Não faz parte do CI do PR (as imagens pesam cerca de 2 GB).
 
@@ -53,6 +53,7 @@ Regras em `elastalert/rules/`, limiares no ambiente (padrões no `docker-compose
 - `accounts-locked` observa o `warn` que o bloqueio de login (PR #240, `login.use-case.ts`) loga ao bloquear uma conta. O status de auditoria `LOCKED` fica no Postgres (`auth.login_audits`), fora do alcance do ElastAlert.
 - Depois de um alerta a regra fica em silêncio por 15 min (`realert`), exceto as duas regras de "cada".
 - Erros antes de o logger existir (ex.: falha na validação do env em `NestFactory.create`) não chegam ao OTLP, então `fatal-error` não os vê; `app-silent` cobre o app que não sobe.
+- O `elastalert/entrypoint.sh` confere o ElastAlert a cada minuto e sai, para o Docker reiniciá-lo, quando `rules/` está vazia ou nenhuma regra rodou em 5 × `run_every` (no mínimo 10 min). Quando o git troca `elastalert/rules/` (checkout, rebase), o container fica com a pasta antiga, já apagada: o ElastAlert descarta todas as regras só com uma linha INFO e fica ocioso. Foi isso que parou os alertas num teste de carga.
 
 Destinos (o `elastalert/entrypoint.sh` os escreve na partida):
 
@@ -134,6 +135,25 @@ FROM logs-*
 ```
 
 O ES|QL não lê `attributes.req`, `attributes.res` e `attributes.err` (ver abaixo): use os atributos do span para status e rotas HTTP, ou KQL no Discover (`attributes.res.statusCode >= "500"`).
+
+## Carga (dev)
+
+O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 1 CPU e 2 GiB (heap de 1g), e o Collector e o gateway EDOT têm 0,5 CPU e 256 MiB cada. Medido em 2027-01-01 com OTLP sintético (10 spans e 2 logs por requisição) por 40 a 60 s:
+
+| Carga | Resultado |
+| --- | --- |
+| 1.000 req/s (10.000 spans/s, 2.000 logs/s) | tudo indexado, p95 do export OTLP de 22 ms |
+| 3.000 req/s (30.000 spans/s, 6.000 logs/s) | todos os logs e de 89 a 98,5% dos spans indexados, p95 de 57 a 113 ms. Os traces são o limite: o gateway EDOT roda no teto de 0,5 CPU, o Jaeger (em memória, sem limite de traces, 512 MiB) enche e reinicia, e as filas deles no Collector transbordam |
+
+Um teste de carga do app a cerca de 1.000 req/s gera cerca de 30 spans por requisição, ou seja, cerca de 30.000 spans/s: o teto do que a stack de dev aguenta. Para mais, ou para rodadas de mais de alguns minutos, amostre os traces (`OTEL_TRACES_SAMPLER=parentbased_traceidratio`, `OTEL_TRACES_SAMPLER_ARG=0.1`) ou dê mais recursos à stack.
+
+O que o overlay (`otel-collector/overlays/elasticsearch.yml`) define:
+
+- **Batch** de até 2.000 itens. O batch da base manda no máximo 100, o que a 30.000 spans/s dá 300 requisições/s para cada exporter; com ele, 68% das mesmas 3.000 req/s foram recusadas.
+- **Uma fila por exporter**, contada em itens. Logs e traces não dividem fila; os traces vão para o Jaeger e para o EDOT, e uma fila cheia descarta só a cópia daquele exporter.
+- **`memory_limiter`**: perto de 75% dos seus 256 MiB o Collector responde 503 e o SDK tenta de novo ou descarta. Sem ele, depois da carga o Collector ficou minutos no limite de memória e com a CPU cheia, sem responder, e perdeu dados sem nenhuma linha de log.
+
+Dimensionamento do Elasticsearch, por env (padrões no `docker-compose.yml`): `ES_HEAP_SIZE` (1g), `ES_MEMORY_LIMIT` (2G), `ES_CPUS` (1.0). Mantenha o heap em cerca de metade do limite de memória. O heap era de 512m: com alguns milhões de documentos ele ficava em 85% parado, o circuit breaker parent recusava requisições e os bulks levavam de 8 a 42 s. Com 1g ele ficou entre 27% e 52% a 3.000 req/s, sem nenhuma escrita rejeitada. Numa máquina menor, `ES_HEAP_SIZE=512m ES_MEMORY_LIMIT=1G` ainda aguenta tráfego leve; reduza a retenção (`ES_RETENTION_DAYS`) junto.
 
 ## Compatibilidade
 
