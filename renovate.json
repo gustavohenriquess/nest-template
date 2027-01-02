@@ -41,6 +41,14 @@
       "groupName": "Google Cloud SDKs"
     },
     {
+      "matchPackageNames": [
+        "docker.elastic.co/elasticsearch/elasticsearch",
+        "docker.elastic.co/kibana/kibana",
+        "docker.elastic.co/elastic-agent/elastic-otel-collector"
+      ],
+      "groupName": "elastic stack"
+    },
+    {
       "matchUpdateTypes": [
         "minor",
         "patch"
