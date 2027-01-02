@@ -33,7 +33,8 @@ receivers:
 # The base batch sends at most 100 items a request: at 30000 spans/s that is
 # 300 requests/s to each exporter, and the queues fill. 2000 items a request
 # cuts that by 20; the 10 s flush stays for low traffic.
-# memory_limiter: near the container's 256 MiB, the OTLP receiver answers 503
+# memory_limiter: near the container's limit (OTEL_COLLECTOR_MEMORY, percentages
+# follow it), the OTLP receiver answers 503
 # (the SDK retries or drops) instead of the Collector sitting at its memory
 # limit, at full CPU and losing data without a log line
 processors:

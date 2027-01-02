@@ -187,7 +187,7 @@ services:
       resources:
         limits:
           cpus: '0.50'
-          memory: 256M
+          memory: ${OTEL_COLLECTOR_MEMORY:-1G}
         reservations:
           cpus: '0.10'
           memory: 64M
@@ -218,7 +218,7 @@ services:
       resources:
         limits:
           cpus: '${EDOT_CPUS:-1.0}'
-          memory: 256M
+          memory: ${EDOT_MEMORY:-512M}
 
   # Read-only Docker API for docker_stats in edot-collector: GET on
   # /containers, plus /events, which the receiver watches to follow containers

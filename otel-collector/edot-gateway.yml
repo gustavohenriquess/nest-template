@@ -25,6 +25,12 @@ connectors:
   elasticapm: {}
 
 processors:
+  # First in every pipeline: near the container's limit (EDOT_MEMORY) the
+  # OTLP receiver answers 503 instead of EDOT being killed by OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 20
   elasticapm: {}
   # CPU in use, from the cumulative container.cpu.usage.total (ns): the delta
   # between two collections over their interval, in cores
@@ -88,12 +94,13 @@ service:
   pipelines:
     traces:
       receivers: [ otlp ]
-      processors: [ elasticapm ]
+      processors: [ memory_limiter, elasticapm ]
       exporters: [ elasticapm, elasticsearch ]
     metrics/containers:
       receivers: [ docker_stats ]
-      processors: [ transform/cpu-copy, cumulative_to_delta/cpu, filter/cpu-no-interval, transform/inventory ]
+      processors: [ memory_limiter, transform/cpu-copy, cumulative_to_delta/cpu, filter/cpu-no-interval, transform/inventory ]
       exporters: [ elasticsearch ]
     metrics/aggregated-otel-metrics:
       receivers: [ elasticapm ]
+      processors: [ memory_limiter ]
       exporters: [ elasticsearch ]

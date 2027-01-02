@@ -138,7 +138,7 @@ O ES|QL não lê `attributes.req`, `attributes.res` e `attributes.err` (ver abai
 
 ## Carga (dev)
 
-O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 1 CPU e 2 GiB (heap de 1g), o Collector tem 0,5 CPU e 256 MiB, e o gateway EDOT 1 CPU (`EDOT_CPUS`) e 256 MiB. O Docker fora do Swarm não tem reserva de CPU, então, em vez de um mínimo de 0,5 CPU, o EDOT recebe o dobro do peso padrão na disputa (`EDOT_CPU_SHARES=2048`). Medido em 2027-01-01 com OTLP sintético (10 spans e 2 logs por requisição) por 40 a 60 s:
+O profile `observability` é dimensionado para um notebook: o Elasticsearch tem 1 CPU e 2 GiB (heap de 1g), o Collector tem 0,5 CPU e 1 GiB (`OTEL_COLLECTOR_MEMORY`), e o gateway EDOT 1 CPU (`EDOT_CPUS`) e 512 MiB (`EDOT_MEMORY`), cada um com um `memory_limiter` que recusa dados a 75% do seu limite. A 3.000 req/s, 256 MiB cada foi pouco: o Collector recusou cerca de 19 mil spans e o EDOT chegou ao limite. O Docker fora do Swarm não tem reserva de CPU, então, em vez de um mínimo de 0,5 CPU, o EDOT recebe o dobro do peso padrão na disputa (`EDOT_CPU_SHARES=2048`). Medido em 2027-01-01 com OTLP sintético (10 spans e 2 logs por requisição) por 40 a 60 s:
 
 | Carga | Resultado |
 | --- | --- |
@@ -151,7 +151,7 @@ O que o overlay (`otel-collector/overlays/elasticsearch.yml`) define:
 
 - **Batch** de até 2.000 itens. O batch da base manda no máximo 100, o que a 30.000 spans/s dá 300 requisições/s para cada exporter; com ele, 68% das mesmas 3.000 req/s foram recusadas.
 - **Uma fila por exporter**, contada em itens. Logs e traces não dividem fila; os traces vão para o Jaeger e para o EDOT, e uma fila cheia descarta só a cópia daquele exporter.
-- **`memory_limiter`**: perto de 75% dos seus 256 MiB o Collector responde 503 e o SDK tenta de novo ou descarta. Sem ele, depois da carga o Collector ficou minutos no limite de memória e com a CPU cheia, sem responder, e perdeu dados sem nenhuma linha de log.
+- **`memory_limiter`**: perto de 75% do seu limite de memória o Collector responde 503 e o SDK tenta de novo ou descarta. Sem ele, depois da carga o Collector ficou minutos no limite de memória e com a CPU cheia, sem responder, e perdeu dados sem nenhuma linha de log.
 
 Dimensionamento do Elasticsearch, por env (padrões no `docker-compose.yml`): `ES_HEAP_SIZE` (1g), `ES_MEMORY_LIMIT` (2G), `ES_CPUS` (1.0). Mantenha o heap em cerca de metade do limite de memória. O heap era de 512m: com alguns milhões de documentos ele ficava em 85% parado, o circuit breaker parent recusava requisições e os bulks levavam de 8 a 42 s. Com 1g ele ficou entre 27% e 52% a 3.000 req/s, sem nenhuma escrita rejeitada. Numa máquina menor, `ES_HEAP_SIZE=512m ES_MEMORY_LIMIT=1G` ainda aguenta tráfego leve; reduza a retenção (`ES_RETENTION_DAYS`) junto.
 
