@@ -186,7 +186,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${OTEL_COLLECTOR_CPUS:-1.0}'
+          cpus: '${OTEL_COLLECTOR_CPUS:-0.5}'
           memory: ${OTEL_COLLECTOR_MEMORY:-1G}
         reservations:
           cpus: '0.10'
@@ -217,7 +217,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${EDOT_CPUS:-1.0}'
+          cpus: '${EDOT_CPUS:-0.5}'
           memory: ${EDOT_MEMORY:-512M}
 
   # Read-only Docker API for docker_stats in edot-collector: GET on
@@ -344,7 +344,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${ES_CPUS:-1.0}'
+          cpus: '${ES_CPUS:-2.0}'
           memory: ${ES_MEMORY_LIMIT:-2G}
         reservations:
           cpus: '0.25'
