@@ -22,6 +22,22 @@ connectors:
 
 processors:
   elasticapm: {}
+  # Kibana 9.5 Infrastructure > Inventory lists containers from ECS fields
+  # only (no OTel schema for containers, unlike hosts): event.module docker
+  # plus docker.cpu.total.pct and docker.memory.usage.pct, fractions of 1.
+  # Copies of the docker_stats metrics under those names; the OTel ones stay
+  transform/inventory:
+    metric_statements:
+      - context: resource
+        statements:
+          - set(attributes["event.module"], "docker")
+      - context: metric
+        statements:
+          - copy_metric(name="docker.cpu.total.pct") where name == "container.cpu.utilization"
+          - copy_metric(name="docker.memory.usage.pct") where name == "container.memory.percent"
+      - context: datapoint
+        statements:
+          - set(value_double, value_double / 100) where metric.name == "docker.cpu.total.pct" or metric.name == "docker.memory.usage.pct"
 
 exporters:
   elasticsearch:
@@ -49,6 +65,7 @@ service:
       exporters: [ elasticapm, elasticsearch ]
     metrics/containers:
       receivers: [ docker_stats ]
+      processors: [ transform/inventory ]
       exporters: [ elasticsearch ]
     metrics/aggregated-otel-metrics:
       receivers: [ elasticapm ]

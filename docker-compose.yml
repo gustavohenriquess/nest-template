@@ -211,10 +211,13 @@ services:
       # The ES exporter reads the Elasticsearch version only at start
       es-setup:
         condition: service_completed_successfully
+    # Docker outside Swarm ignores deploy.resources.reservations.cpus; the
+    # weight under contention (default 1024) is the closest to a reservation
+    cpu_shares: ${EDOT_CPU_SHARES:-2048}
     deploy:
       resources:
         limits:
-          cpus: '0.50'
+          cpus: '${EDOT_CPUS:-1.0}'
           memory: 256M
 
   # Read-only Docker API for docker_stats in edot-collector: GET on
