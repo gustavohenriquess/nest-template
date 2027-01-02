@@ -65,13 +65,18 @@ exporters:
   # Kibana APM UI needs and writes them to Elasticsearch
   otlp_http/edot:
     endpoint: ${env:OTEL_EDOT_ENDPOINT:-http://edot-collector:4318}
+    # In memory, in items (spans), not requests. Sized for bursts of traces
+    # while EDOT is slow; the memory_limiter still refuses at 75% of the
+    # Collector's memory before this fills it
+    sending_queue:
+      sizer: items
+      queue_size: ${env:OTEL_EDOT_QUEUE_SIZE:-100000}
+  otlp:
     sending_queue: &items_queue
       # The default queue counts 1000 requests; with 2000-item batches that
       # is up to 2 million items in memory per exporter. Count items instead
       sizer: items
       queue_size: 10000
-  otlp:
-    sending_queue: *items_queue
   otlphttp/loki:
     sending_queue: *items_queue
 

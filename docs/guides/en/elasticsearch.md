@@ -150,7 +150,7 @@ A load test of the app at about 1,000 req/s makes about 30 spans per request, so
 What the overlay (`otel-collector/overlays/elasticsearch.yml`) sets:
 
 - **Batch** of up to 2,000 items. The base batch sends at most 100, which at 30,000 spans/s is 300 requests/s to each exporter; with it, 68% of the same 3,000 req/s was refused.
-- **One queue per exporter**, counted in items. Logs and traces do not share a queue; the traces go to both Jaeger and EDOT, and a full queue drops only that exporter's copy.
+- **One queue per exporter**, counted in items. Logs and traces do not share a queue; the traces go to both Jaeger and EDOT, and a full queue drops only that exporter's copy. EDOT's holds 100,000 spans in memory (`OTEL_EDOT_QUEUE_SIZE`), the others 10,000 to 20,000.
 - **`memory_limiter`**: near 75% of its memory limit the Collector answers 503 and the SDK retries or drops. Without it, after the load the Collector sat at its memory limit and at full CPU for minutes, did not answer, and lost data with no log line.
 
 Elasticsearch sizing, by env (defaults in `docker-compose.yml`): `ES_HEAP_SIZE` (1g), `ES_MEMORY_LIMIT` (2G), `ES_CPUS` (2.0). Keep the heap at about half the memory limit. The heap used to be 512m: with a few million documents it stayed at 85% at idle, the parent circuit breaker refused requests and the bulks took 8 to 42 s. With 1g it stayed between 27% and 52% at 3,000 req/s, with no rejected write. On a smaller machine, `ES_HEAP_SIZE=512m ES_MEMORY_LIMIT=1G` still takes light traffic; lower the retention (`ES_RETENTION_DAYS`) with it.

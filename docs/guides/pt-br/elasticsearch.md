@@ -150,7 +150,7 @@ Um teste de carga do app a cerca de 1.000 req/s gera cerca de 30 spans por requi
 O que o overlay (`otel-collector/overlays/elasticsearch.yml`) define:
 
 - **Batch** de até 2.000 itens. O batch da base manda no máximo 100, o que a 30.000 spans/s dá 300 requisições/s para cada exporter; com ele, 68% das mesmas 3.000 req/s foram recusadas.
-- **Uma fila por exporter**, contada em itens. Logs e traces não dividem fila; os traces vão para o Jaeger e para o EDOT, e uma fila cheia descarta só a cópia daquele exporter.
+- **Uma fila por exporter**, contada em itens. Logs e traces não dividem fila; os traces vão para o Jaeger e para o EDOT, e uma fila cheia descarta só a cópia daquele exporter. A do EDOT guarda 100.000 spans em memória (`OTEL_EDOT_QUEUE_SIZE`), as outras de 10.000 a 20.000.
 - **`memory_limiter`**: perto de 75% do seu limite de memória o Collector responde 503 e o SDK tenta de novo ou descarta. Sem ele, depois da carga o Collector ficou minutos no limite de memória e com a CPU cheia, sem responder, e perdeu dados sem nenhuma linha de log.
 
 Dimensionamento do Elasticsearch, por env (padrões no `docker-compose.yml`): `ES_HEAP_SIZE` (1g), `ES_MEMORY_LIMIT` (2G), `ES_CPUS` (2.0). Mantenha o heap em cerca de metade do limite de memória. O heap era de 512m: com alguns milhões de documentos ele ficava em 85% parado, o circuit breaker parent recusava requisições e os bulks levavam de 8 a 42 s. Com 1g ele ficou entre 27% e 52% a 3.000 req/s, sem nenhuma escrita rejeitada. Numa máquina menor, `ES_HEAP_SIZE=512m ES_MEMORY_LIMIT=1G` ainda aguenta tráfego leve; reduza a retenção (`ES_RETENTION_DAYS`) junto.
