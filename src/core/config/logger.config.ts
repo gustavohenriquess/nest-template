@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { type Params } from 'nestjs-pino';
-import { trace } from '@opentelemetry/api';
+import { context, trace } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import { RequestContext } from '@/core/infrastructure/context/request-context';
 import { getCorrelationId } from '@/core/infrastructure/middleware/correlation-id.middleware';
 import {
@@ -12,6 +13,9 @@ import { isOtelEnabled, otelResourceAttributes } from './otel.config';
 
 // Applies to every log export, so it must cover a slow Collector too
 export const DEFAULT_LOG_EXPORT_TIMEOUT_MS = 2000;
+export const logExportTimeoutMs = (): number =>
+  Number(process.env.OTEL_LOG_EXPORT_TIMEOUT_MS) ||
+  DEFAULT_LOG_EXPORT_TIMEOUT_MS;
 
 const redactFields = [
   'password',
@@ -39,10 +43,19 @@ export const loggerConfig: Params = {
     genReqId: (req) => getCorrelationId(req as Request),
     // No access log per liveness or readiness probe
     autoLogging: { ignore: (req) => isHealthProbe(req.url) },
-    mixin: () => {
+    // On every log of the request (semconv names, to filter by route)
+    customProps: (req) => ({ 'http.request.method': req.method }),
+    mixin: (mergeObject: { res?: { statusCode?: number } }) => {
       const spanContext = trace.getActiveSpan()?.spanContext();
+      // The route template (/api/v1/users/:id) the express instrumentation
+      // found; unset before routing and on a 404
+      const route = getRPCMetadata(context.active())?.route;
+      const statusCode = mergeObject.res?.statusCode;
       return {
         correlationId: RequestContext.correlationId,
+        ...(route && { 'http.route': route }),
+        // Only the access log carries res
+        ...(statusCode && { 'http.response.status_code': statusCode }),
         // pino-opentelemetry-transport turns these into the OTLP record's
         // traceId, spanId and flags, which link the log to its span
         ...(spanContext && {
@@ -112,7 +125,7 @@ export const loggerConfig: Params = {
                   messageFormat:
                     '{if correlationId}[{correlationId}] {end}{if context}[{context}] {end}{msg}{if trace}\n{trace}{end}',
                   ignore:
-                    'pid,hostname,req,res,responseTime,correlationId,context,trace,trace_id,span_id,trace_flags',
+                    'pid,hostname,req,res,responseTime,correlationId,context,trace,trace_id,span_id,trace_flags,http\\.route,http\\.request\\.method,http\\.response\\.status_code',
                 },
               },
             ]
@@ -146,11 +159,9 @@ export const loggerConfig: Params = {
                           process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
                           `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'}/v1/logs`,
                         // pino blocks process.exit until this transport closes,
-                        // which waits for the last export. Without a Collector
-                        // SIGTERM takes about 5 s plus this timeout
-                        timeoutMillis:
-                          Number(process.env.OTEL_LOG_EXPORT_TIMEOUT_MS) ||
-                          DEFAULT_LOG_EXPORT_TIMEOUT_MS,
+                        // which waits for the last export. LifecycleService
+                        // gives the SDK shutdown 5 s minus this timeout
+                        timeoutMillis: logExportTimeoutMs(),
                       },
                     },
                   },

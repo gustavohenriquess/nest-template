@@ -69,6 +69,13 @@ services:
       - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRESQL_DATABASE=${POSTGRES_DB}
       - POSTGRESQL_MULTIPLE_DATABASES=${POSTGRES_DB_SHADOW}
+      # Password of the postgres superuser on a new volume, only while init-db.sh
+      # creates pg_stat_statements; it then sets PASSWORD NULL (no TCP login).
+      # Defaults to the app user's. Ignored when POSTGRES_USER is postgres
+      - POSTGRESQL_POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD:-${POSTGRES_PASSWORD}}
+      # pgaudit is the Bitnami default; pg_stat_statements feeds the top
+      # queries of the Kibana PostgreSQL OTel dashboards
+      - POSTGRESQL_SHARED_PRELOAD_LIBRARIES=pgaudit,pg_stat_statements
     volumes:
       - postgres_data:/bitnami/postgresql
       - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
@@ -148,9 +155,19 @@ services:
       - .env
     environment:
       - TZ=${TZ:-America/Sao_Paulo}
-    command: [ "--config=/etc/otel-collector-config.yml" ]
+      # Read only by overlays/elasticsearch.yml
+      - OTEL_ES_ENDPOINT=${OTEL_ES_ENDPOINT:-http://elasticsearch:9200}
+    # The second config is an overlay: none.yml changes nothing;
+    # make observability-up points it at overlays/elasticsearch.yml
+    command:
+      # 0.167 turns this gate on and then refuses the prometheus exporter's
+      # resource_to_telemetry_conversion; keep the current Prometheus labels
+      - --feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion
+      - --config=/etc/otel-collector-config.yml
+      - --config=${OTEL_COLLECTOR_OVERLAY:-/etc/otelcol/overlays/none.yml}
     volumes:
       - ./otel-collector/otel-collector-config.yml:/etc/otel-collector-config.yml
+      - ./otel-collector/overlays:/etc/otelcol/overlays:ro
     ports:
       - "1888:1888" # pprof extension
       - "13133:13133" # health_check extension
@@ -159,12 +176,69 @@ services:
     depends_on:
       jaeger:
         condition: service_started
+      # With the observability profile, wait for Elasticsearch and its users:
+      # the ES exporter reads the version only at start, and without it drops
+      # every cumulative histogram for the Collector's whole life. Ignored
+      # when the profile is off
+      es-setup:
+        condition: service_completed_successfully
+        required: false
     deploy:
       resources:
         limits:
-          cpus: '0.50'
-          memory: 256M
+          cpus: '${OTEL_COLLECTOR_CPUS:-0.5}'
+          memory: ${OTEL_COLLECTOR_MEMORY:-1G}
         reservations:
+          cpus: '0.10'
+          memory: 64M
+
+  # Traces from otel-collector to Elasticsearch, with what the Kibana APM UI
+  # needs (otel-collector/edot-gateway.yml). Only with the observability profile
+  edot-collector:
+    image: docker.elastic.co/elastic-agent/elastic-otel-collector:9.5.9@sha256:97984b929987d08c5d55d71ccf494c1faefecdace2592eb9e658150e5a329b98
+    container_name: nest-template-edot-collector
+    profiles: [ "observability" ]
+    restart: unless-stopped
+    command: [ "--config=/etc/edot/gateway.yml" ]
+    environment:
+      - OTEL_ES_ENDPOINT=${OTEL_ES_ENDPOINT:-http://elasticsearch:9200}
+      - OTEL_ES_PASSWORD=${OTEL_ES_PASSWORD:-}
+    volumes:
+      - ./otel-collector/edot-gateway.yml:/etc/edot/gateway.yml:ro
+    depends_on:
+      docker-socket-proxy:
+        condition: service_started
+      # The ES exporter reads the Elasticsearch version only at start
+      es-setup:
+        condition: service_completed_successfully
+    # Docker outside Swarm ignores deploy.resources.reservations.cpus; the
+    # weight under contention (default 1024) is the closest to a reservation
+    cpu_shares: ${EDOT_CPU_SHARES:-2048}
+    deploy:
+      resources:
+        limits:
+          cpus: '${EDOT_CPUS:-0.5}'
+          memory: ${EDOT_MEMORY:-512M}
+
+  # Read-only Docker API for docker_stats in edot-collector: GET on
+  # /containers, plus /events, which the receiver watches to follow containers
+  # that start or stop (without it, it logs an error every 3 s and misses new
+  # containers). POST and every other section off, no published port. The
+  # collector never sees the socket, so its user needs no docker group
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    container_name: nest-template-docker-socket-proxy
+    profiles: [ "observability" ]
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      PING: 0
+      VERSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    deploy:
+      resources:
+        limits:
           cpus: '0.10'
           memory: 64M
 
@@ -241,6 +315,148 @@ services:
           cpus: '0.10'
           memory: 128M
 
+  # Observability profile: Elasticsearch, Kibana and ElastAlert 2, self-hosted
+  # on the free Basic license. Off by default; make observability-up starts it
+  # and turns on the Collector overlay. Passwords come from .env (see .env.example)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    container_name: nest-template-elasticsearch
+    profiles: [ "observability" ]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      # Dev only: plain HTTP on 127.0.0.1. Production turns TLS on (docs/guides)
+      - xpack.security.http.ssl.enabled=false
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+      # Dev sizing (docs/guides/en/elasticsearch.md, "Load"): heap about half of ES_MEMORY_LIMIT
+      - ES_JAVA_OPTS=-Xms${ES_HEAP_SIZE:-1g} -Xmx${ES_HEAP_SIZE:-1g}
+    ports:
+      - "127.0.0.1:${ES_PORT:-9201}:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      # 401 without credentials still means it is up
+      test: [ "CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:9200 | grep -q 401" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '${ES_CPUS:-2.0}'
+          memory: ${ES_MEMORY_LIMIT:-2G}
+        reservations:
+          cpus: '0.25'
+          memory: 768M
+
+  # ILM, roles and users; runs once and exits
+  es-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/setup/setup.sh", "es" ]
+    environment:
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+      - KIBANA_SYSTEM_PASSWORD=${KIBANA_SYSTEM_PASSWORD:-}
+      - OTEL_ES_PASSWORD=${OTEL_ES_PASSWORD:-}
+      - ELASTALERT_ES_PASSWORD=${ELASTALERT_ES_PASSWORD:-}
+      - ES_RETENTION_DAYS=${ES_RETENTION_DAYS:-7}
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.9@sha256:2755bc73a4e20452cea22e2c5e94e94bd4c3a629bf7390a30fc29f2a767cab02
+    container_name: nest-template-kibana
+    profiles: [ "observability" ]
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - ELASTICSEARCH_USERNAME=kibana_system
+      - ELASTICSEARCH_PASSWORD=${KIBANA_SYSTEM_PASSWORD:-}
+      - TELEMETRY_OPTIN=false
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5602}:5601"
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s http://localhost:5601/api/status -o /dev/null -w '%{http_code}' | grep -qE '200|401'" ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.10'
+          memory: 512M
+
+  # Data views, saved searches and the overview dashboard; runs once and exits
+  kibana-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/setup/setup.sh", "kibana" ]
+    environment:
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:-}
+    volumes:
+      - ./elasticsearch/setup.sh:/setup/setup.sh:ro
+      - ./kibana/saved-objects.ndjson:/setup/saved-objects.ndjson:ro
+    depends_on:
+      kibana:
+        condition: service_healthy
+
+  # Alerts (Kibana's Slack, e-mail and webhook connectors are paid on Basic)
+  elastalert:
+    image: jertel/elastalert2:2.32.0@sha256:863e1ed13c0cf4b589e89bea3e93f72297f1604f146e9a4df58d58c118da1240
+    container_name: nest-template-elastalert
+    profiles: [ "observability" ]
+    entrypoint: [ "sh", "/opt/elastalert/entrypoint.sh" ]
+    # The default webhook points at the host; Docker Desktop resolves
+    # host.docker.internal on its own, Linux needs this
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - ES_HOST=elasticsearch
+      - ES_PORT=9200
+      - ES_USERNAME=elastalert
+      - ES_PASSWORD=${ELASTALERT_ES_PASSWORD:-}
+      - OTEL_SERVICE_NAME=${OTEL_SERVICE_NAME:-nest-template}
+      - ELASTALERT_RUN_EVERY_SECONDS=${ELASTALERT_RUN_EVERY_SECONDS:-60}
+      - ELASTALERT_5XX_THRESHOLD=${ELASTALERT_5XX_THRESHOLD:-10}
+      - ELASTALERT_DB_UNAVAILABLE_THRESHOLD=${ELASTALERT_DB_UNAVAILABLE_THRESHOLD:-3}
+      - ELASTALERT_LOGIN_401_THRESHOLD=${ELASTALERT_LOGIN_401_THRESHOLD:-20}
+      - ELASTALERT_LOCKED_THRESHOLD=${ELASTALERT_LOCKED_THRESHOLD:-5}
+      - ELASTALERT_P95_THRESHOLD_NS=${ELASTALERT_P95_THRESHOLD_NS:-1000000000}
+      - ELASTALERT_WEBHOOK_URL=${ELASTALERT_WEBHOOK_URL:-http://localhost:9/disabled}
+      - ELASTALERT_SLACK_WEBHOOK_URL=${ELASTALERT_SLACK_WEBHOOK_URL:-}
+      - ELASTALERT_SMTP_HOST=${ELASTALERT_SMTP_HOST:-smtp.resend.com}
+      - ELASTALERT_SMTP_PORT=${ELASTALERT_SMTP_PORT:-465}
+      - ELASTALERT_SMTP_USER=${ELASTALERT_SMTP_USER:-resend}
+      - ELASTALERT_SMTP_PASSWORD=${ELASTALERT_SMTP_PASSWORD:-}
+      - ELASTALERT_EMAIL_FROM=${ELASTALERT_EMAIL_FROM:-}
+      - ELASTALERT_EMAIL_TO=${ELASTALERT_EMAIL_TO:-}
+    volumes:
+      - ./elastalert/config.yaml:/opt/elastalert/config.yaml:ro
+      - ./elastalert/entrypoint.sh:/opt/elastalert/entrypoint.sh:ro
+      - ./elastalert/rules:/opt/elastalert/rules:ro
+    depends_on:
+      es-setup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 256M
+        reservations:
+          cpus: '0.05'
+          memory: 64M
+
 volumes:
   postgres_data:
     driver: local
@@ -249,4 +465,6 @@ volumes:
   grafana_data:
     driver: local
   prometheus_data:
+    driver: local
+  es_data:
     driver: local

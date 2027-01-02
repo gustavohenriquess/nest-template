@@ -23,3 +23,18 @@ if [ -n "$POSTGRESQL_MULTIPLE_DATABASES" ]; then
 	done
 	echo "Multiple databases created"
 fi
+
+# The Collector's postgresql receiver reads the top queries of every database
+# from pg_stat_statements in the postgres database. Only a superuser creates
+# it, and POSTGRESQL_USERNAME is not one unless it is postgres
+echo "Creating extension pg_stat_statements in database 'postgres'..."
+PGPASSWORD="${POSTGRESQL_POSTGRES_PASSWORD:-$POSTGRESQL_PASSWORD}" psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
+	-c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+
+# The superuser password was only needed for the line above: without it,
+# postgres cannot log in over TCP with the dev password. Skipped when
+# postgres is also the app user
+if [ "$POSTGRESQL_USERNAME" != "postgres" ]; then
+	PGPASSWORD="${POSTGRESQL_POSTGRES_PASSWORD:-$POSTGRESQL_PASSWORD}" psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
+		-c "ALTER ROLE postgres PASSWORD NULL;"
+fi

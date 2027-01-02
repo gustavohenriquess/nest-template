@@ -1,0 +1,106 @@
+# EDOT Collector (Elastic's distribution, Elastic License 2.0, free on Basic)
+# for traces only, with the observability profile. Based on its
+# otel_samples/gateway.yml. The Kibana APM UI (services, traces, dependencies)
+# needs what the contrib Collector lacks: the elasticapm processor enriches
+# the spans, and the elasticapm connector aggregates them into
+# metrics-service_*.otel-* data streams. Logs and metrics stay on the contrib
+# Collector (overlays/elasticsearch.yml), which sends the traces here. It
+# also reads the CPU, memory, disk and network of the containers through a
+# read-only Docker API proxy (no host metrics)
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  docker_stats:
+    # docker-socket-proxy in docker-compose.yml: GET on containers and events only
+    endpoint: tcp://docker-socket-proxy:2375
+    collection_interval: 30s
+    metrics:
+      # With the API's one-shot stats (no previous sample) this is the average
+      # since the container started, not the current use: derived below
+      container.cpu.utilization: { enabled: false }
+
+connectors:
+  elasticapm: {}
+
+processors:
+  # First in every pipeline: near the container's limit (EDOT_MEMORY) the
+  # OTLP receiver answers 503 instead of EDOT being killed by OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+  elasticapm: {}
+  # CPU in use, from the cumulative container.cpu.usage.total (ns): the delta
+  # between two collections over their interval, in cores
+  transform/cpu-copy:
+    metric_statements:
+      - copy_metric(name="docker.cpu.total.pct") where metric.name == "container.cpu.usage.total"
+  cumulative_to_delta/cpu:
+    # The first point has the collector's start as its start time: a wrong rate
+    initial_value: drop
+    # Forget removed containers after 10 min (the default 0 keeps them forever)
+    max_staleness: 10m
+    include:
+      metrics: [ docker.cpu.total.pct ]
+      match_type: strict
+  # A delta with no interval has no rate: drop it instead of sending ns
+  filter/cpu-no-interval:
+    metrics:
+      datapoint:
+        - metric.name == "docker.cpu.total.pct" and datapoint.time_unix_nano <= datapoint.start_time_unix_nano
+  # Kibana 9.5 Infrastructure > Inventory lists containers from ECS fields
+  # only (no OTel schema for containers, unlike hosts): event.module docker
+  # plus docker.cpu.total.pct (cores) and docker.memory.usage.pct (fraction
+  # of 1). container.cpu.utilization (percent, read by the [Metrics Docker]
+  # dashboards) comes back as the same rate
+  transform/inventory:
+    # One list per context (resource, metric, datapoint), in this order
+    metric_statements:
+      - statements:
+          - set(resource.attributes["event.module"], "docker")
+      - statements:
+          - convert_sum_to_gauge() where metric.name == "docker.cpu.total.pct"
+          - set(metric.unit, "1") where metric.name == "docker.cpu.total.pct"
+          - copy_metric(name="docker.memory.usage.pct") where metric.name == "container.memory.percent"
+      - statements:
+          - set(datapoint.value_double, Double(datapoint.value_int) / Double(datapoint.time_unix_nano - datapoint.start_time_unix_nano)) where metric.name == "docker.cpu.total.pct"
+          - set(datapoint.value_double, datapoint.value_double / 100) where metric.name == "docker.memory.usage.pct"
+      - statements:
+          - copy_metric(name="container.cpu.utilization") where metric.name == "docker.cpu.total.pct"
+      - statements:
+          - set(datapoint.value_double, datapoint.value_double * 100) where metric.name == "container.cpu.utilization"
+
+exporters:
+  elasticsearch:
+    endpoint: ${env:OTEL_ES_ENDPOINT}
+    user: otel_writer
+    password: ${env:OTEL_ES_PASSWORD}
+    mapping:
+      allowed_modes: [ otel ]
+    # Same reason as in overlays/elasticsearch.yml: the default queue of 10
+    # requests blocks the OTLP receiver under load
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [ health_check ]
+  pipelines:
+    traces:
+      receivers: [ otlp ]
+      processors: [ memory_limiter, elasticapm ]
+      exporters: [ elasticapm, elasticsearch ]
+    metrics/containers:
+      receivers: [ docker_stats ]
+      processors: [ memory_limiter, transform/cpu-copy, cumulative_to_delta/cpu, filter/cpu-no-interval, transform/inventory ]
+      exporters: [ elasticsearch ]
+    metrics/aggregated-otel-metrics:
+      receivers: [ elasticapm ]
+      processors: [ memory_limiter ]
+      exporters: [ elasticsearch ]

@@ -1,0 +1,20 @@
+# ALERT-03: many failed logins from one IP (possible brute force)
+name: Login brute force by IP
+# The webhook gets the matched document plus the rule name
+http_post2_payload: { rule: "Login brute force by IP" }
+import: /tmp/elastalert/destinations.yaml
+index: logs-*
+timestamp_field: "@timestamp"
+# The OTel-native mapping keeps @timestamp as epoch millis in _source
+timestamp_type: unix_ms
+type: frequency
+num_events: $ELASTALERT_LOGIN_401_THRESHOLD
+timeframe:
+  minutes: 5
+query_key: attributes.req.remoteAddress
+filter:
+  - term:
+      attributes.req.url: /api/v1/auth/login
+  - term:
+      attributes.res.statusCode: "401"
+include: [ attributes.req.remoteAddress, attributes.correlationId, trace_id ]

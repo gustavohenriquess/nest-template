@@ -100,19 +100,43 @@ describe('LifecycleService', () => {
       );
     });
 
-    it('stops waiting for the SDK after 5 s', async () => {
+    // 5 s in all: 3 s for the SDK, 2 s for the last log export after exit
+    it('gives the SDK at least 1 s when the log export takes the whole budget', async () => {
+      vi.useFakeTimers();
+      const previous = process.env.OTEL_LOG_EXPORT_TIMEOUT_MS;
+      process.env.OTEL_LOG_EXPORT_TIMEOUT_MS = '4500';
+      try {
+        (shutdownOtel as Mock).mockReturnValue(new Promise(() => {}));
+
+        const shutdown = service.onApplicationShutdown('SIGTERM');
+        await vi.advanceTimersByTimeAsync(1000);
+        await shutdown;
+
+        expect(loggerWarnSpy).toHaveBeenCalledWith(
+          { timeoutMs: 1000 },
+          'OpenTelemetry SDK shutdown timed out',
+        );
+      } finally {
+        if (previous === undefined)
+          delete process.env.OTEL_LOG_EXPORT_TIMEOUT_MS;
+        else process.env.OTEL_LOG_EXPORT_TIMEOUT_MS = previous;
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops waiting for the SDK after 3 s by default', async () => {
       vi.useFakeTimers();
       try {
         (shutdownOtel as Mock).mockReturnValue(new Promise(() => {}));
 
         const shutdown = service.onApplicationShutdown('SIGTERM');
-        await vi.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(2999);
         expect(loggerWarnSpy).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         await shutdown;
 
         expect(loggerWarnSpy).toHaveBeenCalledWith(
-          { timeoutMs: 5000 },
+          { timeoutMs: 3000 },
           'OpenTelemetry SDK shutdown timed out',
         );
         expect(loggerLogSpy).not.toHaveBeenCalledWith(

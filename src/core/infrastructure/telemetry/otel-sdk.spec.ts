@@ -1,7 +1,7 @@
 import type { Mock } from 'vitest';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { context, propagation, trace } from '@opentelemetry/api';
+import { context, diag, propagation, trace } from '@opentelemetry/api';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -239,6 +239,46 @@ describe('createOtelSDK', () => {
 
       expect(span.isRecording()).toBe(sampled);
       await sdk.shutdown();
+    },
+  );
+
+  // NodeSDK skips OTEL_BSP_* when it gets its own span processors
+  it('sizes the batch span processor from OTEL_BSP_*', () => {
+    process.env.OTEL_BSP_MAX_QUEUE_SIZE = '8192';
+    process.env.OTEL_BSP_MAX_EXPORT_BATCH_SIZE = '1024';
+    process.env.OTEL_BSP_SCHEDULE_DELAY = '1000';
+    process.env.OTEL_BSP_EXPORT_TIMEOUT = '3000';
+    const sdk = createOtelSDK('http://127.0.0.1:1') as unknown as {
+      _configuration: { spanProcessors: Record<string, unknown>[] };
+    };
+
+    expect(sdk._configuration.spanProcessors[0]).toMatchObject({
+      _maxQueueSize: 8192,
+      _maxExportBatchSize: 1024,
+      _scheduledDelayMillis: 1000,
+      _exportTimeoutMillis: 3000,
+    });
+  });
+
+  // Review of #244: 0 or negative would break the processor, as in NodeSDK
+  it.each(['0', '-5'])(
+    'keeps the SDK default and warns when OTEL_BSP_MAX_QUEUE_SIZE=%s',
+    (value) => {
+      process.env.OTEL_BSP_MAX_QUEUE_SIZE = value;
+      const warn = vi.spyOn(diag, 'warn').mockImplementation(() => undefined);
+      const sdk = createOtelSDK('http://127.0.0.1:1') as unknown as {
+        _configuration: { spanProcessors: Record<string, unknown>[] };
+      };
+
+      expect(sdk._configuration.spanProcessors[0]).toMatchObject({
+        _maxQueueSize: 2048,
+      });
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `OTEL_BSP_MAX_QUEUE_SIZE (${value}) is invalid`,
+        ),
+      );
+      warn.mockRestore();
     },
   );
 

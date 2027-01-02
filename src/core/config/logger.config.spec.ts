@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import pinoHttp, { type Options as PinoHttpLibOptions } from 'pino-http';
-import { trace } from '@opentelemetry/api';
+import { context, trace } from '@opentelemetry/api';
+import { RPCType, setRPCMetadata } from '@opentelemetry/core';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   InMemorySpanExporter,
@@ -34,7 +35,8 @@ interface PinoTransportOptions {
 
 interface PinoHttpOptions {
   genReqId?: (req: unknown) => string;
-  mixin?: (req: unknown, res: unknown) => Record<string, unknown>;
+  customProps?: (req: { method?: string }) => Record<string, unknown>;
+  mixin?: (mergeObject: object) => Record<string, unknown>;
   customSuccessMessage?: (req: unknown, res: unknown, time: number) => string;
   customErrorMessage?: (req: unknown, res: unknown, err: Error) => string;
   transport?: PinoTransportOptions;
@@ -165,6 +167,20 @@ describe('loggerConfig', () => {
     });
 
     describe('access log', () => {
+      it('should carry the method and the status code for filtering by route', async () => {
+        const lines = await captureAccessLog('/api/v1/users', {
+          respond: (res) => {
+            res.statusCode = 201;
+            res.end();
+          },
+        });
+
+        expect(JSON.parse(lines[0])).toMatchObject({
+          'http.request.method': 'GET',
+          'http.response.status_code': 201,
+        });
+      });
+
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.c2lnbmF0dXJl';
 
       // Debt 140: login and refresh logged both JWTs from Set-Cookie
@@ -317,9 +333,18 @@ describe('loggerConfig', () => {
     describe('mixin', () => {
       it('should return correlationId from RequestContext', () => {
         const result = RequestContext.run({ correlationId: 'mock-id' }, () =>
-          pinoHttp.mixin!(undefined, undefined),
+          pinoHttp.mixin!({}),
         );
         expect(result).toEqual({ correlationId: 'mock-id' });
+      });
+
+      it('should add the status code only to the access log', () => {
+        expect(pinoHttp.mixin!({ res: { statusCode: 404 } })).toMatchObject({
+          'http.response.status_code': 404,
+        });
+        expect(
+          pinoHttp.mixin!({ msg: 'inside the handler' }),
+        ).not.toHaveProperty('http.response.status_code');
       });
 
       // Debt 144: the log carries the ids of the span it was written in
@@ -336,6 +361,23 @@ describe('loggerConfig', () => {
 
         beforeAll(() => sdk.start());
         afterAll(() => sdk.shutdown());
+
+        it('should add the route template the express instrumentation found', () => {
+          const span = trace.wrapSpanContext({
+            traceId: '0a'.repeat(16),
+            spanId: '0b'.repeat(8),
+            traceFlags: 1,
+          });
+          const ctx = setRPCMetadata(context.active(), {
+            type: RPCType.HTTP,
+            route: '/api/v1/users/:id',
+            span,
+          });
+
+          expect(context.with(ctx, () => pinoHttp.mixin!({}))).toMatchObject({
+            'http.route': '/api/v1/users/:id',
+          });
+        });
 
         it('should log trace_id, span_id and trace_flags of the span', () => {
           const lines: string[] = [];
