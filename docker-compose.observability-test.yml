@@ -96,7 +96,7 @@ services:
 
   # Traces arrive here from the collector (overlay), as in the dev stack
   edot-collector:
-    image: docker.elastic.co/elastic-agent/elastic-otel-collector:9.5.9@sha256:97984b929987d08c5d55d71ccf494c1faefecdace2592eb9e658150e5a329b98
+    image: docker.elastic.co/elastic-agent/elastic-otel-collector:9.6.0@sha256:f507c24d37830cc8e60ff0ec0de06344043de3ab1c58fb8c11638220f8d693cd
     command: [ "--config=/etc/edot/gateway.yml" ]
     environment:
       OTEL_ES_ENDPOINT: http://elasticsearch:9200
