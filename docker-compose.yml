@@ -319,7 +319,7 @@ services:
   # on the free Basic license. Off by default; make observability-up starts it
   # and turns on the Collector overlay. Passwords come from .env (see .env.example)
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
     container_name: nest-template-elasticsearch
     profiles: [ "observability" ]
     environment:
@@ -352,7 +352,7 @@ services:
 
   # ILM, roles and users; runs once and exits
   es-setup:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
     profiles: [ "observability" ]
     entrypoint: [ "sh", "/setup/setup.sh", "es" ]
     environment:
@@ -398,7 +398,7 @@ services:
 
   # Data views, saved searches and the overview dashboard; runs once and exits
   kibana-setup:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9@sha256:6c764ee6c0ba9b3abc25d153b726c59e221b9c0aa12acb5d0edb322d0e79b14b
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
     profiles: [ "observability" ]
     entrypoint: [ "sh", "/setup/setup.sh", "kibana" ]
     environment:
